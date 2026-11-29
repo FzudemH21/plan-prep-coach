@@ -4,7 +4,7 @@
  * Coach-side hook for managing athlete_connections rows.
  * Loads all connections for the current coach from Supabase.
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type Dispatch, type SetStateAction } from 'react';
 import { supabase } from '@/lib/supabase';
 import { patchConnectionProfileData } from '@/utils/athleteProfileSync';
 import { useAuth } from '@/hooks/useAuth';
@@ -91,6 +91,14 @@ function rowToConnection(row: Record<string, unknown>): AthleteConnection {
   };
 }
 
+// Every mounted copy of this hook (a page and the tabs or cards inside it each have one) — a change
+// saved in one shows in all of them at once. Before, only the copy that saved it changed: e.g. the
+// mobile settings toggles read the profile page's copy and only moved after leaving and reopening.
+const instances = new Set<Dispatch<SetStateAction<AthleteConnection[]>>>();
+function updateEverywhere(fn: (prev: AthleteConnection[]) => AthleteConnection[]): void {
+  instances.forEach(set => set(fn));
+}
+
 export function useAthleteConnections() {
   const { user } = useAuth();
   // The account holding the athletes (the organization's for members, lib/dataScope)
@@ -115,6 +123,10 @@ export function useAthleteConnections() {
   }, [user, athletesId]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    instances.add(setConnections);
+    return () => { instances.delete(setConnections); };
+  }, []);
   const refresh = useCallback(() => load(true), [load]);
   // What other coaches (or the athlete) changed meanwhile — quietly, unchanged data stays as it is
   useOnLiveRefresh(() => { void load(true); });
@@ -140,7 +152,7 @@ export function useAthleteConnections() {
       .single();
     if (error) throw error;
     const conn = rowToConnection(data as Record<string, unknown>);
-    setConnections(prev => [conn, ...prev]);
+    updateEverywhere(prev => prev.some(c => c.id === conn.id) ? prev : [conn, ...prev]);
     return conn;
   }, [user, athletesId]);
 
@@ -151,7 +163,7 @@ export function useAthleteConnections() {
     patch: Partial<AthleteProfileData>,
   ) => {
     const profileData = await patchConnectionProfileData(connectionId, patch);
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId ? { ...c, profileData } : c)
     );
   }, []);
@@ -163,7 +175,7 @@ export function useAthleteConnections() {
       .update({ weeks_ahead: weeks })
       .eq('id', connectionId);
     if (error) throw error;
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId ? { ...c, weeksAhead: weeks } : c)
     );
   }, []);
@@ -175,7 +187,7 @@ export function useAthleteConnections() {
       .update({ monitoring_enabled: enabled })
       .eq('id', connectionId);
     if (error) throw error;
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId ? { ...c, monitoringEnabled: enabled } : c)
     );
   }, []);
@@ -184,7 +196,7 @@ export function useAthleteConnections() {
    *  Stored inside profile_data to avoid requiring a schema migration. */
   const updateMonitoringConfig = useCallback(async (connectionId: string, config: MonitoringConfig | null) => {
     const newProfileData = await patchConnectionProfileData(connectionId, { monitoringConfig: config });
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId
         ? { ...c, monitoringConfig: config, profileData: newProfileData }
         : c)
@@ -194,7 +206,7 @@ export function useAthleteConnections() {
   /** Enable or disable the Messages tab for an athlete. Stored in profile_data. */
   const updateChatEnabled = useCallback(async (connectionId: string, enabled: boolean) => {
     const newProfileData = await patchConnectionProfileData(connectionId, { chatEnabled: enabled });
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId
         ? { ...c, chatEnabled: enabled, profileData: newProfileData }
         : c)
@@ -208,7 +220,7 @@ export function useAthleteConnections() {
       .update({ allow_rearrange_workouts: enabled })
       .eq('id', connectionId);
     if (error) throw error;
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId ? { ...c, allowRearrangeWorkouts: enabled } : c)
     );
   }, []);
@@ -228,7 +240,7 @@ export function useAthleteConnections() {
       .select('id');
     if (error) throw error;
     if (!data || data.length === 0) throw new Error('This athlete has already connected their app account.');
-    setConnections(prev => prev.map(c => c.id === connectionId ? { ...c, inviteCode: code } : c));
+    updateEverywhere(prev => prev.map(c => c.id === connectionId ? { ...c, inviteCode: code } : c));
     return code;
   }, []);
 
@@ -249,7 +261,7 @@ export function useAthleteConnections() {
       .select('id');
     if (error) throw error;
     if (!data || data.length === 0) throw new Error('App access could not be revoked. Please reload and try again.');
-    setConnections(prev => prev.map(c => c.id === connectionId
+    updateEverywhere(prev => prev.map(c => c.id === connectionId
       ? { ...c, athleteAuthUserId: null, connectedAt: null, inviteCode: code }
       : c));
   }, []);
@@ -261,7 +273,7 @@ export function useAthleteConnections() {
     snapshot: MetricsSnapshot,
   ) => {
     const newProfileData = await patchConnectionProfileData(connectionId, { metricsSnapshot: snapshot });
-    setConnections(prev =>
+    updateEverywhere(prev =>
       prev.map(c => c.id === connectionId ? { ...c, profileData: newProfileData } : c)
     );
   }, []);

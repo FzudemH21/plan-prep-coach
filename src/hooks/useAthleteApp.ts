@@ -339,10 +339,34 @@ export function useAthleteApp() {
       }
     }
 
+    // The coach's app settings (weeks visible, rearranging, Messages tab, check-in) — re-read when the
+    // athlete comes back to the app, so a change by the coach shows without closing the app
+    const refetchSettings = async () => {
+      const connId = connectionIdRef.current;
+      if (!connId) return;
+      const { data } = await supabase
+        .from('athlete_connections')
+        .select('weeks_ahead, monitoring_enabled, allow_rearrange_workouts, is_suspended, profile_data')
+        .eq('id', connId)
+        .maybeSingle();
+      if (!data || cancelled) return;
+      const profileData = (data.profile_data as AthleteProfileData) ?? {};
+      setConnection(prev => prev && prev.id === connId ? {
+        ...prev,
+        weeksAhead: data.weeks_ahead ?? 4,
+        monitoringEnabled: data.monitoring_enabled ?? true,
+        allowRearrangeWorkouts: data.allow_rearrange_workouts ?? false,
+        chatEnabled: profileData.chatEnabled ?? true,
+        isSuspended: (data.is_suspended as boolean) ?? false,
+        profileData,
+      } : prev);
+    };
+
     // Re-fetch schedule when athlete returns to the tab (covers "already had app open" case)
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         refetchSchedule().catch(console.error);
+        refetchSettings().catch(console.error);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
