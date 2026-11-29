@@ -381,7 +381,8 @@ function MiniMethodPanel({ panel, data, bucketLabelMap, showXAxis, onRemove }: M
             tick={{ fontSize: 10, fill: '#94a3b8' }}
             width={38}
             tickCount={4}
-            domain={['auto', 'auto']}
+            // From 0 (or below, for negative values), so changes aren't exaggerated
+            domain={[(dataMin: number) => Math.min(0, dataMin), 'auto']}
             tickFormatter={fmtNum}
             axisLine={false}
             tickLine={false}
@@ -441,7 +442,8 @@ function OverviewPerfPanel({ series, data, bucketLabelMap, onRemoveSeries }: Ove
             tick={{ fontSize: 9 }}
             width={38}
             tickCount={4}
-            domain={['auto', 'auto']}
+            // From 0 (or below, for negative values), so changes aren't exaggerated
+            domain={[(dataMin: number) => Math.min(0, dataMin), 'auto']}
             tickFormatter={fmtNum}
             axisLine={false}
             tickLine={false}
