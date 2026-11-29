@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCoachProfile } from '@/hooks/useCoachProfile';
 import { supabase } from '@/lib/supabase';
 import { useTranslation } from 'react-i18next';
+import { rememberCoachView } from '@/hooks/useCoachPhoneView';
 
 export default function CoachMobileProfilePage() {
   const { t } = useTranslation();
@@ -48,7 +49,7 @@ export default function CoachMobileProfilePage() {
 
         {/* Desktop app link */}
         <button
-          onClick={() => navigate('/')}
+          onClick={() => { rememberCoachView('desktop'); navigate('/'); }}
           className="w-full flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left active:bg-accent/50"
         >
           <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">

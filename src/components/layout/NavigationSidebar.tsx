@@ -33,6 +33,7 @@ import { useCoachProfile } from "@/hooks/useCoachProfile";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useMyAthletes } from '@/hooks/useMyAthletes';
+import { rememberCoachView } from '@/hooks/useCoachPhoneView';
 
 interface NavigationSidebarProps {
   open: boolean;
@@ -334,7 +335,7 @@ export function NavigationSidebar({ open, onOpenChange }: NavigationSidebarProps
               "w-full justify-start h-10 text-muted-foreground hover:text-foreground",
               location.pathname.startsWith("/coach-mobile") && "bg-accent text-accent-foreground font-medium"
             )}
-            onClick={() => handleNavigate("/coach-mobile/athletes")}
+            onClick={() => { rememberCoachView('mobile'); handleNavigate("/coach-mobile/athletes"); }}
           >
             <Smartphone className="h-4 w-4 mr-2" />
             Mobile view

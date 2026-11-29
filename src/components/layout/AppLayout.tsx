@@ -14,6 +14,7 @@ import { useMonitoringSideSync } from '@/hooks/useMonitoringSideSync';
 import { useEmbeddingUpgrade } from "@/hooks/useEmbeddingUpgrade";
 import { useMyAthletes } from '@/hooks/useMyAthletes';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useCoachPhoneView } from '@/hooks/useCoachPhoneView';
 
 interface AppLayoutProps {
   children?: React.ReactNode;
@@ -28,6 +29,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   useEmbeddingUpgrade();
   // Others' changes (other coaches, other devices) come in when the app is in front
   useLiveRefresh();
+  // On a phone: the mobile coach app (unless the coach chose the desktop version on this phone)
+  useCoachPhoneView();
 
   const { connections } = useAthleteConnections();
   // Several coaches: chat badges only for this coach's athletes (hooks/useMyAthletes)
