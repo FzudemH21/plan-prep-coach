@@ -54,7 +54,10 @@ export default function AthleteDatabase() {
   const [coachFilter, setCoachFilter] = useCoachFilter();
   // Coaches only reach their assigned athletes anyway — the filter is for owners
   const showCoachFilter = coachesEnabled && isOwner;
-  const onlyMine = showCoachFilter && coachFilter === 'mine';
+  /** Which group's athletes are shown (sidebar pills, group overview). null = My athletes / All. */
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  // A group shows all its athletes — "My athletes" only applies when no group is selected
+  const onlyMine = showCoachFilter && coachFilter === 'mine' && !selectedGroupId;
   const shown = useCallback(
     (list: Athlete[]) => (onlyMine ? list.filter(a => isAssignedTo(a, myId)) : list),
     [onlyMine, myId],
@@ -149,8 +152,6 @@ export default function AthleteDatabase() {
   /** Set right after "Continue with anamnesis" — the profile jumps to the Anamnesis tab and opens a new record. */
   const [pendingAnamnesisAthleteId, setPendingAnamnesisAthleteId] = useState<string | null>(null);
   const [squadViewMode, setSquadViewMode] = useState<'list' | 'card'>('card');
-  /** Which group the squad dashboard is filtering to. null = all athletes. */
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
   const selectedAthlete = selectedAthleteId
     ? athleteData.getAthlete(selectedAthleteId)
@@ -211,14 +212,13 @@ export default function AthleteDatabase() {
     if (selectedAthleteId === athleteId) setSelectedAthleteId(null);
   };
 
-  const handleAssignAthleteToGroup = (athleteId: string, groupId: string) => {
+  const handleToggleAthleteGroup = (athleteId: string, groupId: string) => {
     const athlete = athleteData.getAthlete(athleteId);
-    if (athlete) {
-      const currentGroups = athlete.groupIds;
-      if (!currentGroups.includes(groupId)) {
-        athleteData.updateAthlete(athleteId, { groupIds: [...currentGroups, groupId] });
-      }
-    }
+    if (!athlete) return;
+    const groupIds = athlete.groupIds.includes(groupId)
+      ? athlete.groupIds.filter(id => id !== groupId)
+      : [...athlete.groupIds, groupId];
+    athleteData.updateAthlete(athleteId, { groupIds });
   };
 
   return (
@@ -234,11 +234,13 @@ export default function AthleteDatabase() {
           onSelectAthlete={handleSelectAthlete}
           onCreateGroup={athleteData.createGroup}
           onUpdateGroup={athleteData.updateGroup}
-          onDeleteGroup={athleteData.deleteGroup}
+          onDeleteGroup={(groupId) => {
+            athleteData.deleteGroup(groupId);
+            if (selectedGroupId === groupId) setSelectedGroupId(null);
+          }}
           onAddAthleteToGroup={handleAddAthleteToGroup}
-          onAssignAthleteToGroup={handleAssignAthleteToGroup}
-          getAthletesByGroup={(groupId) => shown(athleteData.getAthletesByGroup(groupId))}
-          getAthletesWithoutGroup={() => shown(athleteData.getAthletesWithoutGroup())}
+          onToggleAthleteGroup={handleToggleAthleteGroup}
+          getAthletesByGroup={(groupId) => athleteData.getAthletesByGroup(groupId)}
           coachAssignment={coachesEnabled ? {
             coaches,
             filter: coachFilter,
@@ -246,15 +248,15 @@ export default function AthleteDatabase() {
             onFilterChange: setCoachFilter,
             onToggleCoach: handleToggleCoach,
           } : undefined}
-          onCreateAthlete={() => handleCreateAthlete()}
+          onCreateAthlete={() => handleCreateAthlete(selectedGroupId ?? undefined)}
           onDeleteAthlete={setAthleteIdPendingDelete}
           onArchiveAthlete={handleArchiveAthlete}
           onUnarchiveAthlete={(athleteId) => {
             athleteData.unarchiveAthlete(athleteId);
           }}
-          onShowSquad={() => { setSelectedAthleteId(null); setSelectedGroupId(null); }}
+          onShowOverview={() => setSelectedAthleteId(null)}
           selectedGroupId={selectedGroupId}
-          onSelectGroup={(groupId) => { setSelectedGroupId(groupId); setSelectedAthleteId(null); }}
+          onSelectGroup={setSelectedGroupId}
         />
       </div>
 

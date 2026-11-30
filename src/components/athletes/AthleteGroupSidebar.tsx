@@ -41,7 +41,7 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
-  FolderPlus,
+  FolderOpen,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -72,19 +72,19 @@ interface AthleteGroupSidebarProps {
   onUpdateGroup: (id: string, name: string) => void;
   onDeleteGroup: (id: string) => void;
   onAddAthleteToGroup: (groupId: string) => void;
-  onAssignAthleteToGroup: (athleteId: string, groupId: string) => void;
+  /** Puts the athlete into the group, or takes them out of it */
+  onToggleAthleteGroup: (athleteId: string, groupId: string) => void;
   getAthletesByGroup: (groupId: string) => Athlete[];
-  getAthletesWithoutGroup: () => Athlete[];
   onCreateAthlete: () => void;
   onDeleteAthlete: (athleteId: string) => void;
   onArchiveAthlete: (athleteId: string) => void;
   onUnarchiveAthlete: (athleteId: string) => void;
-  /** @deprecated squad view shows automatically — kept for back-compat */
-  onShowSquad?: () => void;
-  /** Currently-highlighted group in the squad view (lifted from AthleteDatabase). */
+  /** Opens the overview (squad dashboard) of the athletes shown — the selected group, My athletes or All */
+  onShowOverview?: () => void;
+  /** The group whose athletes are shown (lifted from AthleteDatabase); null = My athletes / All */
   selectedGroupId?: string | null;
-  /** Called when the user clicks a group name to navigate to its squad view. */
-  onSelectGroup?: (groupId: string) => void;
+  /** A group pill clicked (null = back to My athletes / All) */
+  onSelectGroup?: (groupId: string | null) => void;
   /** Organization with several coaches: "My athletes / All" and assigning coaches */
   coachAssignment?: CoachAssignment;
 }
@@ -98,14 +98,14 @@ interface CoachAssignment {
   onToggleCoach: (athleteId: string, coachId: string) => void;
 }
 
-// ── Athlete row (shared between both tabs) ────────────────────────────────────
+// ── Athlete row ────────────────────────────────────
 
 interface AthleteRowProps {
   athlete: Athlete;
   groups: AthleteGroup[];
   selectedAthleteId: string | null;
   onSelectAthlete: (id: string) => void;
-  onAssignAthleteToGroup: (athleteId: string, groupId: string) => void;
+  onToggleAthleteGroup: (athleteId: string, groupId: string) => void;
   onArchiveAthlete: (id: string) => void;
   onDeleteAthlete: (id: string) => void;
   coachAssignment?: CoachAssignment;
@@ -114,10 +114,9 @@ interface AthleteRowProps {
 
 function AthleteRow({
   athlete, groups, selectedAthleteId,
-  onSelectAthlete, onAssignAthleteToGroup, onArchiveAthlete, onDeleteAthlete,
+  onSelectAthlete, onToggleAthleteGroup, onArchiveAthlete, onDeleteAthlete,
   coachAssignment, compact = false,
 }: AthleteRowProps) {
-  const availableGroups = groups.filter(g => !athlete.groupIds.includes(g.id));
   const assignedCoaches = coachAssignment
     ? coachAssignment.coaches.filter(c => athlete.coachIds?.includes(c.userId))
     : [];
@@ -171,25 +170,25 @@ function AthleteRow({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
-          {availableGroups.length > 0 ? (
+          {groups.length > 0 && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
-                <UserPlus className="h-4 w-4 mr-2" />
-                Assign to Group
+                <FolderOpen className="h-4 w-4 mr-2" />
+                Groups
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {availableGroups.map(g => (
-                  <DropdownMenuItem key={g.id} onClick={() => onAssignAthleteToGroup(athlete.id, g.id)}>
+                {groups.map(g => (
+                  <DropdownMenuCheckboxItem
+                    key={g.id}
+                    checked={athlete.groupIds.includes(g.id)}
+                    onSelect={(e) => e.preventDefault()}
+                    onCheckedChange={() => onToggleAthleteGroup(athlete.id, g.id)}
+                  >
                     {g.name}
-                  </DropdownMenuItem>
+                  </DropdownMenuCheckboxItem>
                 ))}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-          ) : (
-            <DropdownMenuItem disabled>
-              <UserPlus className="h-4 w-4 mr-2" />
-              Already in all groups
-            </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => onArchiveAthlete(athlete.id)}>
             <Archive className="h-4 w-4 mr-2" />
@@ -278,6 +277,13 @@ function ArchiveSection({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
+const pillClass = (active: boolean) => cn(
+  'inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors',
+  active
+    ? 'bg-primary text-primary-foreground border-primary'
+    : 'text-muted-foreground hover:text-foreground',
+);
+
 export function AthleteGroupSidebar({
   loading = false,
   groups,
@@ -289,20 +295,17 @@ export function AthleteGroupSidebar({
   onUpdateGroup,
   onDeleteGroup,
   onAddAthleteToGroup,
-  onAssignAthleteToGroup,
+  onToggleAthleteGroup,
   getAthletesByGroup,
-  getAthletesWithoutGroup,
   onCreateAthlete,
   onDeleteAthlete,
   onArchiveAthlete,
   onUnarchiveAthlete,
-  selectedGroupId,
+  selectedGroupId = null,
   onSelectGroup,
-  onShowSquad,
+  onShowOverview,
   coachAssignment,
 }: AthleteGroupSidebarProps) {
-  const [sidebarTab, setSidebarTab] = useState<'athletes' | 'groups'>('athletes');
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [editingGroup, setEditingGroup] = useState<AthleteGroup | null>(null);
@@ -313,24 +316,18 @@ export function AthleteGroupSidebar({
   if (groupPendingDelete) lastGroupPendingDelete.current = groupPendingDelete;
   const shownGroupPendingDelete = groupPendingDelete ?? lastGroupPendingDelete.current;
 
-  const ungroupedAthletes = getAthletesWithoutGroup();
+  const selectedGroup = selectedGroupId ? groups.find(g => g.id === selectedGroupId) ?? null : null;
+  const groupKey = selectedGroup?.id ?? null;
 
-  // Flat alphabetical list for the Athletes tab
+  // One alphabetical list — of the selected group, else of My athletes / All
   const sortedActiveAthletes = useMemo(
     () => athletes
-      .filter(a => !a.isArchived)
+      .filter(a => !a.isArchived && (!groupKey || a.groupIds.includes(groupKey)))
       .slice()
       .sort((a, b) => getAthleteDisplayName(a).localeCompare(getAthleteDisplayName(b))),
-    [athletes],
+    [athletes, groupKey],
   );
-
-  const toggleGroup = (groupId: string) => {
-    setExpandedGroups(prev => {
-      const next = new Set(prev);
-      next.has(groupId) ? next.delete(groupId) : next.add(groupId);
-      return next;
-    });
-  };
+  const scopedArchived = archivedAthletes.filter(a => !groupKey || a.groupIds.includes(groupKey));
 
   const handleCreateGroup = () => {
     if (!newGroupName.trim()) return;
@@ -350,12 +347,19 @@ export function AthleteGroupSidebar({
     groups,
     selectedAthleteId,
     onSelectAthlete,
-    onAssignAthleteToGroup,
+    onToggleAthleteGroup,
     onArchiveAthlete,
     onDeleteAthlete,
     coachAssignment,
   };
-  const onlyMine = !!coachAssignment?.showFilter && coachAssignment.filter === 'mine';
+  const showMine = !!coachAssignment?.showFilter;
+  const onlyMine = showMine && !selectedGroup && coachAssignment?.filter === 'mine';
+  const scopeLabel = selectedGroup ? selectedGroup.name : onlyMine ? 'My athletes' : 'All athletes';
+
+  const selectScope = (filter: CoachFilter) => {
+    if (showMine) coachAssignment?.onFilterChange(filter);
+    onSelectGroup?.(null);
+  };
 
   return (
     <div className="h-full border rounded-lg bg-card flex flex-col">
@@ -366,197 +370,108 @@ export function AthleteGroupSidebar({
           <Users className="h-4 w-4" />
           Athletes
         </h2>
-        <div className="flex items-center gap-1">
-          {sidebarTab === 'athletes' && (
-            <Button variant="ghost" size="icon" onClick={onCreateAthlete} title="Create Athlete">
-              <UserPlus className="h-4 w-4" />
-            </Button>
-          )}
-          {sidebarTab === 'groups' && (
-            <Button variant="ghost" size="icon" onClick={() => setShowCreateGroup(true)} title="Create Group">
-              <FolderPlus className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onCreateAthlete}
+          title={selectedGroup ? `Create athlete in ${selectedGroup.name}` : 'Create athlete'}
+        >
+          <UserPlus className="h-4 w-4" />
+        </Button>
       </div>
 
-      {/* ── Tab switcher ── */}
-      <div className="px-3 pt-3 pb-2 shrink-0">
-        <div className="flex rounded-md bg-muted p-0.5 text-sm">
-          {(['athletes', 'groups'] as const).map(tab => (
-            <button
-              key={tab}
-              onClick={() => setSidebarTab(tab)}
-              className={cn(
-                'flex-1 py-1.5 rounded-sm font-medium transition-colors capitalize',
-                sidebarTab === tab
-                  ? 'bg-background shadow-sm text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {tab === 'athletes' ? 'Athletes' : 'Groups'}
-            </button>
-          ))}
-        </div>
-        {/* My athletes / All — only in an organization with several coaches */}
-        {coachAssignment?.showFilter && (
-          <div className="flex gap-1 mt-2 text-xs">
-            {(['mine', 'all'] as const).map(f => (
-              <button
-                key={f}
-                onClick={() => coachAssignment.onFilterChange(f)}
-                className={cn(
-                  'px-2.5 py-1 rounded-full border font-medium transition-colors',
-                  coachAssignment.filter === f
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {f === 'mine' ? 'My athletes' : 'All'}
-              </button>
-            ))}
-          </div>
+      {/* ── Which athletes: My athletes / All / a group ── */}
+      <div className="px-3 pt-3 pb-2 shrink-0 flex flex-wrap gap-1.5">
+        {showMine && (
+          <button onClick={() => selectScope('mine')} className={pillClass(onlyMine)}>
+            My athletes
+          </button>
         )}
+        <button onClick={() => selectScope('all')} className={pillClass(!selectedGroup && !onlyMine)}>
+          All
+        </button>
+        {groups.map(group => {
+          const active = selectedGroup?.id === group.id;
+          return (
+            <span key={group.id} className={cn(pillClass(active), active && 'pr-1')}>
+              <button onClick={() => onSelectGroup?.(active ? null : group.id)} className="truncate max-w-[160px]">
+                {group.name}
+              </button>
+              {active && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="rounded-full p-0.5 hover:bg-primary-foreground/20" title="Group options">
+                      <ChevronDown className="h-3 w-3" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={() => onAddAthleteToGroup(group.id)}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create athlete in group
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => { setEditingGroup(group); setEditName(group.name); }}>
+                      <Pencil className="h-4 w-4 mr-2" />
+                      Rename group
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setGroupPendingDelete(group)} className="text-destructive">
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete group
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </span>
+          );
+        })}
+        <button
+          onClick={() => setShowCreateGroup(true)}
+          className="inline-flex items-center justify-center h-[26px] w-[26px] rounded-full border border-dashed text-muted-foreground hover:text-foreground transition-colors"
+          title="Create group"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
       </div>
 
       {/* ── Content ── */}
       <ScrollArea className="flex-1">
         <div className="p-2 space-y-1">
 
-          {/* Back to the overview of all athletes (squad dashboard) — from any athlete or group */}
-          {onShowSquad && (
+          {/* Overview (squad dashboard) of the athletes shown — the selected group / My athletes / All */}
+          {onShowOverview && (
             <Button
               variant="ghost"
               size="sm"
-              className={cn(
-                'w-full justify-start gap-2 h-8 font-medium',
-                !selectedAthleteId && !selectedGroupId && 'bg-accent',
-              )}
-              onClick={onShowSquad}
+              className={cn('w-full justify-start gap-2 h-8 font-medium', !selectedAthleteId && 'bg-accent')}
+              onClick={onShowOverview}
             >
               <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-              All athletes
+              Group overview
+              <span className="ml-auto truncate text-xs font-normal text-muted-foreground">{scopeLabel}</span>
             </Button>
           )}
 
-          {/* ── ATHLETES TAB ── */}
-          {sidebarTab === 'athletes' && (
+          {loading && sortedActiveAthletes.length === 0 && scopedArchived.length === 0 ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : sortedActiveAthletes.length === 0 && scopedArchived.length === 0 ? (
+            <p className="text-center py-8 text-sm text-muted-foreground">
+              {selectedGroup
+                ? 'No athletes in this group'
+                : onlyMine ? 'No athletes assigned to you' : 'No athletes yet'}
+            </p>
+          ) : (
             <>
-              {loading && sortedActiveAthletes.length === 0 && archivedAthletes.length === 0 ? (
-                <div className="flex justify-center py-8">
-                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                </div>
-              ) : sortedActiveAthletes.length === 0 && archivedAthletes.length === 0 ? (
-                onlyMine ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <p className="text-sm">No athletes assigned to you</p>
-                    <p className="text-xs mt-1">Assign coaches in an athlete's menu, or switch to All</p>
-                  </div>
-                ) : (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <p className="text-sm">No athletes yet</p>
-                    <p className="text-xs mt-1">Click + to add your first athlete</p>
-                  </div>
-                )
-              ) : (
-                <>
-                  {sortedActiveAthletes.map(athlete => (
-                    <AthleteRow key={athlete.id} athlete={athlete} {...sharedRowProps} />
-                  ))}
-                  <ArchiveSection
-                    archivedAthletes={archivedAthletes}
-                    selectedAthleteId={selectedAthleteId}
-                    onSelectAthlete={onSelectAthlete}
-                    onUnarchiveAthlete={onUnarchiveAthlete}
-                    onDeleteAthlete={onDeleteAthlete}
-                  />
-                </>
-              )}
-            </>
-          )}
-
-          {/* ── GROUPS TAB ── */}
-          {sidebarTab === 'groups' && (
-            <>
-              {groups.length === 0 && ungroupedAthletes.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <p className="text-sm">No groups yet</p>
-                  <p className="text-xs mt-1">Click the folder icon to create one</p>
-                </div>
-              ) : (
-                <>
-                  {/* Named groups */}
-                  {groups.map(group => {
-                    const groupAthletes = getAthletesByGroup(group.id);
-                    const isExpanded = expandedGroups.has(group.id);
-                    return (
-                      <Collapsible
-                        key={group.id}
-                        open={isExpanded}
-                        onOpenChange={() => toggleGroup(group.id)}
-                      >
-                        <div className="flex items-center gap-0">
-                          {/* Chevron — toggles expand/collapse only */}
-                          <CollapsibleTrigger asChild>
-                            <Button variant="ghost" size="sm" className="h-9 w-8 p-0 shrink-0">
-                              {isExpanded
-                                ? <ChevronDown className="h-3.5 w-3.5" />
-                                : <ChevronRight className="h-3.5 w-3.5" />}
-                            </Button>
-                          </CollapsibleTrigger>
-                          {/* Group name — navigates to squad view for this group */}
-                          <button
-                            onClick={() => onSelectGroup?.(group.id)}
-                            className={cn(
-                              'flex-1 text-left text-sm py-2 px-1.5 rounded-md transition-colors hover:bg-accent',
-                              'h-9 flex items-center justify-between gap-1 min-w-0',
-                              selectedGroupId === group.id && 'bg-accent font-medium',
-                            )}
-                          >
-                            <span className="truncate">{group.name}</span>
-                            <span className="text-xs text-muted-foreground shrink-0">({groupAthletes.length})</span>
-                          </button>
-                          {/* Group actions */}
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => onAddAthleteToGroup(group.id)}>
-                                <Plus className="h-4 w-4 mr-2" />
-                                Add Athlete
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => { setEditingGroup(group); setEditName(group.name); }}>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Rename
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => setGroupPendingDelete(group)} className="text-destructive">
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-
-                        <CollapsibleContent>
-                          <div className="ml-6 space-y-1 mt-1">
-                            {groupAthletes.length === 0 ? (
-                              <p className="text-xs text-muted-foreground py-2 px-2">No athletes in this group</p>
-                            ) : (
-                              groupAthletes.map(athlete => (
-                                <AthleteRow key={athlete.id} athlete={athlete} {...sharedRowProps} />
-                              ))
-                            )}
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    );
-                  })}
-
-                </>
-              )}
+              {sortedActiveAthletes.map(athlete => (
+                <AthleteRow key={athlete.id} athlete={athlete} {...sharedRowProps} />
+              ))}
+              <ArchiveSection
+                archivedAthletes={scopedArchived}
+                selectedAthleteId={selectedAthleteId}
+                onSelectAthlete={onSelectAthlete}
+                onUnarchiveAthlete={onUnarchiveAthlete}
+                onDeleteAthlete={onDeleteAthlete}
+              />
             </>
           )}
 

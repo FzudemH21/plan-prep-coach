@@ -61,6 +61,13 @@ function fromCheckinRow(r: Record<string, unknown>): AthleteCheckin {
   };
 }
 
+const pillClass = (active: boolean) => cn(
+  'shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-medium border transition-colors active:opacity-70',
+  active
+    ? 'bg-primary text-primary-foreground border-primary'
+    : 'bg-background text-muted-foreground hover:text-foreground',
+);
+
 // ── component ─────────────────────────────────────────────────────────────────
 
 export default function CoachMobileAthletesPage() {
@@ -75,7 +82,8 @@ export default function CoachMobileAthletesPage() {
   // Coaches only reach their assigned athletes anyway — the filter is for owners
   const coachesEnabled = orgHasCoaches && isOwner;
   const [coachFilter, setCoachFilter] = useCoachFilter();
-  const onlyMine = coachesEnabled && coachFilter === 'mine';
+  // A group shows all its athletes — "My athletes" only applies when no group is selected
+  const onlyMine = coachesEnabled && coachFilter === 'mine' && !selectedGroup;
 
   const today = getToday();
 
@@ -161,37 +169,20 @@ export default function CoachMobileAthletesPage() {
         <h1 className="text-2xl font-bold">{t('coachMobile.athletes.heading')}</h1>
       </div>
 
-      {/* My athletes / All */}
-      {coachesEnabled && (
-        <div className="px-4 pb-3 flex gap-1.5">
-          {(['mine', 'all'] as const).map(f => (
-            <button
-              key={f}
-              onClick={() => setCoachFilter(f)}
-              className={cn(
-                'shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-medium border transition-colors active:opacity-70',
-                coachFilter === f
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-background text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {f === 'mine' ? t('coachMobile.athletes.myAthletes') : t('coachMobile.athletes.everyone')}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Group selector */}
-      {groups.length > 0 && (
+      {/* Which athletes: My athletes / All / a group — one row, as on desktop */}
+      {(coachesEnabled || groups.length > 0) && (
         <div className="px-4 pb-3 flex gap-1.5 overflow-x-auto">
+          {coachesEnabled && (
+            <button
+              onClick={() => { setCoachFilter('mine'); setSelectedGroup(null); }}
+              className={pillClass(onlyMine)}
+            >
+              {t('coachMobile.athletes.myAthletes')}
+            </button>
+          )}
           <button
-            onClick={() => setSelectedGroup(null)}
-            className={cn(
-              'shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-medium border transition-colors active:opacity-70',
-              selectedGroup === null
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-background text-muted-foreground hover:text-foreground',
-            )}
+            onClick={() => { if (coachesEnabled) setCoachFilter('all'); setSelectedGroup(null); }}
+            className={pillClass(!selectedGroup && !onlyMine)}
           >
             {t('coachMobile.athletes.all')}
           </button>
@@ -199,12 +190,7 @@ export default function CoachMobileAthletesPage() {
             <button
               key={g.id}
               onClick={() => setSelectedGroup(g.id === selectedGroup ? null : g.id)}
-              className={cn(
-                'shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-medium border transition-colors active:opacity-70',
-                selectedGroup === g.id
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-background text-muted-foreground hover:text-foreground',
-              )}
+              className={pillClass(selectedGroup === g.id)}
             >
               {g.name}
             </button>
