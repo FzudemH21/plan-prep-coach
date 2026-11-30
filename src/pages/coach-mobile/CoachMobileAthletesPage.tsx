@@ -150,7 +150,9 @@ export default function CoachMobileAthletesPage() {
   }, [active, search, selectedGroup, onlyMine, myId]);
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto">
+    <div className="flex flex-col h-full overflow-y-auto [&>*]:shrink-0">
+      {/* [&>*]:shrink-0 — the rows keep their size; the scrollable group strip was squeezed flat
+          when the list was longer than the screen */}
       {/* Header */}
       <div className="px-4 pt-5 pb-3">
         <p className="text-xs font-semibold text-primary uppercase tracking-widest mb-1">
@@ -185,7 +187,7 @@ export default function CoachMobileAthletesPage() {
           <button
             onClick={() => setSelectedGroup(null)}
             className={cn(
-              'shrink-0 px-3 py-1 rounded-full text-xs font-medium border transition-colors',
+              'shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-medium border transition-colors active:opacity-70',
               selectedGroup === null
                 ? 'bg-primary text-primary-foreground border-primary'
                 : 'bg-background text-muted-foreground hover:text-foreground',
@@ -198,7 +200,7 @@ export default function CoachMobileAthletesPage() {
               key={g.id}
               onClick={() => setSelectedGroup(g.id === selectedGroup ? null : g.id)}
               className={cn(
-                'shrink-0 px-3 py-1 rounded-full text-xs font-medium border transition-colors',
+                'shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-medium border transition-colors active:opacity-70',
                 selectedGroup === g.id
                   ? 'bg-primary text-primary-foreground border-primary'
                   : 'bg-background text-muted-foreground hover:text-foreground',
