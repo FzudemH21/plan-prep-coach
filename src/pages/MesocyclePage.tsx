@@ -5050,7 +5050,7 @@ export default function MesocyclePage() {
               <div className="force-scrollbar-x overflow-x-auto overflow-y-visible" style={{ scrollbarWidth: 'thin' }}>
                 <div className="w-max p-4">
                   {/* Mesocycle Headers - Only show current mesocycle */}
-                  <div className="flex mb-4 flex-nowrap">
+                  <div className="flex mb-2 flex-nowrap">
                     <div className="sticky left-0 bg-background z-20 w-[150px] shrink-0">
                       <div className="text-sm font-semibold text-center py-2">Daily Intensity</div>
                     </div>
@@ -5060,12 +5060,13 @@ export default function MesocyclePage() {
                         return currentMeso.microcycles.length > 0 ? (
                           <div
                             key={currentMeso.id}
-                            className="relative text-center border border-border rounded-md font-semibold py-3 shrink-0"
+                            className="relative text-center border border-border rounded-md font-semibold py-2 shrink-0"
                             style={{ width: `${width}px`, ...getSubtleIntensityBg(currentMeso.intensity) }}
                           >
-                            {/* Mesocycle Name Row with Clickable Intensity Badge */}
-                            <div className="flex items-center justify-center gap-2">
-                              <span>{currentMeso.name}</span>
+                            {/* Mesocycle name, intensity, dates and actions on one line — sticky, so it stays
+                                in view on a small screen while the days are scrolled sideways */}
+                            <div className="sticky left-[158px] right-2 mx-auto w-fit flex items-center gap-2 px-2">
+                              <span className="whitespace-nowrap">{currentMeso.name}</span>
                               <Popover>
                                 <PopoverTrigger asChild>
                                   <Button
@@ -5125,14 +5126,13 @@ export default function MesocyclePage() {
                               >
                                 <Trash2 className="h-3 w-3" />
                               </Button>
+                              {/* Date Range with Duration */}
+                              {currentMeso.startDate && currentMeso.endDate && (
+                                <span className="text-xs font-normal text-muted-foreground whitespace-nowrap">
+                                  {format(new Date(currentMeso.startDate), 'MMM d')} - {format(new Date(currentMeso.endDate), 'MMM d')} ({differenceInCalendarDays(new Date(currentMeso.endDate), new Date(currentMeso.startDate)) + 1}d)
+                                </span>
+                              )}
                             </div>
-                            
-                            {/* Date Range with Duration */}
-                            {currentMeso.startDate && currentMeso.endDate && (
-                              <div className="text-xs font-normal text-muted-foreground">
-                                {format(new Date(currentMeso.startDate), 'MMM d')} - {format(new Date(currentMeso.endDate), 'MMM d')} ({differenceInCalendarDays(new Date(currentMeso.endDate), new Date(currentMeso.startDate)) + 1}d)
-                              </div>
-                            )}
                           </div>
                         ) : null;
                       })()}
@@ -5176,8 +5176,8 @@ export default function MesocyclePage() {
                             className="relative text-center text-sm font-semibold py-1 px-2 shrink-0 border-l border-border/50 border border-border rounded-md"
                             style={{ width: `${width}px`, ...getSubtleIntensityBg(micro.intensity) }}
                           >
-                            <div className="flex items-center justify-center gap-1">
-                              <span>{micro.name}</span>
+                            <div className="sticky left-[158px] right-2 mx-auto w-fit flex items-center gap-1">
+                              <span className="whitespace-nowrap">{micro.name}</span>
                               <Popover>
                                 <PopoverTrigger asChild>
                                   <Button
@@ -5817,7 +5817,7 @@ export default function MesocyclePage() {
   return (
     <div className="w-full max-w-none space-y-6 min-w-0">
       {/* Progress Header — sticky so it stays visible while the step content below scrolls */}
-      <div className="sticky -top-4 sm:-top-6 lg:-top-8 z-[100] space-y-4 bg-background pt-4 sm:pt-6 lg:pt-8 pb-4">
+      <div className="sticky -top-4 sm:-top-6 lg:-top-8 z-[100] space-y-4 [@media(max-height:900px)]:space-y-2 bg-background pt-4 sm:pt-6 lg:pt-8 pb-4 [@media(max-height:900px)]:pb-2">
         <div className="flex items-center justify-between">
           <h1 className="text-3xl font-bold">Mesocycle Planning</h1>
           <div className="flex items-center gap-2">
