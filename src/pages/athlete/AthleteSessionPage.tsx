@@ -11,7 +11,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronLeft, ChevronDown, Check, Dumbbell, RefreshCw,
   CheckCircle2, Timer, Plus, Minus, TrendingUp, TrendingDown,
-  Send, Loader2, Link2, Pause, Play, X, Hourglass, BellRing } from 'lucide-react';
+  MessageSquare, Send, Loader2, Link2, Pause, Play, X, Hourglass, BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RestSoundToggle } from '@/components/workout/RestSoundToggle';
 import { useRestCountdown } from '@/hooks/useRestCountdown';
@@ -1945,15 +1945,21 @@ export default function AthleteSessionPage() {
                               {swappedExercises[ex.id]?.replacementName ?? ex.name}
                             </button>
                           )}
-                          {/* Rarely used actions in one menu: history, comment, adjust, add / remove a set */}
-                          <div className="ml-auto pl-1">
+                          {/* Comment stays visible; history and adjust sit in the ⋯ menu */}
+                          <div className="ml-auto pl-1 flex items-center">
+                            {sessionLogId && (
+                              <button
+                                type="button"
+                                onClick={() => setCommentTarget({ exerciseName: swappedExercises[ex.id]?.replacementName ?? ex.name, sectionName: currentSection?.name })}
+                                className="w-11 h-11 -my-2 shrink-0 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted active:bg-muted/80 transition-colors"
+                                aria-label="Comment on exercise"
+                              >
+                                <MessageSquare className="h-4 w-4" />
+                              </button>
+                            )}
                             <ExerciseMenu
                               onHistory={connection?.id && !ex.isCircuit ? () => setHistoryTarget(ex.name) : undefined}
-                              onComment={sessionLogId ? () => setCommentTarget({ exerciseName: swappedExercises[ex.id]?.replacementName ?? ex.name, sectionName: currentSection?.name }) : undefined}
                               onAdjust={!ex.isCircuit && ex.exerciseLibraryId && !swappedExercises[ex.id] ? () => openSwapSheet(ex) : undefined}
-                              onAddSet={!ex.isCircuit ? () => handleAddSet(ex.id) : undefined}
-                              onRemoveSet={!ex.isCircuit ? () => handleRemoveSet(ex.id) : undefined}
-                              canRemoveSet={exSetCount > 1}
                             />
                           </div>
                         </div>
@@ -2008,6 +2014,24 @@ export default function AthleteSessionPage() {
                           onMarkAll={handleMarkAll}
                           previous={previousValues.get(ex.name.toLowerCase())}
                         />
+                        {/* Add / remove a set */}
+                        <div className="flex justify-end gap-2 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSet(ex.id)}
+                            disabled={exSetCount <= 1}
+                            className="min-h-[44px] min-w-[64px] text-xs text-muted-foreground hover:text-foreground px-3 rounded-lg border transition-colors disabled:opacity-30 disabled:cursor-not-allowed active:bg-muted"
+                          >
+                            − Set
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAddSet(ex.id)}
+                            className="min-h-[44px] min-w-[64px] text-xs text-muted-foreground hover:text-foreground px-3 rounded-lg border transition-colors active:bg-muted"
+                          >
+                            + Set
+                          </button>
+                        </div>
                       </>
                     )}
                   </div>

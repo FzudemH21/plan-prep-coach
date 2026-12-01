@@ -1,7 +1,8 @@
 /**
  * ExerciseMenu — the "⋯" button on an exercise while logging (athlete app + coach-mobile logging).
- * The rarely used actions (history, comment, adjust exercise, add / remove a set) sit here instead
- * of as separate buttons on every exercise card.
+ * The rarely used actions sit here instead of as separate buttons on every exercise card. Each
+ * caller decides which: the athlete app keeps comment and − / + Set visible and only puts history
+ * and adjust in here; coach-mobile logging puts all of them in here.
  */
 import { MoreHorizontal, History, MessageSquare, ArrowUpDown, Plus, Minus } from 'lucide-react';
 import {
