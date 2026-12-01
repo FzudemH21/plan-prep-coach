@@ -76,6 +76,9 @@ export interface ExerciseSummary {
   sectionId?: string;
   sectionName?: string;
   sectionOrder?: number;
+  /** The section order was changed in the mobile coach app — kept by the plan sync until the
+   *  desktop has taken it over (athlete calendar), so the next sync doesn't undo it */
+  sectionOrderFromApp?: boolean;
   sectionNotes?: string;
   notes?: string;
   isCircuit?: boolean;
@@ -441,11 +444,25 @@ export async function syncAthleteSchedule(
   }
 
   // Build section lookup: "dayDate-sessionIndex-sectionId" → { name, order, notes }
+  // order = the section's position in its session (0, 1, 2 …) as the desktop shows it — sorted by
+  // order, equal orders in list order. The raw values could repeat (e.g. two sections "3"), and the
+  // app then broke the tie differently: sections in another order than on the desktop.
   const sectionLookup = new Map<string, { name: string; order: number; notes?: string }>();
   if (sessionSections) {
+    const bySession = new Map<string, SessionSectionEntry[]>();
     for (const sec of sessionSections) {
-      const key = `${sec.dayDate}-${sec.sessionIndex}-${sec.id}`;
-      sectionLookup.set(key, { name: sec.name, order: sec.order, notes: (sec as any).comments ?? undefined });
+      const k = `${sec.dayDate}-${sec.sessionIndex}`;
+      if (!bySession.has(k)) bySession.set(k, []);
+      bySession.get(k)!.push(sec);
+    }
+    for (const secs of bySession.values()) {
+      secs
+        .map((sec, idx) => ({ sec, idx }))
+        .sort((a, b) => (a.sec.order - b.sec.order) || (a.idx - b.idx))
+        .forEach(({ sec }, rank) => {
+          const key = `${sec.dayDate}-${sec.sessionIndex}-${sec.id}`;
+          sectionLookup.set(key, { name: sec.name, order: rank, notes: (sec as any).comments ?? undefined });
+        });
     }
   }
 
@@ -1048,6 +1065,8 @@ export async function syncAthleteSchedule(
   const mobileDayIntensityMap = new Map<string, string>();
   // Session-level intensity + notes: `${date}-${sIdx}` → { intensity?, notes? }
   const mobileSessionMetaMap = new Map<string, { intensity?: string; notes?: string }>();
+  // Section order changed in the mobile coach app: `${date}-${sIdx}` → sectionId → position
+  const appSectionOrderMap = new Map<string, Map<string, number>>();
   // Sessions repositioned by the mobile coach app: { targetDate, session }
   const rearrangedSessions: Array<{ targetDate: string; session: SessionSummary }> = [];
   // Full existing sessions per date — ground truth for rearranged dates
@@ -1087,6 +1106,14 @@ export async function syncAthleteSchedule(
             // Collect sessions repositioned on the mobile coach app
             if ((session as SessionSummary).mobileRearranged) {
               rearrangedSessions.push({ targetDate: row.date, session: session as SessionSummary });
+            }
+
+            if ((session.exercises ?? []).some(ex => (ex as ExerciseSummary).sectionOrderFromApp)) {
+              const ranks = new Map<string, number>();
+              for (const ex of (session.exercises ?? []) as ExerciseSummary[]) {
+                if (ex.sectionId && ex.sectionOrder !== undefined && !ranks.has(ex.sectionId)) ranks.set(ex.sectionId, ex.sectionOrder);
+              }
+              if (ranks.size > 1) appSectionOrderMap.set(`${row.date}-${sIdx}`, ranks);
             }
 
             const addedExs: ExerciseSummary[] = [];
@@ -1245,6 +1272,34 @@ export async function syncAthleteSchedule(
       });
     }
     console.log(`[syncAthleteSchedule] re-appended mobile-added exercises for ${mobileAddedMap.size} dates`);
+  }
+
+  // Section order changed in the mobile coach app: kept until the desktop shows the same order (the
+  // athlete calendar takes it over when it loads the app copy) — else a desktop sync would undo it.
+  if (appSectionOrderMap.size > 0) {
+    for (const row of rows) {
+      row.sessions = row.sessions.map((session, sIdx) => {
+        const appRanks = appSectionOrderMap.get(`${row.date}-${sIdx}`);
+        if (!appRanks) return session;
+        const planRanks = new Map<string, number>();
+        for (const ex of session.exercises) {
+          if (ex.sectionId && !planRanks.has(ex.sectionId)) planRanks.set(ex.sectionId, ex.sectionOrder ?? 0);
+        }
+        const common = [...planRanks.keys()].filter(id => appRanks.has(id));
+        const byApp = [...common].sort((a, b) => appRanks.get(a)! - appRanks.get(b)!);
+        const byPlan = [...common].sort((a, b) => planRanks.get(a)! - planRanks.get(b)!);
+        if (byApp.join('|') === byPlan.join('|')) return session; // the desktop has it — done
+        const ordered = [...planRanks.keys()].sort((a, b) =>
+          ((appRanks.get(a) ?? Infinity) - (appRanks.get(b) ?? Infinity)) || (planRanks.get(a)! - planRanks.get(b)!));
+        const rank = new Map(ordered.map((id, i) => [id, i]));
+        return {
+          ...session,
+          exercises: session.exercises.map(ex => ex.sectionId && rank.has(ex.sectionId)
+            ? { ...ex, sectionOrder: rank.get(ex.sectionId)!, sectionOrderFromApp: true }
+            : ex),
+        };
+      });
+    }
   }
 
   // Apply preserved day-level and session-level intensities / notes from mobile.

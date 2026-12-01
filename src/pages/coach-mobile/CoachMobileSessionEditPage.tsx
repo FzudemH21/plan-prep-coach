@@ -1296,18 +1296,16 @@ export default function CoachMobileSessionEditPage() {
     if (direction === 'up' && idx <= 0) return;
     if (direction === 'down' && idx >= sorted.length - 1) return;
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-    const sec = sorted[idx]; const swap = sorted[swapIdx];
-    const orderA = sec.order; const orderB = swap.order;
+    // Fresh positions 0, 1, 2 … (swapping two equal order values changed nothing); marked so the
+    // desktop takes the new order over instead of its next sync undoing it
+    const reordered = [...sorted];
+    [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+    const orderMap = new Map(reordered.map((s, i) => [s.id, i]));
     updateSession(s => ({ ...s, exercises: s.exercises.map(ex => {
-      if (ex.sectionId === sec.id) return { ...ex, sectionOrder: orderB };
-      if (ex.sectionId === swap.id) return { ...ex, sectionOrder: orderA };
-      return ex;
+      const sid = ex.sectionId ?? '__none__';
+      return orderMap.has(sid) ? { ...ex, sectionOrder: orderMap.get(sid)!, sectionOrderFromApp: true } : ex;
     }) }));
-    setExtraSections(prev => prev.map(s => {
-      if (s.id === sec.id) return { ...s, order: orderB };
-      if (s.id === swap.id) return { ...s, order: orderA };
-      return s;
-    }));
+    setExtraSections(prev => prev.map(s => (orderMap.has(s.id) ? { ...s, order: orderMap.get(s.id)! } : s)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allSections]);
 
@@ -1357,12 +1355,9 @@ export default function CoachMobileSessionEditPage() {
 
       updateSession(s => ({
         ...s,
-        exercises: s.exercises.map(ex => ({
-          ...ex,
-          sectionOrder: orderMap.has(ex.sectionId ?? '__none__')
-            ? orderMap.get(ex.sectionId ?? '__none__')!
-            : ex.sectionOrder,
-        })),
+        exercises: s.exercises.map(ex => (orderMap.has(ex.sectionId ?? '__none__')
+          ? { ...ex, sectionOrder: orderMap.get(ex.sectionId ?? '__none__')!, sectionOrderFromApp: true }
+          : ex)),
       }));
       setExtraSections(prev => prev.map(sec => ({
         ...sec,

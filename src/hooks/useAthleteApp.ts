@@ -48,6 +48,8 @@ export interface ExerciseSummary {
   sectionId?: string;
   sectionName?: string;
   sectionOrder?: number;
+  /** Section order changed in the mobile coach app (see athleteScheduleSync) */
+  sectionOrderFromApp?: boolean;
   sectionNotes?: string;
   notes?: string;
   isCircuit?: boolean;

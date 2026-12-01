@@ -1839,39 +1839,64 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       s => s.dayDate === dayDate && s.sessionIndex === sessionIndex
     );
     const newSectionNumber = existingSections.length + 1;
-    
+
     const newSection: SessionSection = {
       id: `section-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       dayDate,
       sessionIndex,
       name: `Section ${newSectionNumber}`,
-      order: newSectionNumber,
+      // After the last one — the count could repeat an order after a section was deleted
+      order: Math.max(0, ...existingSections.map(s => s.order)) + 1,
     };
     
     setSessionSections(prev => [...prev, newSection]);
     toast({ title: "Section added" });
   }, [sessionSections, toast]);
 
+  /** The session's sections numbered 0, 1, 2 … in the given order (ids not given keep their place after them) */
+  const renumberSections = (prev: SessionSection[], dayDate: string, sessionIndex: number, orderedIds: string[]): SessionSection[] => {
+    const inSession = prev
+      .map((s, idx) => ({ s, idx }))
+      .filter(({ s }) => s.dayDate === dayDate && s.sessionIndex === sessionIndex)
+      .sort((a, b) => (a.s.order - b.s.order) || (a.idx - b.idx))
+      .map(({ s }) => s.id);
+    const ordered = [...orderedIds.filter(id => inSession.includes(id)), ...inSession.filter(id => !orderedIds.includes(id))];
+    const rank = new Map(ordered.map((id, i) => [id, i]));
+    return prev.map(s => (s.dayDate === dayDate && s.sessionIndex === sessionIndex && rank.has(s.id) && s.order !== rank.get(s.id)
+      ? { ...s, order: rank.get(s.id)! }
+      : s));
+  };
+
   const handleSectionReorder = useCallback((dayDate: string, sessionIndex: number, sectionId: string, direction: 'up' | 'down') => {
     setSessionSections(prev => {
-      const sessionSectionsArr = prev
-        .filter(s => s.dayDate === dayDate && s.sessionIndex === sessionIndex)
-        .sort((a, b) => a.order - b.order);
-      
-      const idx = sessionSectionsArr.findIndex(s => s.id === sectionId);
+      // Positions as shown (equal orders in list order) — swapping two equal values changed nothing
+      const ids = prev
+        .map((s, idx) => ({ s, idx }))
+        .filter(({ s }) => s.dayDate === dayDate && s.sessionIndex === sessionIndex)
+        .sort((a, b) => (a.s.order - b.s.order) || (a.idx - b.idx))
+        .map(({ s }) => s.id);
+      const idx = ids.indexOf(sectionId);
       if (idx === -1) return prev;
-      if (direction === 'up' && idx === 0) return prev;
-      if (direction === 'down' && idx === sessionSectionsArr.length - 1) return prev;
-      
       const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-      const tempOrder = sessionSectionsArr[idx].order;
-      sessionSectionsArr[idx].order = sessionSectionsArr[swapIdx].order;
-      sessionSectionsArr[swapIdx].order = tempOrder;
-      
-      return prev.map(s => {
-        const updated = sessionSectionsArr.find(ss => ss.id === s.id);
-        return updated || s;
-      });
+      if (swapIdx < 0 || swapIdx >= ids.length) return prev;
+      [ids[idx], ids[swapIdx]] = [ids[swapIdx], ids[idx]];
+      return renumberSections(prev, dayDate, sessionIndex, ids);
+    });
+  }, []);
+
+  /** Section order changed in the mobile coach app — taken over here, so desktop and app agree */
+  const applySectionOrderFromApp = useCallback((dayDate: string, sessionIndex: number, orderedIds: string[]) => {
+    setSessionSections(prev => {
+      const current = prev
+        .map((s, idx) => ({ s, idx }))
+        .filter(({ s }) => s.dayDate === dayDate && s.sessionIndex === sessionIndex)
+        .sort((a, b) => (a.s.order - b.s.order) || (a.idx - b.idx))
+        .map(({ s }) => s.id);
+      const common = orderedIds.filter(id => current.includes(id));
+      if (common.length < 2) return prev;
+      // Already in this order — nothing to change (no save, no sync)
+      if (current.filter(id => common.includes(id)).join('|') === common.join('|')) return prev;
+      return renumberSections(prev, dayDate, sessionIndex, orderedIds);
     });
   }, []);
 
@@ -1887,7 +1912,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       ...section,
       id: newSectionId,
       name: `${section.name} (Copy)`,
-      order: existingSections.length + 1,
+      order: Math.max(0, ...existingSections.map(s => s.order)) + 1,
     };
     
     const newExercises = sectionExercises.map(ex => ({
@@ -2494,6 +2519,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     // Section handlers
     handleAddSectionToSession,
     handleSectionReorder,
+    applySectionOrderFromApp,
     handleSectionDuplicate,
     handleSectionDelete,
     handleSectionCommentChange,

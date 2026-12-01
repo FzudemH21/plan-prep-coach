@@ -147,6 +147,8 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     plannedSets?: number;
     sectionName?: string;
     sectionOrder?: number;
+    /** Section order changed in the mobile coach app — taken over by the plan here */
+    sectionOrderFromApp?: boolean;
     supersetId?: string;
     circuitRounds?: string;
     circuitExercises?: unknown[];
@@ -531,6 +533,28 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
   // The plans are loaded from Supabase first (assignmentPlanStore) — until then no assignment is
   // opened, so the calendar never starts from (or syncs) a stale or missing local copy
   const editing = useAthleteCalendarEditing(plansReady ? selectedAssignmentId : null, assignments);
+
+  // Sections reordered in the mobile coach app: the plan takes the order over, so the desktop shows
+  // it too and the next sync keeps it (before, the next desktop sync put the old order back)
+  const applySectionOrderFromApp = editing.applySectionOrderFromApp;
+  useEffect(() => {
+    if (editing.isInitializing || !selectedAssignmentId) return;
+    const planDates = new Set(editing.trainingDays.map(td => td.date));
+    for (const [date, entry] of liveScheduleMap) {
+      if (!planDates.has(date)) continue;
+      entry.sessions.forEach((session, sIdx) => {
+        const exs = session.exercises ?? [];
+        if (!exs.some(ex => ex.sectionOrderFromApp)) return;
+        const ranks = new Map<string, number>();
+        for (const ex of exs) {
+          if (ex.sectionId && ex.sectionOrder !== undefined && !ranks.has(ex.sectionId)) ranks.set(ex.sectionId, ex.sectionOrder);
+        }
+        if (ranks.size < 2) return;
+        applySectionOrderFromApp(date, sIdx, [...ranks.keys()].sort((a, b) => ranks.get(a)! - ranks.get(b)!));
+      });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveScheduleMap, editing.isInitializing, selectedAssignmentId, applySectionOrderFromApp]);
 
   // Another coach changed a plan of this athlete (live refresh), or a save of this tab was refused
   // because they had saved first: the calendar shows their version (assignmentPlanStore)
