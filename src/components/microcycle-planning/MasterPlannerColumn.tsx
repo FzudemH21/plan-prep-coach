@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dumbbell, Plus, Trophy, Calendar, ChevronDown, ChevronRight, MessageSquare, Pencil, StickyNote, Calculator, ArrowUp, ArrowDown, Copy, Trash2, MoreVertical, Link2, ClipboardPaste, RefreshCw, Maximize2, CheckCircle2, PlayCircle } from 'lucide-react';
+import { Dumbbell, Plus, Trophy, Calendar, ChevronDown, ChevronRight, MessageSquare, Pencil, StickyNote, Calculator, ArrowUp, ArrowDown, Copy, Trash2, MoreVertical, Link2, ClipboardPaste, ClipboardCopy, RefreshCw, Maximize2, CheckCircle2, PlayCircle } from 'lucide-react';
 import type { CoachSessionLog } from '@/components/athletes/CompletedSessionSheet';
 import { ExerciseLibraryPopup } from './ExerciseLibraryPopup';
 import { SubGoal, Event } from '@/types/training';
@@ -191,6 +191,10 @@ interface MasterPlannerColumnProps {
   onClearDay?: (dayDate: string) => void;
   onPasteDay?: (dayDate: string) => void;
   copiedDay?: { exercises: ExerciseDistribution[]; sourceDate: string } | null;
+  /** Copy an exercise with the values it shows here, and paste it into a section of another day */
+  onCopyExercise?: (exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>) => void;
+  onPasteExercise?: (dayDate: string, sessionIndex: number, sectionId: string) => void;
+  copiedExercise?: ExerciseDistribution | null;
   // Test/Event management props
   onAddTestEvent?: (dayDate: string, type: 'test' | 'event', testEventId: string, testEventName: string, isNew: boolean, comments?: string) => void;
   onDeleteTestEvent?: (dayDate: string, type: 'test' | 'event', name: string) => void;
@@ -549,6 +553,9 @@ export function MasterPlannerColumn({
   onClearDay,
   onPasteDay,
   copiedDay,
+  onCopyExercise,
+  onPasteExercise,
+  copiedExercise,
   onAddTestEvent,
   onDeleteTestEvent,
   onUpdateTestComment,
@@ -1731,6 +1738,17 @@ export function MasterPlannerColumn({
                                               <Copy className="h-3.5 w-3.5 mr-2" />
                                               Duplicate
                                             </DropdownMenuItem>
+                                            {onCopyExercise && (
+                                              <DropdownMenuItem
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  onCopyExercise(exercise, getExerciseParams(exercise).storedParams);
+                                                }}
+                                              >
+                                                <ClipboardCopy className="h-3.5 w-3.5 mr-2" />
+                                                Copy exercise
+                                              </DropdownMenuItem>
+                                            )}
                                             <DropdownMenuItem
                                               onClick={(e) => {
                                                 e.stopPropagation();
@@ -1857,6 +1875,21 @@ export function MasterPlannerColumn({
                             <Plus className="h-3 w-3 mr-1" />
                             Add Exercise
                           </Button>
+                          {copiedExercise && onPasteExercise && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="w-full h-6 mt-1 text-xs text-primary hover:text-primary border border-dashed border-primary/40 hover:border-primary/60 hover:bg-primary/5"
+                              title={`Paste ${copiedExercise.exerciseName}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onPasteExercise(day.dateString, session.sessionIndex, section.id);
+                              }}
+                            >
+                              <ClipboardPaste className="h-3 w-3 mr-1 shrink-0" />
+                              <span className="truncate">Paste {copiedExercise.exerciseName}</span>
+                            </Button>
+                          )}
                         </div>
                       </div>
                     </CollapsibleContent>
@@ -1961,6 +1994,17 @@ export function MasterPlannerColumn({
                                     <Copy className="h-3.5 w-3.5 mr-2" />
                                     Duplicate
                                   </DropdownMenuItem>
+                                {onCopyExercise && (
+                                  <DropdownMenuItem
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onCopyExercise(exercise, getExerciseParams(exercise).storedParams);
+                                    }}
+                                  >
+                                    <ClipboardCopy className="h-3.5 w-3.5 mr-2" />
+                                    Copy exercise
+                                  </DropdownMenuItem>
+                                )}
                                   <DropdownMenuItem
                                     onClick={(e) => {
                                       e.stopPropagation();
@@ -2151,6 +2195,21 @@ export function MasterPlannerColumn({
               );
             })}
             
+            {copiedExercise && onPasteExercise && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full h-7 mt-1 text-xs text-primary hover:text-primary border border-dashed border-primary/40 hover:border-primary/60 hover:bg-primary/5"
+                title={`Paste ${copiedExercise.exerciseName}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPasteExercise(day.dateString, session.sessionIndex, '');
+                }}
+              >
+                <ClipboardPaste className="h-3 w-3 mr-1 shrink-0" />
+                <span className="truncate">Paste {copiedExercise.exerciseName}</span>
+              </Button>
+            )}
             {/* Add Section Button - for flat view */}
             <Button
               variant="ghost"

@@ -122,6 +122,8 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     sessionIndex: number;
     assignmentId: string;
   } | null>(null);
+  /** The Master Planner's "Add Exercise": the session opens with the exercise library for this section */
+  const [addExerciseSectionId, setAddExerciseSectionId] = useState<string | null>(null);
 
   // Live athlete_schedule data — reflects any session rearrangements the athlete made
   // AND any mobile-coach-app param edits. Keyed by date string.
@@ -3302,7 +3304,15 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                 onSectionReorder={editing.handleSectionReorder}
                 onExerciseReorder={editing.handleExerciseReorder}
                 onAddSectionToSession={editing.handleAddSectionToSession}
-                onAddExerciseToSection={editing.handleAddExerciseToSection}
+                onAddExerciseToSection={(dayDate, sessionIndex, sectionId) => {
+                  if (!selectedAssignmentId) return;
+                  setSelectedSessionInfo({ dayDate, sessionIndex, assignmentId: selectedAssignmentId });
+                  setAddExerciseSectionId(sectionId);
+                  setSessionSheetOpen(true);
+                }}
+                onCopyExercise={editing.handleCopyExercise}
+                onPasteExercise={editing.handlePasteExercise}
+                copiedExercise={editing.copiedExercise}
                 onExerciseDuplicate={editing.handleExerciseDuplicate}
                 onExerciseDelete={editing.handleExerciseDelete}
                 onToggleSuperset={editing.handleToggleSuperset}
@@ -3525,9 +3535,11 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         <WorkoutSessionSheet
           storageScope={selectedAssignmentId ?? undefined}
           isOpen={sessionSheetOpen}
+          openLibraryForSectionId={addExerciseSectionId}
           onClose={() => {
             setSessionSheetOpen(false);
             setSelectedSessionInfo(null);
+            setAddExerciseSectionId(null);
           }}
           dayDate={selectedSessionInfo.dayDate}
           sessionIndex={selectedSessionInfo.sessionIndex}

@@ -119,6 +119,10 @@ interface MasterPlannerGridProps {
   onClearDay?: (dayDate: string) => void;
   onPasteDay?: (dayDate: string) => void;
   copiedDay?: { exercises: ExerciseDistribution[]; sourceDate: string } | null;
+  /** Copy an exercise with the values it shows here, and paste it into a section of another day */
+  onCopyExercise?: (exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>) => void;
+  onPasteExercise?: (dayDate: string, sessionIndex: number, sectionId: string) => void;
+  copiedExercise?: ExerciseDistribution | null;
   // Test/Event management props
   onAddTestEvent?: (dayDate: string, type: 'test' | 'event', testEventId: string, testEventName: string, isNew: boolean, comments?: string) => void;
   onDeleteTestEvent?: (dayDate: string, type: 'test' | 'event', name: string) => void;
@@ -203,6 +207,9 @@ export function MasterPlannerGrid({
   onClearDay,
   onPasteDay,
   copiedDay,
+  onCopyExercise,
+  onPasteExercise,
+  copiedExercise,
   onAddTestEvent,
   onDeleteTestEvent,
   onUpdateTestComment,
@@ -380,6 +387,9 @@ export function MasterPlannerGrid({
               onClearDay={onClearDay}
               onPasteDay={onPasteDay}
               copiedDay={copiedDay}
+              onCopyExercise={onCopyExercise}
+              onPasteExercise={onPasteExercise}
+              copiedExercise={copiedExercise}
               onAddTestEvent={onAddTestEvent}
               onDeleteTestEvent={onDeleteTestEvent}
               onUpdateTestComment={onUpdateTestComment}

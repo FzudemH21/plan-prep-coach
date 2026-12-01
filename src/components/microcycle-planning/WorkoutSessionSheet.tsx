@@ -132,6 +132,8 @@ interface WorkoutSessionSheetProps {
   // Takes priority over liveScheduleEntry so a coach's unsaved desktop edit is
   // immediately reflected when the sheet is (re)opened before Realtime propagates.
   editedSessionIntensity?: IntensityLevel;
+  /** Opens the exercise library for this section right away (the Master Planner's "Add Exercise") */
+  openLibraryForSectionId?: string | null;
   // When true, use AdHocMethodSelectionDialog instead of MethodSelectionDialog
   // Allows selecting from all toolbox methods instead of periodization-configured methods
   isAdHocSession?: boolean;
@@ -386,6 +388,7 @@ export function WorkoutSessionSheet({
   athleteConnectionId,
   liveScheduleEntry,
   editedSessionIntensity,
+  openLibraryForSectionId,
 }: WorkoutSessionSheetProps) {
   // The library is view only for this person: no "Save to Library"
   const libraryReadOnly = useReadOnly('libraries');
@@ -2130,6 +2133,20 @@ export function WorkoutSessionSheet({
     setCurrentSectionId(sectionId);
     setIsLibraryOpen(true);
   };
+
+  // Opened via the Master Planner's "Add Exercise": straight into the exercise library for that
+  // section — once per opening. An empty session has its own placeholder section here, so when the
+  // section isn't found after the sections are built, the first section takes the exercise.
+  const autoLibraryOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen) { autoLibraryOpenedRef.current = false; return; }
+    if (!openLibraryForSectionId || autoLibraryOpenedRef.current) return;
+    const target = workoutSections.find(s => s.id === openLibraryForSectionId)
+      ?? (hasInitializedRef.current || exercises.length > 0 ? workoutSections[0] : undefined);
+    if (!target) return;
+    autoLibraryOpenedRef.current = true;
+    handleAddExercise(target.id);
+  }, [isOpen, openLibraryForSectionId, workoutSections, exercises.length]);
 
   const handleExercisesSelected = (exercises: ExerciseSelection[]) => {
     // Handle change exercise mode (single-select for replacing an exercise)
