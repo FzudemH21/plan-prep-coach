@@ -525,6 +525,10 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
           return next;
         });
         setLiveScheduleLoaded(true);
+      }, (err: unknown) => {
+        // A failed request must not keep the loading overlay up forever
+        console.error('[calendar] athlete schedule load failed', err);
+        setLiveScheduleLoaded(true);
       });
   }, [athlete.id, connectionsLoading, getConnectionForAthlete, calendarDateRange, liveScheduleVersion]);
 
@@ -836,13 +840,40 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
   // With an app connection it also waits for the athlete's schedule and session logs, so sessions
   // show as logged / in progress as soon as the overlay is gone (before, they switched a few seconds later)
   const hasAppConnection = !!getConnectionForAthlete(athlete.id);
+  // The app's schedule and session logs only add status (done / in progress) — when a request hangs
+  // (e.g. a stuck connection), the calendar shows after 8 s anyway and fills in when they arrive.
+  // Before, the overlay could stay up forever ("Loading calendar..." after switching profile tabs).
+  const waitingForAppData = hasAppConnection && (!sessionLogsLoaded || !liveScheduleLoaded);
+  const [appDataWaitOver, setAppDataWaitOver] = useState(false);
+  useEffect(() => {
+    if (!waitingForAppData) { setAppDataWaitOver(false); return; }
+    const t = setTimeout(() => {
+      console.warn('[calendar] app data still loading after 8 s — showing the calendar anyway', { sessionLogsLoaded, liveScheduleLoaded });
+      setAppDataWaitOver(true);
+    }, 8000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingForAppData]);
   const isCalendarLoading =
     !plansReady ||
     athleteData.isLoading ||
     editing.isInitializing ||
     (assignments.length > 0 && selectedAssignmentId === null) ||
     connectionsLoading ||
-    (hasAppConnection && (!sessionLogsLoaded || !liveScheduleLoaded));
+    (waitingForAppData && !appDataWaitOver);
+  // Still loading after 15 s: what it waits for — in the console (F12), for the next time it happens
+  useEffect(() => {
+    if (!isCalendarLoading) return;
+    const t = setTimeout(() => {
+      console.warn('[calendar] still loading after 15 s', {
+        plansReady, athletesLoading: athleteData.isLoading, planInitializing: editing.isInitializing,
+        noAssignmentSelected: assignments.length > 0 && selectedAssignmentId === null,
+        connectionsLoading, sessionLogsLoaded, liveScheduleLoaded,
+      });
+    }, 15000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCalendarLoading]);
 
   // The calendar tab shown again (it stays mounted while hidden): reload schedule + session logs so
   // it never shows an outdated state — the overlay is up until both are back
@@ -1800,6 +1831,9 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         });
         sessionLogWindowRef.current = { athleteId: athlete.id, from, to, version: sessionLogsVersion };
         setSessionLogsLoaded(true);
+      }, (err: unknown) => {
+        console.error('[calendar] session logs load failed', err);
+        if (!cancelled) setSessionLogsLoaded(true);
       });
 
     return () => { cancelled = true; };
