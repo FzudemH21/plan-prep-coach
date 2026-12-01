@@ -2239,8 +2239,20 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     methodId: string,
     categoryName: string,
     parameterName: string,
-    value: string | number
+    value: string | number,
+    exerciseId?: string,
   ) => {
+    // An exercise added from the toolbox keeps its own values (adhocPlannedParams) — the edit goes
+    // there, so the session view, the Master Planner and the athlete app all show it
+    if (exerciseId) {
+      const target = exerciseDistribution.find(ex =>
+        ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.id || ex.exerciseId) === exerciseId);
+      if (target?.parameterSource === 'toolbox') {
+        setExerciseDistribution(prev => prev.map(ex =>
+          (ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.id || ex.exerciseId) === exerciseId) ? { ...ex, adhocPlannedParams: { ...(ex.adhocPlannedParams ?? {}), [parameterName]: value } } : ex));
+        return;
+      }
+    }
     // Store in wizard format [mesoId][mcIdx][fullMethodKey][sessionIdx][paramName]
     // so MasterPlannerColumn.getExerciseParams can read it back for formula evaluation.
     const trainingDay = trainingDays.find(td => td.date === dayDate);
@@ -2262,7 +2274,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       updated[mesoId][mcIdx][fullMethodKey][sessionIndex][parameterName] = value;
       return updated;
     });
-  }, [trainingDays, selectedAssignment]);
+  }, [trainingDays, selectedAssignment, exerciseDistribution]);
 
   // Persist the full parameter snapshot for a specific exercise into adhocPlannedParams /
   // adhocVisibleParams on the exercise distribution entry.  The auto-save effect picks up

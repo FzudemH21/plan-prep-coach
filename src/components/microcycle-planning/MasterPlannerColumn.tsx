@@ -789,7 +789,13 @@ export function MasterPlannerColumn({
     // Merge ALL matching key-format paths so base params (from Periodization Table,
     // stored under exercise.methodId) are always visible even after per-set edits
     // are stored under fullMethodKey. More specific entries spread last and win.
-    const storedParams = {
+    // Added from the toolbox (not from the Periodization Table): its own values — the same the
+    // session view and the athlete app show
+    const isToolboxExercise = exercise.parameterSource === 'toolbox';
+    const storedParams = isToolboxExercise ? {
+      ...(exercise.adhocPlannedParams || {}),
+      ...(exercise.parameterOverrides || {}),
+    } as Record<string, string | number> : {
       // Base session 0 – all key formats (less specific first)
       ...(microcycleParams?.[exercise.methodId]?.[0] || {}),
       ...(microcycleParams?.[normalizedMethodId]?.[0] || {}),
