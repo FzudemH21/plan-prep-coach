@@ -3288,6 +3288,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                 weeksToDisplay={masterWeeksToDisplay}
                 onWeeksToDisplayChange={setMasterWeeksToDisplay}
                 onParameterChange={editing.handleParameterChange}
+                onParameterChanges={editing.handleParameterChanges}
                 sessionSections={editing.sessionSections}
                 supersets={editing.supersets}
                 onSessionNameChange={editing.handleSessionNameChange}

@@ -2276,6 +2276,34 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     });
   }, [trainingDays, selectedAssignment, exerciseDistribution]);
 
+  /**
+   * Several values of one exercise at once — the Master Planner's add / delete a set (the later sets
+   * move up). Stored on the exercise: an exercise from the toolbox in its own values
+   * (adhocPlannedParams), any other in its overrides of the Periodization Table (parameterOverrides).
+   * `undefined` removes the exercise's own value.
+   */
+  const handleParameterChanges = useCallback((
+    dayDate: string,
+    sessionIndex: number,
+    changes: Record<string, string | number | undefined>,
+    exerciseId: string,
+  ) => {
+    const apply = (base: Record<string, string | number> | undefined) => {
+      const next: Record<string, string | number> = { ...(base ?? {}) };
+      Object.entries(changes).forEach(([key, value]) => {
+        if (value === undefined) delete next[key];
+        else next[key] = value;
+      });
+      return next;
+    };
+    setExerciseDistribution(prev => prev.map(ex => {
+      if (ex.dayDate !== dayDate || ex.sessionIndex !== sessionIndex || (ex.id || ex.exerciseId) !== exerciseId) return ex;
+      return ex.parameterSource === 'toolbox'
+        ? { ...ex, adhocPlannedParams: apply(ex.adhocPlannedParams) }
+        : { ...ex, parameterOverrides: apply(ex.parameterOverrides) };
+    }));
+  }, []);
+
   // Persist the full parameter snapshot for a specific exercise into adhocPlannedParams /
   // adhocVisibleParams on the exercise distribution entry.  The auto-save effect picks up
   // the exerciseDistribution change and triggers the Supabase sync, so the values appear
@@ -2558,6 +2586,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     handleAddExerciseToSection,
     handleExerciseReorder,
     handleExerciseDuplicate,
+    handleParameterChanges,
     handleCopyExercise,
     handlePasteExercise,
     handleExerciseDelete,
