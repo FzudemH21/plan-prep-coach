@@ -34,6 +34,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { Athlete } from '@/types/athlete';
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
+import { useOrgBranding } from '@/hooks/useOrgBranding';
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -109,6 +110,7 @@ function WeeksAheadSelect({ athlete }: { athlete: Athlete }) {
 
 function AppAccountCard({ athlete }: { athlete: Athlete }) {
   const { getConnectionForAthlete, createConnection, revokeConnection, regenerateInviteCode, loading } = useAthleteConnections();
+  const { branding: orgBranding } = useOrgBranding();
   const connection = getConnectionForAthlete(athlete.id);
   const { toast } = useToast();
 
@@ -135,6 +137,10 @@ function AppAccountCard({ athlete }: { athlete: Athlete }) {
         team: athlete.team,
         occupation: athlete.occupation,
         dailyActivityLevel: athlete.dailyActivityLevel,
+        // The organization's branding for the athlete app (name in the top bar, logo, welcome)
+        ...(orgBranding.businessName || orgBranding.logoBase64 || orgBranding.welcomeMessage
+          ? { coachBranding: { logoBase64: orgBranding.logoBase64, welcomeMessage: orgBranding.welcomeMessage, businessName: orgBranding.businessName } }
+          : {}),
       };
       const conn = await createConnection(
         athlete.id,

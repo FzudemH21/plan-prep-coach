@@ -50,6 +50,7 @@ import { ExerciseHistorySheet, historyEntryFrom, type HistoryEntry } from '@/com
 import { PrintSessionView } from '@/components/print/PrintSessionView';
 import { useExerciseMetrics } from '@/hooks/useExerciseMetrics';
 import { useCoachProfile } from '@/hooks/useCoachProfile';
+import { useOrgBranding } from '@/hooks/useOrgBranding';
 import { onExerciseRenamed, renameExerciseInValue } from '@/utils/exerciseRename';
 import { notifySessionMetaChanged, readSessionMeta, sessionStorageKey } from '@/utils/parameterVisibility';
 
@@ -3203,6 +3204,7 @@ export function WorkoutSessionSheet({
 
   // ── Coach branding for print view ───────────────────────────────────────────
   const { profile: coachProfile } = useCoachProfile();
+  const { branding: orgBranding } = useOrgBranding();
 
   // ── Athlete context for auto-calculated parameters ──────────────────────────
   const { biometricDefinitions, athleteBiometrics } = useAthletes();
@@ -4087,8 +4089,8 @@ export function WorkoutSessionSheet({
         visibilityOverrides={parameterVisibilityOverrides}
         getVisibilityOverrides={getVisibilityOverrides}
         resolveAthleteDataRefs={resolveAthleteDataRefs}
-        coachLogo={coachProfile?.branding?.logoBase64}
-        accentColor={coachProfile?.branding?.primaryColor}
+        coachLogo={orgBranding.logoBase64}
+        accentColor={orgBranding.primaryColor}
       />
     </WorkoutSessionProvider>
   );

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { useCoachProfile } from '@/hooks/useCoachProfile';
+import { useOrgBranding } from '@/hooks/useOrgBranding';
 import type { PlanNotesVersion } from '@/utils/planStrategy';
 import { cn } from '@/lib/utils';
 
@@ -138,6 +139,7 @@ export function PlanNotesField({ value, onChange, minHeight = 180, maxViewHeight
 }) {
   const { toast } = useToast();
   const { profile } = useCoachProfile();
+  const { branding: orgBranding } = useOrgBranding();
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -150,7 +152,7 @@ export function PlanNotesField({ value, onChange, minHeight = 180, maxViewHeight
       ]);
       const blob = await render(
         <PlanStrategyPDF text={value} planName={pdf?.planName || 'Training plan'} athleteName={pdf?.athleteName}
-          branding={profile?.branding} coachName={profile?.name} />,
+          branding={orgBranding} coachName={profile?.name} />,
       ).toBlob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

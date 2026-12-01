@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
+import { notifyOrgBrandingChanged } from '@/hooks/useOrgBranding';
 
 export type OrgRole = 'owner' | 'coach' | 'intern';
 
@@ -105,7 +106,11 @@ export function useOrganization() {
     return data as unknown;
   }, [load]);
 
-  const rename = useCallback((name: string) => run('rename_org', { p_name: name }), [run]);
+  const rename = useCallback(async (name: string) => {
+    const r = await run('rename_org', { p_name: name });
+    notifyOrgBrandingChanged(); // headers of this coach update right away
+    return r;
+  }, [run]);
   const revokeInvite = useCallback((id: string) => run('revoke_org_invite', { p_id: id }), [run]);
   const setRole = useCallback((userId: string, role: OrgRole) => run('set_org_member_role', { p_user: userId, p_role: role }), [run]);
   const removeMember = useCallback((userId: string) => run('remove_org_member', { p_user: userId }), [run]);

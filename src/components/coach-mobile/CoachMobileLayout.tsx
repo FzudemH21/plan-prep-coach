@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { Users, User, MessageCircle, Bell } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCoachProfile } from '@/hooks/useCoachProfile';
+import { useOrgBranding, useConnectionBrandingHeal } from '@/hooks/useOrgBranding';
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { useUnreadCounts } from '@/hooks/useChat';
 import { useCoachActivityFeed } from '@/hooks/useCoachActivityFeed';
@@ -19,6 +20,9 @@ export function CoachMobileLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { profile } = useCoachProfile();
+  // The organization's name (set by the owner) — the same for every coach of the organization
+  const { businessName } = useOrgBranding();
+  useConnectionBrandingHeal();
   // One-time move of body metrics into the parameter database
   useBiometricsMigration();
   useMonitoringSideSync();
@@ -62,7 +66,7 @@ export function CoachMobileLayout() {
       {/* Top bar */}
       {!focusMode && <header className="shrink-0 flex items-center gap-2 px-4 py-3 border-b bg-background/90 backdrop-blur-sm">
         <span className="flex-1 text-base font-semibold text-primary truncate">
-          {profile?.branding?.businessName?.trim() || 'Plan Prep Coach'}
+          {businessName || 'Plan Prep Coach'}
         </span>
 
         {/* Notification bell */}

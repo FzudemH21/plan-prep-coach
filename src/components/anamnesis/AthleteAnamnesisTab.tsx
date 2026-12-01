@@ -41,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCoachProfile } from '@/hooks/useCoachProfile';
+import { useOrgBranding } from '@/hooks/useOrgBranding';
 import type { AnamnesisPdfLang } from '@/components/pdf/AnamnesisPDF';
 import { AnamnesisNotesPanel, type NotesChange } from '@/components/anamnesis/AnamnesisNotesPanel';
 import { AnamnesisChangeHistory } from '@/components/anamnesis/AnamnesisChangeHistory';
@@ -221,6 +222,7 @@ function RecordForm({
 }: RecordFormProps) {
   const { templates, createTemplate, updateTemplate, deleteTemplate } = useAnamnesisTemplates();
   const { profile: coachProfile } = useCoachProfile();
+  const { branding: orgBranding } = useOrgBranding();
   const { user } = useAuth();
   const changedByName = coachProfile?.name || user?.email || '';
   const [printing, setPrinting] = useState(false);
@@ -671,7 +673,7 @@ At most 5 questions (e.g. an ambiguous dictated word, which side, since when, co
             sports: athlete?.sports?.length ? athlete.sports : athlete?.sport ? [athlete.sport] : [],
             occupation: athlete?.occupation,
           }}
-          branding={coachProfile?.branding}
+          branding={orgBranding}
           coachName={coachProfile?.name}
         />,
       ).toBlob();
@@ -1290,7 +1292,7 @@ At most 5 questions (e.g. an ambiguous dictated word, which side, since when, co
                 conductedAt,
                 consent,
                 athlete: pdfAthlete,
-                branding: coachProfile?.branding,
+                branding: orgBranding,
                 coachName: coachProfile?.name,
                 contactEmail: coachProfile?.contactEmail,
                 notes: noteEntries,

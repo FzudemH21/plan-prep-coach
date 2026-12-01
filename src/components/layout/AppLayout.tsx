@@ -8,6 +8,7 @@ import { NavigationSidebar } from "./NavigationSidebar";
 import { useAthleteConnections } from "@/hooks/useAthleteConnections";
 import { useUnreadCounts } from "@/hooks/useChat";
 import { useCoachProfile } from "@/hooks/useCoachProfile";
+import { useOrgBranding, useConnectionBrandingHeal } from "@/hooks/useOrgBranding";
 import { CoachActivityBell } from "./CoachActivityBell";
 import { useBiometricsMigration } from "@/hooks/useBiometricsMigration";
 import { useMonitoringSideSync } from '@/hooks/useMonitoringSideSync';
@@ -41,8 +42,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   );
   const { totalUnread } = useUnreadCounts(connectionIds, 'coach');
   const { profile } = useCoachProfile();
-  const brandingName = profile?.branding?.businessName?.trim() || "";
-  const brandingLogo = profile?.branding?.logoBase64 || "";
+  // The organization's branding (set by the owner) — the same for every coach of the organization
+  const { branding: orgBranding, businessName: brandingName } = useOrgBranding();
+  useConnectionBrandingHeal();
+  const brandingLogo = orgBranding.logoBase64 || "";
 
   return (
     <div className="h-screen w-full bg-background overflow-hidden flex flex-col">

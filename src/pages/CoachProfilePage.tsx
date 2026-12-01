@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useCoachProfile } from "@/hooks/useCoachProfile";
+import { notifyOrgBrandingChanged } from "@/hooks/useOrgBranding";
 import { useAthleteConnections } from "@/hooks/useAthleteConnections";
 import { useAuth } from "@/hooks/useAuth";
 import { useCoachPrivacyNotice } from "@/hooks/useCoachPrivacyNotice";
@@ -509,6 +510,7 @@ function BrandingCard() {
       )
     );
     setDirty(false);
+    notifyOrgBrandingChanged();
     toast({ title: t('branding.saved') });
   };
 

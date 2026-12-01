@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { TrainingProgram } from "@/hooks/useTrainingPrograms";
 import { useCoachProfile } from "@/hooks/useCoachProfile";
+import { useOrgBranding } from "@/hooks/useOrgBranding";
 import { useAthletes } from "@/hooks/useAthletes";
 import { useParametersDataV2 } from "@/hooks/useParametersDataV2";
 import type { PlanNarrative, NarrativeOptions } from "@/lib/generatePlanNarrative";
@@ -100,6 +101,7 @@ export function ExportPDFButton({
   onOpenChange,
 }: ExportPDFButtonProps) {
   const { profile } = useCoachProfile();
+  const { branding: orgBranding } = useOrgBranding();
   const { athletes } = useAthletes();
   const { data: parametersData } = useParametersDataV2();
 
@@ -179,7 +181,7 @@ export function ExportPDFButton({
   });
 
   const coachName = profile?.name ?? undefined;
-  const branding = profile?.branding ?? undefined;
+  const branding = orgBranding;
 
   // Look up the athlete to get full name, sport & team (not reliably stored on TrainingProgram)
   const athlete = useMemo(

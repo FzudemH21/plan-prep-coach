@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useDataScope } from '@/hooks/useDataScope';
 import { useCoachProfile } from '@/hooks/useCoachProfile';
+import { useOrgBranding } from '@/hooks/useOrgBranding';
 
 export interface CoachPrivacyNotice {
   noticeDe: string;
@@ -31,7 +32,7 @@ export function useCoachPrivacyNotice() {
   const [notice, setNotice] = useState<CoachPrivacyNotice | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const companyName = profile?.branding?.businessName?.trim() ?? '';
+  const { businessName: companyName } = useOrgBranding();
   const profileEmail = profile?.contactEmail?.trim() ?? '';
   /** The email the form shows: the notice's own, else the profile's */
   const contactEmail = notice?.contactEmail?.trim() || profileEmail;
