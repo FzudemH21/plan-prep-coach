@@ -4,13 +4,14 @@ import { useSheetAboveKeyboard } from '@/hooks/useSheetAboveKeyboard';
 import { finishTimingPayload, moveLoggedSession } from '@/utils/sessionTiming';
 import { InlineVideo } from '@/components/athlete-app/InlineVideo';
 import { IntervalLauncher } from '@/components/workout/IntervalTimer';
-import { RestPrescription, SupersetRestSummary, SwipeHint, setTableLayout } from '@/components/workout/SetTableParts';
+import { RestInline, SupersetRestSummary, SwipeHint, setTableLayout } from '@/components/workout/SetTableParts';
+import { ExerciseMenu, SetsProgressBar } from '@/components/workout/ExerciseMenu';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronLeft, ChevronDown, Check, Dumbbell, RefreshCw,
-  CheckCircle2, Timer, Plus, Minus, ArrowUpDown, TrendingUp, TrendingDown,
-  MessageSquare, Send, Loader2, History, Link2, Pause, Play, X, Hourglass, BellRing } from 'lucide-react';
+  CheckCircle2, Timer, Plus, Minus, TrendingUp, TrendingDown,
+  Send, Loader2, Link2, Pause, Play, X, Hourglass, BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RestSoundToggle } from '@/components/workout/RestSoundToggle';
 import { useRestCountdown } from '@/hooks/useRestCountdown';
@@ -410,11 +411,9 @@ interface SetTableProps {
   onMarkAll: (exId: string) => void;
   /** Values logged the last time this exercise was done — hints in empty fields */
   previous?: PreviousExerciseValues;
-  /** In a superset: its rest shows in the superset header instead of the exercise's own rest */
-  hideRest?: boolean;
 }
 
-function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue, onCompleteSet, onCompleteSets, onMarkAll, previous, hideRest }: SetTableProps) {
+function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue, onCompleteSet, onCompleteSets, onMarkAll, previous }: SetTableProps) {
   const columns = getParamColumns(exercise);
   const layout = setTableLayout(columns.length);
   const doneArr = completedSets[exercise.id] ?? [];
@@ -429,7 +428,6 @@ function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue,
   return (
     // Up to 4 parameter columns share the phone's width; with more, the table scrolls sideways (SetTableParts)
     <div>
-    {!hideRest && <RestPrescription exercise={exercise} />}
     <IntervalLauncher
       exercise={exercise}
       setCount={setCount}
@@ -1844,7 +1842,6 @@ export default function AthleteSessionPage() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div className="flex-1 min-w-0 text-center">
-            <p className="text-xs text-muted-foreground truncate">{session.name} · {sessionDateLabel(entry.date)}</p>
             <p className="text-sm font-semibold truncate">{currentSection?.name}</p>
           </div>
           {renderRestIndicator()}
@@ -1869,9 +1866,7 @@ export default function AthleteSessionPage() {
               />
             </div>
           )}
-          <p className="text-xs text-center text-muted-foreground">
-            {totalSetsDone} / {totalSetsPlanned} sets done
-          </p>
+          <SetsProgressBar done={totalSetsDone} total={totalSetsPlanned} />
         </div>
 
         {/* All exercises in this section — grouped by superset */}
@@ -1950,24 +1945,17 @@ export default function AthleteSessionPage() {
                               {swappedExercises[ex.id]?.replacementName ?? ex.name}
                             </button>
                           )}
-                          {connection?.id && !ex.isCircuit && (
-                            <button
-                              onClick={() => setHistoryTarget(ex.name)}
-                              className="shrink-0 text-muted-foreground hover:text-foreground active:opacity-60 transition-colors ml-0.5"
-                              aria-label="Exercise history"
-                            >
-                              <History className="h-4 w-4" />
-                            </button>
-                          )}
-                          {sessionLogId && (
-                            <button
-                              onClick={() => setCommentTarget({ exerciseName: swappedExercises[ex.id]?.replacementName ?? ex.name, sectionName: currentSection?.name })}
-                              className="shrink-0 text-muted-foreground hover:text-foreground active:opacity-60 transition-colors ml-0.5"
-                              aria-label="Comment on exercise"
-                            >
-                              <MessageSquare className="h-4 w-4" />
-                            </button>
-                          )}
+                          {/* Rarely used actions in one menu: history, comment, adjust, add / remove a set */}
+                          <div className="ml-auto pl-1">
+                            <ExerciseMenu
+                              onHistory={connection?.id && !ex.isCircuit ? () => setHistoryTarget(ex.name) : undefined}
+                              onComment={sessionLogId ? () => setCommentTarget({ exerciseName: swappedExercises[ex.id]?.replacementName ?? ex.name, sectionName: currentSection?.name }) : undefined}
+                              onAdjust={!ex.isCircuit && ex.exerciseLibraryId && !swappedExercises[ex.id] ? () => openSwapSheet(ex) : undefined}
+                              onAddSet={!ex.isCircuit ? () => handleAddSet(ex.id) : undefined}
+                              onRemoveSet={!ex.isCircuit ? () => handleRemoveSet(ex.id) : undefined}
+                              canRemoveSet={exSetCount > 1}
+                            />
+                          </div>
                         </div>
                         {/* Swap badge */}
                         {swappedExercises[ex.id] && (
@@ -1986,22 +1974,18 @@ export default function AthleteSessionPage() {
                             </button>
                           </div>
                         )}
-                        {ex.eachSide && (
-                          <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 mt-1 w-fit">
-                            Perform on each side
-                          </span>
+                        {/* Each side and the rest (single exercises — a superset's rest is in its header) */}
+                        {(ex.eachSide || (!supersetLabel && !ex.isCircuit)) && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 empty:hidden">
+                            {ex.eachSide && (
+                              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 w-fit">
+                                Perform on each side
+                              </span>
+                            )}
+                            {!supersetLabel && <RestInline exercise={ex} />}
+                          </div>
                         )}
                         {ex.notes && <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-line">{ex.notes}</p>}
-                        {/* Adjust button — only for exercises with a library ID and no active swap */}
-                        {!ex.isCircuit && ex.exerciseLibraryId && !swappedExercises[ex.id] && (
-                          <button
-                            onClick={() => openSwapSheet(ex)}
-                            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mt-1 active:opacity-60"
-                          >
-                            <ArrowUpDown className="h-3 w-3" />
-                            Adjust exercise
-                          </button>
-                        )}
                       </div>
                     </div>
                     {ex.isCircuit ? (
@@ -2023,24 +2007,7 @@ export default function AthleteSessionPage() {
                           onCompleteSets={handleCompleteSets}
                           onMarkAll={handleMarkAll}
                           previous={previousValues.get(ex.name.toLowerCase())}
-                          hideRest={!!supersetLabel}
                         />
-                        {/* Add / remove set buttons */}
-                        <div className="flex justify-end gap-2 mt-2">
-                          <button
-                            onClick={() => handleRemoveSet(ex.id)}
-                            disabled={exSetCount <= 1}
-                            className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border transition-colors disabled:opacity-30 disabled:cursor-not-allowed active:opacity-60"
-                          >
-                            − Set
-                          </button>
-                          <button
-                            onClick={() => handleAddSet(ex.id)}
-                            className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border transition-colors active:opacity-60"
-                          >
-                            + Set
-                          </button>
-                        </div>
                       </>
                     )}
                   </div>
@@ -2070,7 +2037,7 @@ export default function AthleteSessionPage() {
                     allDone ? 'border-primary/20' : 'border-primary/40',
                   )}>
                     {/* Superset header badge */}
-                    <div className="flex flex-col items-start gap-0.5 px-4 py-1.5 bg-primary/5 border-b border-primary/20">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-1.5 bg-primary/5 border-b border-primary/20">
                       <span className="text-xs font-bold text-primary tracking-wider">SUPERSET {group.label}</span>
                       <SupersetRestSummary members={group.members.map(m => m.ex)} />
                     </div>

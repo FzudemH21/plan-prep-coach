@@ -1,9 +1,9 @@
 /**
  * Shared pieces of the set table in the athlete app and the coach-mobile session logging.
  *
- * - RestPrescription: the rest parameter flagged in the Training Toolbox (restParamName — the rest
- *   between sets / rounds, it drives the timer) is not a log column; the athlete sees its value
- *   in a line above the table. Other parameters named "…rest…" (e.g. rest between reps in
+ * - RestPrescription / RestInline: the rest parameter flagged in the Training Toolbox (restParamName —
+ *   the rest between sets / rounds, it drives the timer) is not a log column; while logging, its value
+ *   shows next to the exercise name (RestInline). Other parameters named "…rest…" (e.g. rest between reps in
  *   intervals) are ordinary columns — the flag decides, not the name.
  * - setTableLayout: up to 4 parameter columns share the phone's width (a typical Reps / Tempo / RiR /
  *   Weight set-up fits a 390 px phone without scrolling — ~60 px per column); with more the table
@@ -64,8 +64,7 @@ export function SupersetRestSummary({ members }: { members: ExerciseSummary[] })
     <span className="flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap">
       <Timer className="h-3 w-3 shrink-0" />
       <span>
-        Rest:{' '}
-        {between > 0 && <>{formatRestSeconds(between)} between exercises</>}
+        {between > 0 && <>{formatRestSeconds(between)} between</>}
         {between > 0 && after > 0 && ' · '}
         {after > 0 && <>{formatRestSeconds(after)} after round</>}
       </span>
@@ -85,6 +84,23 @@ export function RestPrescription({ exercise }: { exercise: ExerciseSummary }) {
         </span>
       ))}
     </div>
+  );
+}
+
+/** The rest as a small inline item next to the exercise name ("⏱ 90 s rest") — replaces the
+ *  separate rest line above the set table */
+export function RestInline({ exercise }: { exercise: ExerciseSummary }) {
+  const items = restPrescriptions(exercise);
+  if (items.length === 0) return null;
+  return (
+    <>
+      {items.map((it) => (
+        <span key={it.name} title={it.name} className="inline-flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap">
+          <Timer className="h-3 w-3 shrink-0" />
+          {it.value}{it.unit ? ` ${it.unit}` : ''} rest
+        </span>
+      ))}
+    </>
   );
 }
 

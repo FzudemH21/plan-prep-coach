@@ -3,13 +3,14 @@ import { FinishTimingRow, useFinishTiming } from '@/components/workout/SessionTi
 import { useSheetAboveKeyboard } from '@/hooks/useSheetAboveKeyboard';
 import { finishTimingPayload, moveLoggedSession } from '@/utils/sessionTiming';
 import { IntervalLauncher } from '@/components/workout/IntervalTimer';
-import { RestPrescription, SupersetRestSummary, SwipeHint, setTableLayout } from '@/components/workout/SetTableParts';
+import { RestInline, SupersetRestSummary, SwipeHint, setTableLayout } from '@/components/workout/SetTableParts';
+import { ExerciseMenu, SetsProgressBar } from '@/components/workout/ExerciseMenu';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronLeft, Check, Dumbbell, RefreshCw,
-  CheckCircle2, Timer, History, MessageSquare, ArrowUpDown,
+  CheckCircle2, Timer, MessageSquare,
   TrendingUp, TrendingDown, Send, Loader2, Link2, Lock, Pause, Play, X, ChevronDown, Hourglass, BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RestSoundToggle } from '@/components/workout/RestSoundToggle';
@@ -407,10 +408,9 @@ interface SetTableProps {
   /** Values logged the last time this exercise was done — hints in empty fields */
   previous?: PreviousExerciseValues;
   /** In a superset: its rest shows in the superset header instead of the exercise's own rest */
-  hideRest?: boolean;
 }
 
-function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue, onCompleteSet, onCompleteSets, onMarkAll, previous, hideRest }: SetTableProps) {
+function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue, onCompleteSet, onCompleteSets, onMarkAll, previous }: SetTableProps) {
   const { t } = useTranslation();
   const columns = getParamColumns(exercise);
   const layout = setTableLayout(columns.length);
@@ -426,7 +426,6 @@ function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue,
   return (
     <div>
     {/* Fixed layout: parameter columns share the phone's width (no sideways scrolling); labels wrap */}
-    {!hideRest && <RestPrescription exercise={exercise} />}
     <IntervalLauncher
       exercise={exercise}
       setCount={setCount}
@@ -1620,18 +1619,27 @@ export default function CoachMobileSessionLoggingPage() {
                 ) : (
                   <h3 className={cn('font-semibold text-base leading-snug', exComplete && 'text-muted-foreground')}>{displayName}</h3>
                 )}
-                {connectionId && !ex.isCircuit && (
-                  <button onClick={() => setHistoryTarget(ex.name)}
-                    className="shrink-0 text-muted-foreground hover:text-foreground active:opacity-60 transition-colors ml-0.5"
-                    aria-label="Exercise history">
-                    <History className="h-4 w-4" />
-                  </button>
-                )}
-                <button onClick={() => setCommentTarget({ exerciseName: displayName, sectionName: currentSection?.name })}
-                  className="shrink-0 text-muted-foreground hover:text-foreground active:opacity-60 transition-colors ml-0.5"
-                  aria-label="Comment on exercise">
-                  <MessageSquare className="h-4 w-4" />
-                </button>
+                {/* Rarely used actions in one menu: history, comment, adjust, add / remove a set */}
+                <div className="ml-auto pl-1">
+                  <ExerciseMenu
+                    onHistory={connectionId && !ex.isCircuit ? () => setHistoryTarget(ex.name) : undefined}
+                    onComment={() => setCommentTarget({ exerciseName: displayName, sectionName: currentSection?.name })}
+                    onAdjust={!ex.isCircuit && ex.exerciseLibraryId && !swappedExercises[ex.id] ? () => openSwapSheet(ex) : undefined}
+                    onAddSet={!ex.isCircuit ? () => setSetCountOverrides(prev => ({ ...prev, [ex.id]: (prev[ex.id] ?? getSetCount(ex)) + 1 })) : undefined}
+                    onRemoveSet={!ex.isCircuit ? () => {
+                      const current = setCountOverrides[ex.id] ?? getSetCount(ex);
+                      if (current <= 1) return;
+                      const removedIdx = current - 1;
+                      setLoggedValues(prev => { const copy = { ...(prev[ex.id] ?? {}) }; delete copy[removedIdx]; return { ...prev, [ex.id]: copy }; });
+                      setCompletedSets(prev => ({ ...prev, [ex.id]: (prev[ex.id] ?? []).filter(i => i !== removedIdx) }));
+                      setSetCountOverrides(prev => ({ ...prev, [ex.id]: current - 1 }));
+                    } : undefined}
+                    canRemoveSet={exSetCount > 1}
+                    labels={{
+                      adjust: t('coachMobile.sessionLogging.adjustExercise'),
+                    }}
+                  />
+                </div>
               </div>
               {/* Swap badge */}
               {swappedExercises[ex.id] && (
@@ -1646,18 +1654,16 @@ export default function CoachMobileSessionLoggingPage() {
                   </button>
                 </div>
               )}
-              {ex.eachSide && (
-                <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 mt-1 w-fit">
-                  {t('coachMobile.sessionLogging.eachSide')}
-                </span>
-              )}
-              {/* Adjust button — only for exercises with a library ID and no active swap */}
-              {!ex.isCircuit && ex.exerciseLibraryId && !swappedExercises[ex.id] && (
-                <button onClick={() => openSwapSheet(ex)}
-                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mt-1 active:opacity-60">
-                  <ArrowUpDown className="h-3 w-3" />
-                  {t('coachMobile.sessionLogging.adjustExercise')}
-                </button>
+              {/* Each side and the rest (single exercises — a superset's rest is in its header) */}
+              {(ex.eachSide || (!ssLabel && !ex.isCircuit)) && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 empty:hidden">
+                  {ex.eachSide && (
+                    <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 w-fit">
+                      {t('coachMobile.sessionLogging.eachSide')}
+                    </span>
+                  )}
+                  {!ssLabel && <RestInline exercise={ex} />}
+                </div>
               )}
               <div className="mt-3">
                 {ex.isCircuit ? (
@@ -1669,20 +1675,7 @@ export default function CoachMobileSessionLoggingPage() {
                     <SetTable exercise={ex} setCount={exSetCount}
                       loggedValues={loggedValues} completedSets={completedSets}
                       onLogValue={handleLogValue} onCompleteSet={handleCompleteSet} onCompleteSets={handleCompleteSets} onMarkAll={handleMarkAll}
-                      previous={previousValues.get(ex.name.toLowerCase())}
-                      hideRest={!!ssLabel} />
-                    <div className="flex justify-end gap-2 mt-2">
-                      <button onClick={() => {
-                        const current = setCountOverrides[ex.id] ?? getSetCount(ex);
-                        const next = Math.max(1, current - 1);
-                        const removedIdx = current - 1;
-                        setLoggedValues(prev => { const copy = { ...(prev[ex.id] ?? {}) }; delete copy[removedIdx]; return { ...prev, [ex.id]: copy }; });
-                        setCompletedSets(prev => ({ ...prev, [ex.id]: (prev[ex.id] ?? []).filter(i => i !== removedIdx) }));
-                        setSetCountOverrides(prev => ({ ...prev, [ex.id]: next }));
-                      }} disabled={exSetCount <= 1} className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border transition-colors disabled:opacity-30 disabled:cursor-not-allowed">{t('coachMobile.sessionLogging.minusSet')}</button>
-                      <button onClick={() => setSetCountOverrides(prev => ({ ...prev, [ex.id]: (prev[ex.id] ?? getSetCount(ex)) + 1 }))}
-                        className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border transition-colors">{t('coachMobile.sessionLogging.plusSet')}</button>
-                    </div>
+                      previous={previousValues.get(ex.name.toLowerCase())} />
                   </>
                 )}
               </div>
@@ -1723,7 +1716,7 @@ export default function CoachMobileSessionLoggingPage() {
               />
             </div>
           )}
-          <p className="text-xs text-center text-muted-foreground">{t('coachMobile.sessionLogging.setsDoneProgress', { done: totalSetsDone, total: totalSetsPlanned })}</p>
+          <SetsProgressBar done={totalSetsDone} total={totalSetsPlanned} />
         </div>
 
         {/* Content as wide as the phone (the scroll area's default lets it grow to the inputs' natural
@@ -1759,7 +1752,7 @@ export default function CoachMobileSessionLoggingPage() {
                   'rounded-xl border overflow-hidden transition-colors',
                   allDone ? 'border-primary/20' : 'border-primary/40',
                 )}>
-                  <div className="flex flex-col items-start gap-0.5 px-4 py-1.5 bg-primary/5 border-b border-primary/20">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-1.5 bg-primary/5 border-b border-primary/20">
                     <span className="text-xs font-bold text-primary tracking-wider">{t('coachMobile.sessionLogging.superset', { label: group.label })}</span>
                     <SupersetRestSummary members={group.members.map(m => m.ex)} />
                   </div>
