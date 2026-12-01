@@ -42,6 +42,8 @@ export function CoachMobileLayout() {
   const { items: feedItems, loading: feedLoading, unseenCount, markSeen, markItemRead, readIds } =
     useCoachActivityFeed(connections, isMine);
   const [notifOpen, setNotifOpen] = useState(false);
+  // Logging a session: only the workout on screen — no top bar, no bottom navigation
+  const focusMode = /\/session\/log\/?$/.test(location.pathname);
 
   const handleBellClick = () => {
     setNotifOpen(true);
@@ -58,7 +60,7 @@ export function CoachMobileLayout() {
   return (
     <div className="flex flex-col h-[100dvh] w-full max-w-[480px] mx-auto bg-background relative">
       {/* Top bar */}
-      <header className="shrink-0 flex items-center gap-2 px-4 py-3 border-b bg-background/90 backdrop-blur-sm">
+      {!focusMode && <header className="shrink-0 flex items-center gap-2 px-4 py-3 border-b bg-background/90 backdrop-blur-sm">
         <span className="flex-1 text-base font-semibold text-primary truncate">
           {profile?.branding?.businessName?.trim() || 'Plan Prep Coach'}
         </span>
@@ -94,7 +96,7 @@ export function CoachMobileLayout() {
             </span>
           )}
         </button>
-      </header>
+      </header>}
 
       <CoachNotificationSheet
         open={notifOpen}
@@ -113,7 +115,7 @@ export function CoachMobileLayout() {
       </div>
 
       {/* Bottom navigation */}
-      <nav className="shrink-0 border-t bg-background/95 backdrop-blur-sm safe-area-bottom">
+      {!focusMode && <nav className="shrink-0 border-t bg-background/95 backdrop-blur-sm safe-area-bottom">
         <div className="flex items-stretch">
           {NAV.map(({ label, icon: Icon, path }) => {
             const active =
@@ -142,7 +144,7 @@ export function CoachMobileLayout() {
             );
           })}
         </div>
-      </nav>
+      </nav>}
     </div>
   );
 }

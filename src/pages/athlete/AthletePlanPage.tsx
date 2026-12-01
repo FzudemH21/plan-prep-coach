@@ -434,7 +434,7 @@ export default function AthletePlanPage() {
   }, [schedule, currentWeekMonday, today]);
 
   // The week of the session just left (set when a session is opened from here), else the current week
-  // A day tapped on the Today page ("Next 7 days"): show its week, scroll to it, highlight it
+  // A day tapped on the Today page ("This Week" strip): show its week, scroll to it, highlight it
   const location = useLocation();
   const focusDate = (location.state as { focusDate?: string } | null)?.focusDate;
   const [pendingFocus, setPendingFocus] = useState<string | null>(focusDate ?? null);

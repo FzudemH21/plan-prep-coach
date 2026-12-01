@@ -376,34 +376,58 @@ function NextSessionSection({
   );
 }
 
-/** The next 7 days at a glance — training days as intensity-coloured dots. Tapping a day opens
- *  it in the Plan tab (every day: rest days and days with only a test / event can be looked at too) */
-function UpcomingStrip({ schedule, today }: { schedule: AthleteScheduleEntry[]; today: string }) {
+/** Monday of the week a date falls in (yyyy-MM-dd) */
+function mondayOf(dateStr: string): string {
+  const dow = new Date(dateStr + 'T12:00:00').getDay(); // 0 = Sunday
+  return addDays(dateStr, dow === 0 ? -6 : 1 - dow);
+}
+
+/** The current week (Mon–Sun) at a glance — training days as intensity-coloured dots, today
+ *  highlighted, finished training days ticked off. Tapping a day opens it in the Plan tab
+ *  (every day: rest days and days with only a test / event can be looked at too) */
+function WeekStrip({ schedule, today, getSessionLog }: {
+  schedule: AthleteScheduleEntry[];
+  today: string;
+  getSessionLog: (date: string, sessionId: string) => SessionLog | null;
+}) {
   const navigate = useNavigate();
   const scheduleMap = new Map(schedule.map(e => [e.date, e]));
-  const upcomingDates = Array.from({ length: COMING_UP_DAYS }, (_, i) => addDays(today, i + 1));
+  const monday = mondayOf(today);
+  const weekDates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 
   return (
     <div>
-      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Next 7 Days</p>
+      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">This Week</p>
       <div className="flex gap-1">
-        {upcomingDates.map(dateStr => {
+        {weekDates.map(dateStr => {
           const { day, num } = formatShortDate(dateStr);
           const e = scheduleMap.get(dateStr);
-          const hasTraining = (e?.sessions.length ?? 0) > 0;
+          const sessions = e?.sessions ?? [];
+          const hasTraining = sessions.length > 0;
+          const allDone = hasTraining && sessions.every(s => !!getSessionLog(dateStr, s.id)?.completedAt);
           const hasTest = (e?.events ?? []).some(ev => ev.type === 'test');
+          const isToday = dateStr === today;
+          const isPast = dateStr < today;
           return (
             <button
               key={dateStr}
               type="button"
               onClick={() => navigate('/athlete/plan', { state: { focusDate: dateStr } })}
-              className="flex flex-col items-center gap-1.5 flex-1 min-w-0 min-h-[44px] py-1 rounded-lg hover:bg-muted/60 active:bg-muted transition-colors"
+              className={cn(
+                'flex flex-col items-center gap-1.5 flex-1 min-w-0 min-h-[44px] py-1 rounded-lg transition-colors',
+                isToday ? 'bg-primary/10 ring-1 ring-primary/40' : 'hover:bg-muted/60 active:bg-muted',
+                isPast && !isToday && 'opacity-60',
+              )}
               aria-label={`Open ${day} ${num} in the plan`}
             >
-              <span className="text-xs text-muted-foreground">{day}</span>
-              <span className="text-sm font-medium">{num}</span>
-              <div className="flex items-center gap-0.5 h-2">
-                <div className={cn('w-2 h-2 rounded-full', hasTraining ? getDotColor(e?.intensity ?? null) : 'bg-slate-200')} />
+              <span className={cn('text-xs', isToday ? 'text-primary font-semibold' : 'text-muted-foreground')}>{day}</span>
+              <span className={cn('text-sm', isToday ? 'font-bold text-primary' : 'font-medium')}>{num}</span>
+              <div className="flex items-center gap-0.5 h-3">
+                {allDone ? (
+                  <Check className="h-3 w-3 text-green-600" aria-label="Done" />
+                ) : (
+                  <div className={cn('w-2 h-2 rounded-full', hasTraining ? getDotColor(e?.intensity ?? null) : 'bg-slate-200')} />
+                )}
                 {hasTest && <div className="w-2 h-2 rounded-full bg-amber-500" title="Test" />}
               </div>
             </button>
@@ -415,8 +439,6 @@ function UpcomingStrip({ schedule, today }: { schedule: AthleteScheduleEntry[]; 
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-
-const COMING_UP_DAYS = 7;
 
 export default function AthleteTodayPage() {
   const { connection, schedule, loading, error, getTodayEntry, getSessionLog, getUnfinishedLog, submitTestResult, updateTestResult } = useAthleteApp();
@@ -505,7 +527,7 @@ export default function AthleteTodayPage() {
           <NextSessionSection entry={nextTrainingDay} getSessionLog={getSessionLog} />
         )}
 
-        <UpcomingStrip schedule={schedule} today={today} />
+        <WeekStrip schedule={schedule} today={today} getSessionLog={getSessionLog} />
       </div>
     </>
   );

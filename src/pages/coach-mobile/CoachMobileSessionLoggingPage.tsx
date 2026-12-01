@@ -1700,7 +1700,6 @@ export default function CoachMobileSessionLoggingPage() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div className="flex-1 min-w-0 text-center">
-            <p className="text-xs text-muted-foreground truncate">{session.name} · {sessionDateLabel(entry.date)}</p>
             <p className="text-sm font-semibold truncate">{currentSection?.name}</p>
           </div>
           {renderRestIndicator()}
