@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dumbbell, Plus, Trophy, Calendar, ChevronDown, ChevronRight, MessageSquare, Pencil, StickyNote, Calculator, ArrowUp, ArrowDown, Copy, Trash2, MoreVertical, Link2, ClipboardPaste, ClipboardCopy, RefreshCw, Maximize2, CheckCircle2, PlayCircle } from 'lucide-react';
-import type { CoachSessionLog } from '@/components/athletes/CompletedSessionSheet';
+import { SessionExercises, type CoachSessionLog } from '@/components/athletes/CompletedSessionSheet';
 import { ExerciseLibraryPopup } from './ExerciseLibraryPopup';
 import { SubGoal, Event } from '@/types/training';
 import { CombinedTestEventDialog } from './CombinedTestEventDialog';
@@ -1392,6 +1392,71 @@ export function MasterPlannerColumn({
     };
     
     const exercisesBySection = getExercisesBySection();
+
+    // Finished in the athlete app: no editing any more — what was done, like the calendar's
+    // completed-session view (the "Done · RPE · min · AU" line is above, on the session card)
+    if (isCompleted && sessionLog) {
+      const openLog = () => onCompletedSessionClick?.(sessionLog);
+      const logged = sessionLog.sets_logged ?? [];
+      return (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 mb-2">
+            <button
+              data-open
+              type="button"
+              className="shrink-0 rounded p-0.5 hover:bg-green-500/15"
+              title="Open the logged session"
+              onClick={(e) => { e.stopPropagation(); openLog(); }}
+            >
+              <CheckCircle2 className="h-4 w-4 text-green-500" />
+            </button>
+            <span className="text-sm font-medium truncate flex-1 min-w-0" title={session.sessionName}>
+              {session.sessionName || `Session ${session.sessionIndex + 1}`}
+            </span>
+            {session.sessionIntensity && (
+              <div
+                className="w-3.5 h-3.5 rounded-sm border shrink-0"
+                style={{ backgroundColor: getBorgBg(migrateLegacyIntensity(session.sessionIntensity)) }}
+                title={`Planned intensity: ${getBorgLabelFull(migrateLegacyIntensity(session.sessionIntensity))}`}
+              />
+            )}
+            {onCompletedSessionClick && (
+              <Button
+                data-open
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 shrink-0 ml-1"
+                title="Open the logged session"
+                onClick={(e) => { e.stopPropagation(); openLog(); }}
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-muted-foreground" />
+              </Button>
+            )}
+            {onCopySession && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                  <Button variant="ghost" size="sm" className="h-6 w-6 p-0 shrink-0 ml-1">
+                    <MoreVertical className="h-4 w-4 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40 z-[200] bg-popover">
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCopySession(day.dateString, session.sessionIndex); }}>
+                    <Copy className="mr-2 h-4 w-4" />
+                    Copy session
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+          {sessionLog.comment && (
+            <p className="text-xs text-muted-foreground italic whitespace-pre-line">“{sessionLog.comment}”</p>
+          )}
+          {logged.length > 0
+            ? <SessionExercises entries={logged} />
+            : <p className="text-xs text-muted-foreground">No exercises logged.</p>}
+        </div>
+      );
+    }
 
     return (
       <div className="space-y-2">

@@ -718,6 +718,9 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       .gte('date', from)
       .lte('date', to)
       .then(({ data }) => {
+        // Opened straight into the Master Planner: the calendar's own load (by visible dates) never
+        // runs here — this one ends the loading overlay's wait
+        setLiveScheduleLoaded(true);
         if (!data) return;
         type RawSession = {
           id: string; name: string; exerciseCount: number; intensity?: string; notes?: string;
@@ -744,9 +747,19 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
           });
           return next;
         });
+      }, (err: unknown) => {
+        console.error('[calendar] athlete schedule load failed (Master Planner)', err);
+        setLiveScheduleLoaded(true);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, editing.selectedAssignment?.id, athlete.id, connectionsLoading, getConnectionForAthlete]);
+
+  // The Master Planner of an athlete without any program: nothing of the app to wait for
+  useEffect(() => {
+    if (viewMode !== 'master' || assignments.length > 0) return;
+    setLiveScheduleLoaded(true);
+    setSessionLogsLoaded(true);
+  }, [viewMode, assignments.length]);
 
   // Realtime subscription — update liveScheduleMap whenever athlete_schedule rows change
   // so desktop reflects mobile coach saves without needing a page reload.
@@ -1766,21 +1779,31 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     setSessionLogs(new Map());
     sessionLogWindowRef.current = null;
   }, [athlete.id]);
+  // The dates whose logs are needed: the visible calendar — in the Master Planner (no calendar dates)
+  // the whole program shown there. Before, opening the Master Planner straight away loaded no logs:
+  // finished sessions didn't show as done and the loading overlay waited its full 8 s.
+  const selectedStart = editing.selectedAssignment?.startDate?.substring(0, 10);
+  const selectedEnd = editing.selectedAssignment?.endDate?.substring(0, 10);
+  const logDateRange = useMemo((): Date[] => {
+    if (viewMode !== 'master') return calendarDateRange;
+    if (!selectedStart || !selectedEnd) return [];
+    return [parseDateStr(selectedStart), parseDateStr(selectedEnd)];
+  }, [viewMode, calendarDateRange, selectedStart, selectedEnd]);
   useEffect(() => {
     const connection = getConnectionForAthlete(athlete.id);
-    if (!connection || calendarDateRange.length === 0) return;
+    if (!connection || logDateRange.length === 0) return;
     let cancelled = false;
 
-    const visibleFrom = format(calendarDateRange[0], 'yyyy-MM-dd');
-    const visibleTo   = format(calendarDateRange[calendarDateRange.length - 1], 'yyyy-MM-dd');
+    const visibleFrom = format(logDateRange[0], 'yyyy-MM-dd');
+    const visibleTo   = format(logDateRange[logDateRange.length - 1], 'yyyy-MM-dd');
     const loaded = sessionLogWindowRef.current;
     if (loaded && loaded.athleteId === athlete.id && loaded.version === sessionLogsVersion
       && loaded.from <= visibleFrom && loaded.to >= visibleTo) {
       setSessionLogsLoaded(true);
       return;
     }
-    const from = format(addDays(calendarDateRange[0], -56), 'yyyy-MM-dd');
-    const to   = format(addDays(calendarDateRange[calendarDateRange.length - 1], 56), 'yyyy-MM-dd');
+    const from = format(addDays(logDateRange[0], -56), 'yyyy-MM-dd');
+    const to   = format(addDays(logDateRange[logDateRange.length - 1], 56), 'yyyy-MM-dd');
 
     const baseColumns = 'id, date, session_id, session_name, started_at, borg_rating, duration_seconds, completed_at, comment, sets_logged';
     const query = (columns: string) => supabase
@@ -1839,7 +1862,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       });
 
     return () => { cancelled = true; };
-  }, [athlete.id, getConnectionForAthlete, calendarDateRange, sessionLogsVersion]);
+  }, [athlete.id, getConnectionForAthlete, logDateRange, sessionLogsVersion]);
 
   const handleCompletedSessionClick = useCallback((log: CoachSessionLog) => {
     setSelectedCompletedLog(log);

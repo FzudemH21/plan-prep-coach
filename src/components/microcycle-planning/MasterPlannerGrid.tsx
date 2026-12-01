@@ -265,9 +265,10 @@ export function MasterPlannerGrid({
     if (!mesoStartKey || allMatchingDays.length <= weeksToDisplay) { setStartWeekOffset(0); return; }
     const idx = allMatchingDays.findIndex(d => d.dateString >= mesoStartKey);
     setStartWeekOffset(idx > 0 ? idx : 0);
-  // Only on a jump / weeks-per-view change — not when the day of week, the data or the scroll changes
+  // Only on a jump / weeks-per-view change, and once when the plan's days arrive (opened before they
+  // were loaded) — not when the day of week, other data or the scroll changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jumpRequest ? jumpRequest.nonce : currentMesocycle?.id, mesoStartKey, weeksToDisplay]);
+  }, [jumpRequest ? jumpRequest.nonce : currentMesocycle?.id, mesoStartKey, weeksToDisplay, allMatchingDays.length > weeksToDisplay]);
 
   // Report the mesocycle of the first week shown (scrolling with the arrows keeps "Jump to" in sync)
   const firstShownDate = filteredDays[0]?.dateString;
