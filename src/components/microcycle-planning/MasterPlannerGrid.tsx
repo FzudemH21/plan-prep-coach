@@ -120,7 +120,7 @@ interface MasterPlannerGridProps {
   onPasteDay?: (dayDate: string) => void;
   copiedDay?: { exercises: ExerciseDistribution[]; sourceDate: string } | null;
   /** Copy an exercise with the values it shows here, and paste it into a section of another day */
-  onCopyExercise?: (exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>) => void;
+  onCopyExercise?: (exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>, sessionSlot: number) => void;
   onPasteExercise?: (dayDate: string, sessionIndex: number, sectionId: string) => void;
   copiedExercise?: ExerciseDistribution | null;
   // Test/Event management props

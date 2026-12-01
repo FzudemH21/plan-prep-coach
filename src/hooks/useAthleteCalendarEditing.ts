@@ -12,6 +12,7 @@ import { toggleSuperset, cleanupSupersetsOnExerciseDelete } from '@/utils/supers
 import { useToast } from '@/hooks/use-toast';
 import type { SessionLibraryEntry } from '@/types/sessionLibrary';
 import { dayIntensityFromSessions } from '@/utils/dayIntensity';
+import { makeExerciseCopy, pasteExerciseInto } from '@/utils/exerciseCopy';
 
 interface CopiedSession {
   exercises: ExerciseDistribution[];
@@ -1998,42 +1999,18 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     toast({ title: "Exercise duplicated" });
   }, [exerciseDistribution, toast]);
 
-  /**
-   * Copies an exercise with all its values. `resolvedParams` are the values it shows on its day
-   * (Periodization Table + its own edits); they travel as the copy's own values, so the pasted
-   * exercise shows exactly the same, whatever week it lands in.
-   */
-  const handleCopyExercise = useCallback((exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>) => {
-    const values = { ...(exercise.adhocPlannedParams ?? {}), ...resolvedParams };
-    const hasValues = Object.keys(values).length > 0;
-    setCopiedExercise({
-      ...exercise,
-      ...(hasValues ? { parameterOverrides: values } : {}),
-      ...(hasValues && exercise.parameterSource === 'toolbox' ? { adhocPlannedParams: values } : {}),
-    });
+  /** Copies an exercise with the values it shows on its day (utils/exerciseCopy) */
+  const handleCopyExercise = useCallback((exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>, sessionSlot: number) => {
+    setCopiedExercise(makeExerciseCopy(exercise, resolvedParams, sessionSlot));
     toast({ title: 'Exercise copied', description: exercise.exerciseName });
   }, [toast]);
 
   /** Pastes the copied exercise at the end of a section (sectionId '' = a session without sections) */
   const handlePasteExercise = useCallback((dayDate: string, sessionIndex: number, sectionId: string) => {
     if (!copiedExercise) return;
-    const targetSectionId = sectionId || undefined;
-    setExerciseDistribution(prev => {
-      const inTarget = prev.filter(ex => ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.sectionId || undefined) === targetSectionId);
-      const nextOrder = inTarget.length > 0 ? Math.max(...inTarget.map(ex => ex.order ?? 0)) + 1 : 0;
-      // A copy stands alone: no superset, its "Values from" slot doesn't apply (it has its own values)
-      const { supersetId: _ss, supersetRestAfter: _ra, supersetRestBetween: _rb, methodSessionSlot: _slot, ...rest } = copiedExercise;
-      const pasted: ExerciseDistribution = {
-        ...rest,
-        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        dayDate,
-        sessionIndex,
-        sectionId: targetSectionId,
-        order: nextOrder,
-      };
-      return [...prev, pasted];
-    });
+    setExerciseDistribution(prev => pasteExerciseInto(prev, copiedExercise, dayDate, sessionIndex, sectionId));
     toast({ title: 'Exercise pasted', description: copiedExercise.exerciseName });
+    setCopiedExercise(null);
   }, [copiedExercise, toast]);
 
   const handleExerciseDelete = useCallback((dayDate: string, sessionIndex: number, sectionId: string, exerciseId: string) => {

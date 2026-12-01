@@ -192,7 +192,7 @@ interface MasterPlannerColumnProps {
   onPasteDay?: (dayDate: string) => void;
   copiedDay?: { exercises: ExerciseDistribution[]; sourceDate: string } | null;
   /** Copy an exercise with the values it shows here, and paste it into a section of another day */
-  onCopyExercise?: (exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>) => void;
+  onCopyExercise?: (exercise: ExerciseDistribution, resolvedParams: Record<string, string | number>, sessionSlot: number) => void;
   onPasteExercise?: (dayDate: string, sessionIndex: number, sectionId: string) => void;
   copiedExercise?: ExerciseDistribution | null;
   // Test/Event management props
@@ -1742,7 +1742,7 @@ export function MasterPlannerColumn({
                                               <DropdownMenuItem
                                                 onClick={(e) => {
                                                   e.stopPropagation();
-                                                  onCopyExercise(exercise, getExerciseParams(exercise).storedParams);
+                                                  { const p = getExerciseParams(exercise); onCopyExercise(exercise, p.storedParams, p.chronologicalSessionIndex); }
                                                 }}
                                               >
                                                 <ClipboardCopy className="h-3.5 w-3.5 mr-2" />
@@ -1998,7 +1998,7 @@ export function MasterPlannerColumn({
                                   <DropdownMenuItem
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      onCopyExercise(exercise, getExerciseParams(exercise).storedParams);
+                                      { const p = getExerciseParams(exercise); onCopyExercise(exercise, p.storedParams, p.chronologicalSessionIndex); }
                                     }}
                                   >
                                     <ClipboardCopy className="h-3.5 w-3.5 mr-2" />

@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { TrainingDay } from '@/types/daily-intensity';
 import { ExtendedMesocycle } from '@/features/planner/types';
 import { notifySessionMetaChanged, withExerciseVisibility } from '@/utils/parameterVisibility';
+import { makeExerciseCopy, pasteExerciseInto } from '@/utils/exerciseCopy';
 import { IntensityLevel } from '@/types/training';
 import { TrainingDayCell } from './TrainingDayCell';
 import { WeekRow } from './WeekRow';
@@ -202,6 +203,8 @@ export function TrainingCalendarView({
 
   // State for adding exercises from Master Planner
   const [isLibraryPopupOpen, setIsLibraryPopupOpen] = useState(false);
+  /** An exercise copied in the Master Planner (with its values) — cleared once pasted */
+  const [copiedExercise, setCopiedExercise] = useState<CanonicalExerciseDistribution | null>(null);
   const [isMethodSelectionOpen, setIsMethodSelectionOpen] = useState(false);
   const [selectedExercisesForMethod, setSelectedExercisesForMethod] = useState<ExerciseSelection[]>([]);
   const [addExerciseContext, setAddExerciseContext] = useState<{
@@ -915,6 +918,18 @@ export function TrainingCalendarView({
                 setAddExerciseContext({ dayDate, sessionIndex, sectionId });
                 setIsLibraryPopupOpen(true);
               }}
+              onCopyExercise={onDistributionChange ? (exercise, resolvedParams, sessionSlot) => {
+                setCopiedExercise(makeExerciseCopy(exercise, resolvedParams, sessionSlot));
+                toast({ title: 'Exercise copied', description: exercise.exerciseName });
+              } : undefined}
+              onPasteExercise={onDistributionChange ? (dayDate, sessionIndex, sectionId) => {
+                if (!copiedExercise) return;
+                onDistributionChange(pasteExerciseInto(
+                  exerciseDistribution as CanonicalExerciseDistribution[], copiedExercise, dayDate, sessionIndex, sectionId));
+                toast({ title: 'Exercise pasted', description: copiedExercise.exerciseName });
+                setCopiedExercise(null);
+              } : undefined}
+              copiedExercise={copiedExercise}
               onExerciseDuplicate={(dayDate, sessionIndex, sectionId, exerciseId) => {
                 if (!onDistributionChange) return;
                 
