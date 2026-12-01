@@ -28,19 +28,20 @@ export const ColumnFilter: React.FC<ColumnFilterProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Extract unique values for this column
+  // Extract unique values for this column. allData may already be narrowed by the other columns'
+  // filters (as in Excel) — values ticked here stay listed, so they can always be unticked.
   const uniqueValues = useMemo(() => {
     const values = allData
       .map(item => item[column.key])
       .filter(value => value && value.trim() !== '')
       .map(value => value.trim());
-    
-    const unique = Array.from(new Set(values)).sort((a, b) => 
+
+    const unique = Array.from(new Set([...values, ...selectedValues])).sort((a, b) =>
       a.localeCompare(b, 'de', { sensitivity: 'base' })
     );
-    
+
     return unique;
-  }, [allData, column.key]);
+  }, [allData, column.key, selectedValues]);
 
   // Filter values based on search term
   const filteredValues = useMemo(() => {
@@ -86,9 +87,13 @@ export const ColumnFilter: React.FC<ColumnFilterProps> = ({
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 px-2 text-xs font-normal hover:bg-muted"
+          className={cn(
+            "h-8 px-2 text-xs font-normal hover:bg-muted",
+            selectedValues.length > 0 && "bg-primary/15 text-primary hover:bg-primary/20",
+          )}
+          title={selectedValues.length > 0 ? `Filtered: ${selectedValues.join(', ')}` : `Filter ${column.label}`}
         >
-          <Filter className="h-3 w-3 mr-1" />
+          <Filter className={cn("h-3 w-3 mr-1", selectedValues.length > 0 && "fill-current")} />
           {selectedValues.length > 0 && (
             <span className="ml-1 bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-xs">
               {selectedValues.length}

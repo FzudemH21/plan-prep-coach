@@ -25,7 +25,6 @@ import { ExerciseSelection, ExerciseLibraryType } from '@/types/microcycle-plann
 import { FilterState } from '@/types/exercises';
 import { useCustomLibraries } from '@/contexts/CustomLibrariesContext';
 import { ColumnFilter } from '@/components/exercises/ColumnFilter';
-import { PlyometricsColumnFilter } from '@/components/plyometrics/PlyometricsColumnFilter';
 import { ExerciseDetailDialog } from '@/components/shared/ExerciseDetailDialog';
 import { useToast } from '@/hooks/use-toast';
 import { exerciseLibrariesOnly, isCircuitLibrary } from '@/contexts/CustomLibrariesContext';
@@ -88,6 +87,9 @@ export function ExerciseLibraryPopup({
     sortColumn: null,
     sortDirection: 'asc'
   });
+  // The library the column filters / sort in filterState belong to — another library never sees them
+  // (not even for the moment between switching and its own filters being restored)
+  const [filtersLibraryId, setFiltersLibraryId] = useState<string>('');
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   // Search every library at once (flat list: name + library) — remembered per browser
   const [searchAllLibraries, setSearchAllLibraries] = useState<boolean>(() => {
@@ -177,37 +179,42 @@ export function ExerciseLibraryPopup({
     return library.columns || [];
   };
 
-  const currentColumns = useMemo(() => getColumnsForLibrary(activeTab), [activeTab]);
+  const currentColumns = useMemo(() => getColumnsForLibrary(activeTab), [activeTab, allLibraries]);
+
+  // The column filters in effect: only this library's, only for columns it still has
+  const activeColumnFilters = useMemo(() => {
+    if (filtersLibraryId !== activeTab) return {} as Record<string, string[]>;
+    const keys = new Set(currentColumns.map(c => c.key));
+    return Object.fromEntries(Object.entries(filterState.columnFilters)
+      .filter(([key, values]) => keys.has(key) && values.length > 0));
+  }, [filterState.columnFilters, filtersLibraryId, activeTab, currentColumns]);
+
+  // The open library's exercises matching the search
+  const searchedExercises = useMemo(() => {
+    const exercises: any[] = libraryData[activeTab] || [];
+    const searchLower = filterState.search.trim().toLowerCase();
+    if (!searchLower) return exercises;
+    return exercises.filter(exercise =>
+      Object.values(exercise).some(value => value && value.toString().toLowerCase().includes(searchLower)));
+  }, [libraryData, activeTab, filterState.search]);
+
+  // Column filters — exact match on the (trimmed) cell value, the same way the filter options are
+  // built. A substring match made "Extension" also match "Anti-Extension". `except`: one column
+  // left out (its filter options show what the OTHER filters leave, as in Excel).
+  const applyColumnFilters = (rows: any[], except?: string) =>
+    Object.entries(activeColumnFilters).reduce((acc, [columnKey, values]) => (columnKey === except
+      ? acc
+      : acc.filter(exercise => {
+        const exerciseValue = exercise[columnKey];
+        return exerciseValue != null && values.includes(exerciseValue.toString().trim());
+      })), rows);
 
   // Filter and sort exercises
   const filteredAndSortedExercises = useMemo(() => {
-    const exercises = libraryData[activeTab] || [];
-    let filtered = exercises;
-
-    // Apply search filter - search across all fields
-    const searchTerm = filterState.search.trim();
-    if (searchTerm) {
-      const searchLower = searchTerm.toLowerCase();
-      filtered = filtered.filter(exercise =>
-        Object.values(exercise).some(value => 
-          value && value.toString().toLowerCase().includes(searchLower)
-        )
-      );
-    }
-
-    // Apply column filters — exact match on the (trimmed) cell value, the same way the
-    // filter options are built. A substring match made "Extension" also match "Anti-Extension".
-    Object.entries(filterState.columnFilters).forEach(([columnKey, values]) => {
-      if (values.length > 0) {
-        filtered = filtered.filter(exercise => {
-          const exerciseValue = exercise[columnKey];
-          return exerciseValue != null && values.includes(exerciseValue.toString().trim());
-        });
-      }
-    });
+    const filtered = applyColumnFilters(searchedExercises).slice();
 
     // Apply sorting
-    if (filterState.sortColumn) {
+    if (filterState.sortColumn && filtersLibraryId === activeTab) {
       filtered.sort((a, b) => {
         const aValue = a[filterState.sortColumn!] || '';
         const bValue = b[filterState.sortColumn!] || '';
@@ -217,7 +224,16 @@ export function ExerciseLibraryPopup({
     }
 
     return filtered;
-  }, [libraryData, activeTab, filterState]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchedExercises, activeColumnFilters, filterState.sortColumn, filterState.sortDirection, filtersLibraryId, activeTab]);
+
+  /** The rows a column's filter offers values from: search + every other column's filter */
+  const filterOptionRows = useMemo(() => {
+    const byColumn: Record<string, any[]> = {};
+    for (const column of currentColumns) byColumn[column.key] = applyColumnFilters(searchedExercises, column.key);
+    return byColumn;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentColumns, searchedExercises, activeColumnFilters]);
 
   /** The exercise's name: the library's first column (same rule as when adding it) */
   const exerciseNameOf = (exercise: Record<string, any>): string => {
@@ -310,6 +326,7 @@ export function ExerciseLibraryPopup({
 
   const updateFilters = (next: FilterState) => {
     setFilterState(next);
+    setFiltersLibraryId(activeTab);
     persistFilters(activeTab, next);
   };
 
@@ -325,6 +342,7 @@ export function ExerciseLibraryPopup({
       sortColumn: saved?.sortColumn ?? null,
       sortDirection: saved?.sortDirection ?? 'asc',
     });
+    setFiltersLibraryId(activeTab);
   }, [isOpen, activeTab]);
 
   // Handle sorting
@@ -335,7 +353,7 @@ export function ExerciseLibraryPopup({
 
   // Handle column filtering
   const handleColumnFilter = (columnKey: string, values: string[]) => {
-    const newColumnFilters = { ...filterState.columnFilters };
+    const newColumnFilters = { ...activeColumnFilters };
     if (values.length === 0) {
       delete newColumnFilters[columnKey];
     } else {
@@ -344,14 +362,9 @@ export function ExerciseLibraryPopup({
     updateFilters({ ...filterState, columnFilters: newColumnFilters });
   };
 
-  // Clear all filters (also forgets this library's saved filters)
+  // Clear this library's column filters (also forgets its saved ones); the search stays
   const clearAllFilters = () => {
-    updateFilters({
-      search: '',
-      columnFilters: {},
-      sortColumn: null,
-      sortDirection: 'asc'
-    });
+    updateFilters({ ...filterState, columnFilters: {} });
   };
 
   // Cleanup timeout on unmount
@@ -467,7 +480,8 @@ export function ExerciseLibraryPopup({
     toast({ title: 'Exercise created', description: `"${data.name}" was added to ${lib.name} and is selected.` });
   };
 
-  const hasActiveFilters = filterState.search || Object.keys(filterState.columnFilters).length > 0;
+  const activeFilterEntries = Object.entries(activeColumnFilters);
+  const columnLabelOf = (key: string) => currentColumns.find(c => c.key === key)?.label ?? key;
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
@@ -566,8 +580,18 @@ export function ExerciseLibraryPopup({
                         placeholder={onCircuitsTab ? "Search circuits..." : searchAllLibraries ? "Search all libraries..." : "Search exercises..."}
                         value={filterState.search}
                         onChange={(e) => handleSearchChange(e.target.value)}
-                        className="pl-8 w-64"
+                        className="pl-8 pr-8 w-64"
                       />
+                      {filterState.search && (
+                        <button
+                          type="button"
+                          className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground"
+                          onClick={() => handleSearchChange('')}
+                          title="Clear search"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
                       {!onCircuitsTab && filterState.search.trim() && !searchExistsInAllLibraries && filterState.search.trim().length > 2 && (
                         <div className="absolute top-full left-0 right-0 mt-1 bg-popover border rounded-md p-2 shadow-md z-10">
                           <Button
@@ -589,17 +613,6 @@ export function ExerciseLibraryPopup({
                       />
                       All libraries
                     </label>}
-                    {hasActiveFilters && !searchAllLibraries && !onCircuitsTab && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={clearAllFilters}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="h-3 w-3 mr-1" />
-                        Clear Filters
-                      </Button>
-                    )}
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm text-muted-foreground">
@@ -733,6 +746,30 @@ export function ExerciseLibraryPopup({
                     </div>
                   ) : (
                   <>
+                  {/* Filters in effect in this library — visible at a glance, each removable */}
+                  {activeFilterEntries.length > 0 && (
+                    <div className="mb-2 flex flex-wrap items-center gap-1.5 shrink-0">
+                      {activeFilterEntries.map(([key, values]) => (
+                        <span key={key} className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs">
+                          <span className="font-medium">{columnLabelOf(key)}:</span>
+                          <span className="max-w-[260px] truncate" title={values.join(', ')}>{values.join(', ')}</span>
+                          <button
+                            type="button"
+                            className="rounded-full p-0.5 hover:bg-primary/20"
+                            onClick={() => handleColumnFilter(key, [])}
+                            title={`Remove the ${columnLabelOf(key)} filter`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                      {activeFilterEntries.length > 1 && (
+                        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-muted-foreground" onClick={clearAllFilters}>
+                          Clear filters
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {/* Table with sticky headers and horizontal scroll */}
                   <div className="flex-1 border rounded-lg overflow-hidden">
                     <div className="overflow-auto max-h-[50vh] relative isolate" style={{scrollbarWidth: 'thin'}}>
@@ -748,7 +785,10 @@ export function ExerciseLibraryPopup({
                             {currentColumns.map((column) => (
                               <th
                                 key={column.key}
-                                className="px-3 py-2 text-left font-medium text-muted-foreground border-b border-border text-xs min-w-[120px] bg-muted sticky top-0 z-40"
+                                className={cn(
+                                  "px-3 py-2 text-left font-medium text-muted-foreground border-b border-border text-xs min-w-[120px] bg-muted sticky top-0 z-40",
+                                  activeColumnFilters[column.key] && "text-primary border-b-2 border-b-primary",
+                                )}
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <div 
@@ -764,34 +804,15 @@ export function ExerciseLibraryPopup({
                                       )
                                     )}
                                   </div>
-                                  {activeTab === 'resistance-training' ? (
-                                    <ColumnFilter
-                                      column={column as any}
-                                      allData={libraryData[activeTab] || []}
-                                      selectedValues={filterState.columnFilters[column.key] || []}
-                                      onSelectionChange={(values) => handleColumnFilter(column.key, values)}
-                                      onSortChange={handleSort}
-                                      withinModal={true}
-                                    />
-                                  ) : activeTab === 'plyometrics' ? (
-                                    <PlyometricsColumnFilter
-                                      column={column as any}
-                                      allData={libraryData[activeTab] || []}
-                                      selectedValues={filterState.columnFilters[column.key] || []}
-                                      onSelectionChange={(values) => handleColumnFilter(column.key, values)}
-                                      onSortChange={handleSort}
-                                      withinModal={true}
-                                    />
-                                  ) : (
-                                    <ColumnFilter
-                                      column={column as any}
-                                      allData={libraryData[activeTab] || []}
-                                      selectedValues={filterState.columnFilters[column.key] || []}
-                                      onSelectionChange={(values) => handleColumnFilter(column.key, values)}
-                                      onSortChange={handleSort}
-                                      withinModal={true}
-                                    />
-                                  )}
+                                  {/* Options: what the other columns' filters (and the search) leave */}
+                                  <ColumnFilter
+                                    column={column as any}
+                                    allData={filterOptionRows[column.key] || []}
+                                    selectedValues={activeColumnFilters[column.key] || []}
+                                    onSelectionChange={(values) => handleColumnFilter(column.key, values)}
+                                    onSortChange={handleSort}
+                                    withinModal={true}
+                                  />
                                 </div>
                               </th>
                             ))}
@@ -864,7 +885,7 @@ export function ExerciseLibraryPopup({
                               </td>
                             </tr>
                           )}
-                          {filteredAndSortedExercises.length === 0 && !filterState.search.trim() && hasActiveFilters && (
+                          {filteredAndSortedExercises.length === 0 && !filterState.search.trim() && activeFilterEntries.length > 0 && (
                             <tr>
                               <td colSpan={currentColumns.length + 1} className="text-center py-8">
                                 <div className="space-y-2">
@@ -874,7 +895,7 @@ export function ExerciseLibraryPopup({
                                     size="sm"
                                     onClick={clearAllFilters}
                                   >
-                                    Clear All Filters
+                                    Clear filters
                                   </Button>
                                 </div>
                               </td>
