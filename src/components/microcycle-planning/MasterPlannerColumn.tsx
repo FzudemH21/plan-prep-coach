@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dumbbell, Plus, Trophy, Calendar, ChevronDown, ChevronRight, MessageSquare, Pencil, StickyNote, Calculator, ArrowUp, ArrowDown, Copy, Trash2, MoreVertical, Link2, ClipboardPaste, RefreshCw, Maximize2 } from 'lucide-react';
+import { Dumbbell, Plus, Trophy, Calendar, ChevronDown, ChevronRight, MessageSquare, Pencil, StickyNote, Calculator, ArrowUp, ArrowDown, Copy, Trash2, MoreVertical, Link2, ClipboardPaste, RefreshCw, Maximize2, CheckCircle2, PlayCircle } from 'lucide-react';
+import type { CoachSessionLog } from '@/components/athletes/CompletedSessionSheet';
 import { ExerciseLibraryPopup } from './ExerciseLibraryPopup';
 import { SubGoal, Event } from '@/types/training';
 import { CombinedTestEventDialog } from './CombinedTestEventDialog';
@@ -111,6 +112,10 @@ interface MasterPlannerColumnProps {
   day: CalendarDay;
   weekNumber: number;
   onSessionClick?: (dayDate: string, sessionIndex: number, exercises: ExerciseDistribution[]) => void;
+  /** The athlete's session logs (key: session id) — logged sessions show green like in the calendar */
+  sessionLogs?: Map<string, CoachSessionLog>;
+  /** Opens a logged session's results (the calendar's completed-session sheet) */
+  onCompletedSessionClick?: (log: CoachSessionLog) => void;
   onAddSession?: (dayDate: string) => void;
   dailyIntensityData?: any[];
   parameterValues?: Record<string, Record<number, Record<string, Record<number, Record<string, string | number>>>>>;
@@ -559,7 +564,16 @@ export function MasterPlannerColumn({
   athletePerformanceParameters,
   biometricDefinitions,
   athleteBiometrics,
+  sessionLogs,
+  onCompletedSessionClick,
 }: MasterPlannerColumnProps) {
+  /** Logged in the athlete app: completed (green) or started (amber) — same rule as the calendar */
+  const logStateOf = (sessionId: string) => {
+    const log = sessionLogs?.get(sessionId);
+    const completed = !!log?.completed_at;
+    const inProgress = !!log?.started_at && !log?.completed_at;
+    return { log, completed, inProgress };
+  };
   const [dayIntensityPopoverOpen, setDayIntensityPopoverOpen] = useState(false);
   const [sessionIntensityPopovers, setSessionIntensityPopovers] = useState<Record<number, boolean>>({});
   // Default all exercises to collapsed (true = collapsed)
@@ -1335,6 +1349,7 @@ export function MasterPlannerColumn({
 
   // Group exercises by section
   const renderSessionContent = (session: typeof day.sessions[0]) => {
+    const { log: sessionLog, completed: isCompleted, inProgress: isInProgress } = logStateOf(session.id);
     const sections = getSectionsForSession(session.sessionIndex);
     const sessionComment = getSessionComment(session.sessionIndex);
 
@@ -1372,11 +1387,19 @@ export function MasterPlannerColumn({
           <button
             data-open
             type="button"
-            className="shrink-0 rounded p-0.5 hover:bg-primary/10"
-            title="Open the workout session"
-            onClick={(e) => { e.stopPropagation(); onSessionClick?.(day.dateString, session.sessionIndex, session.exercises); }}
+            className={cn('shrink-0 rounded p-0.5', isCompleted ? 'hover:bg-green-500/15' : isInProgress ? 'hover:bg-amber-500/15' : 'hover:bg-primary/10')}
+            title={isCompleted ? 'Open the logged session' : 'Open the workout session'}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isCompleted && sessionLog && onCompletedSessionClick) onCompletedSessionClick(sessionLog);
+              else onSessionClick?.(day.dateString, session.sessionIndex, session.exercises);
+            }}
           >
-            <Dumbbell className="h-4 w-4 text-primary" />
+            {isCompleted
+              ? <CheckCircle2 className="h-4 w-4 text-green-500" />
+              : isInProgress
+              ? <PlayCircle className="h-4 w-4 text-amber-500" />
+              : <Dumbbell className="h-4 w-4 text-primary" />}
           </button>
           <EditableSessionName
             sessionName={session.sessionName || `Session ${session.sessionIndex + 1}`}
@@ -2295,14 +2318,42 @@ export function MasterPlannerColumn({
       <div className="flex-1 p-3 overflow-y-auto">
         {hasTraining ? (
           <div className="space-y-3">
-            {day.sessions.map((session) => (
-              <div
-                key={session.id}
-                className="p-3 rounded-lg border bg-primary/5"
-              >
-                {renderSessionContent(session)}
-              </div>
-            ))}
+            {day.sessions.map((session) => {
+              const { log, completed, inProgress } = logStateOf(session.id);
+              const minutes = log?.duration_seconds ? Math.round(log.duration_seconds / 60) : null;
+              const sRPE = log?.borg_rating && minutes ? log.borg_rating * minutes : null;
+              return (
+                <div
+                  key={session.id}
+                  className={cn(
+                    'p-3 rounded-lg border',
+                    completed ? 'bg-green-500/10 border-green-500/30'
+                      : inProgress ? 'bg-amber-500/10 border-amber-500/30'
+                      : 'bg-primary/5',
+                  )}
+                >
+                  {/* Logged in the athlete app: the same summary as the calendar */}
+                  {completed && log && (
+                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                      <span className="text-[10px] font-semibold text-green-700 dark:text-green-400">Done</span>
+                      {log.borg_rating !== null && (
+                        <span className="text-[10px] text-green-600 dark:text-green-400 tabular-nums">RPE {log.borg_rating}</span>
+                      )}
+                      {minutes !== null && <span className="text-[10px] text-muted-foreground tabular-nums">{minutes}min</span>}
+                      {sRPE !== null && <span className="text-[10px] text-muted-foreground tabular-nums">{sRPE} AU</span>}
+                    </div>
+                  )}
+                  {inProgress && log && (
+                    <div className="mb-1.5">
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                        {log.paused_at ? 'Paused' : 'In progress…'}
+                      </span>
+                    </div>
+                  )}
+                  {renderSessionContent(session)}
+                </div>
+              );
+            })}
             
             {/* Add Session and Paste Session buttons for days with existing sessions */}
             <div className="flex flex-col gap-2 pt-2">

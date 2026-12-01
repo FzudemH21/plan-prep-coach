@@ -3328,6 +3328,8 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                 athletePerformanceParameters={athleteData.athletePerformanceParameters.filter(
                   p => p.athleteId === athlete.id
                 )}
+                sessionLogs={sessionLogs}
+                onCompletedSessionClick={handleCompletedSessionClick}
               />
             )
           ) : (

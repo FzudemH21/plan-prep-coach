@@ -9,6 +9,7 @@ import { ExerciseDistribution, SessionSection, SupersetMapping } from '@/types/m
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AthletePerformanceParameter, BiometricDefinition, AthleteBiometric } from '@/types/athlete';
+import type { CoachSessionLog } from '@/components/athletes/CompletedSessionSheet';
 
 interface TrainingDay {
   date: string;
@@ -44,6 +45,10 @@ interface MasterPlannerGridProps {
   calendarDays: CalendarDay[];
   selectedDayOfWeek: number; // 1=Monday, 7=Sunday
   onSessionClick?: (dayDate: string, sessionIndex: number, exercises: ExerciseDistribution[]) => void;
+  /** The athlete's session logs (key: session id) — logged sessions show green like in the calendar */
+  sessionLogs?: Map<string, CoachSessionLog>;
+  /** Opens a logged session's results (the calendar's completed-session sheet) */
+  onCompletedSessionClick?: (log: CoachSessionLog) => void;
   onAddSession?: (dayDate: string) => void;
   dailyIntensityData?: any[];
   parameterValues?: Record<string, Record<number, Record<string, Record<number, Record<string, string | number>>>>>;
@@ -155,6 +160,8 @@ export function MasterPlannerGrid({
   calendarDays,
   selectedDayOfWeek,
   onSessionClick,
+  sessionLogs,
+  onCompletedSessionClick,
   onAddSession,
   dailyIntensityData,
   parameterValues,
@@ -329,6 +336,8 @@ export function MasterPlannerGrid({
               day={day}
               weekNumber={startWeekOffset + idx + 1}
               onSessionClick={onSessionClick}
+              sessionLogs={sessionLogs}
+              onCompletedSessionClick={onCompletedSessionClick}
               onAddSession={onAddSession}
               dailyIntensityData={dailyIntensityData}
               parameterValues={parameterValues}
