@@ -3088,6 +3088,23 @@ export function WorkoutSessionSheet({
   };
 
   const confirmDeleteSection = (sectionId: string) => {
+    // The section's exercises go with it — before, only the section was removed: its exercises
+    // stayed in the plan without a section (hidden in the Master Planner, but still sent to the
+    // athlete app and copied along with the session, where they showed up again)
+    const removedIds = new Set(
+      (workoutSections.find(s => s.id === sectionId)?.exercises ?? []).map(ex => ex.id).filter(Boolean),
+    );
+    if (removedIds.size > 0) {
+      if (onDistributionChange && allExerciseDistribution) {
+        onDistributionChange(allExerciseDistribution.filter(ex =>
+          !(ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && removedIds.has((ex as { id?: string }).id || ex.exerciseId))));
+      }
+      let cleanedSupersets = supersets;
+      removedIds.forEach(id => { cleanedSupersets = cleanupSupersetsOnExerciseDelete(cleanedSupersets, id); });
+      setSupersets(cleanedSupersets);
+      onSupersetsChange?.(cleanedSupersets);
+    }
+
     setWorkoutSections(prev =>
       prev
         .filter(s => s.id !== sectionId)

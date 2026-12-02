@@ -14,6 +14,17 @@ import type { SessionLibraryEntry } from '@/types/sessionLibrary';
 import { dayIntensityFromSessions } from '@/utils/dayIntensity';
 import { makeExerciseCopy, pasteExerciseInto } from '@/utils/exerciseCopy';
 
+/**
+ * An exercise left over from a section that was deleted: it still points to a section its session
+ * no longer has (the session view used to delete a section without its exercises). The Master
+ * Planner doesn't show it, so copying a session or day leaves it out too — before, it came back on
+ * every pasted day. Nothing is deleted here.
+ */
+function isLeftoverOfDeletedSection(ex: ExerciseDistribution, sessionSectionsOfItsSession: SessionSection[]): boolean {
+  if (!ex.sectionId || sessionSectionsOfItsSession.length === 0) return false;
+  return !sessionSectionsOfItsSession.some(s => s.id === ex.sectionId);
+}
+
 interface CopiedSession {
   exercises: ExerciseDistribution[];
   sections: SessionSection[];
@@ -952,12 +963,12 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [exerciseDistribution, sessionSections, supersets, daySplitStates, trainingDays, dailyIntensityData, sessionIntensities, toast]);
 
   const handleCopySession = useCallback((dayDate: string, sessionIndex: number) => {
-    const sessionExercises = exerciseDistribution.filter(
-      ex => ex.dayDate === dayDate && ex.sessionIndex === sessionIndex
-    );
     const sessionSectionsForSession = sessionSections.filter(
       s => s.dayDate === dayDate && s.sessionIndex === sessionIndex
     );
+    const sessionExercises = exerciseDistribution.filter(
+      ex => ex.dayDate === dayDate && ex.sessionIndex === sessionIndex
+    ).filter(ex => !isLeftoverOfDeletedSection(ex, sessionSectionsForSession));
     
     // Get supersets for this session
     const sessionSupersets = supersets[dayDate]?.[sessionIndex] || {};
@@ -1207,8 +1218,9 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   // === Day Management Handlers ===
   
   const handleCopyDay = useCallback((dayDate: string) => {
-    const dayExercises = exerciseDistribution.filter(ex => ex.dayDate === dayDate);
     const daySections = sessionSections.filter(s => s.dayDate === dayDate);
+    const dayExercises = exerciseDistribution.filter(ex => ex.dayDate === dayDate).filter(ex =>
+      !isLeftoverOfDeletedSection(ex, daySections.filter(s => s.sessionIndex === ex.sessionIndex)));
     const daySupersets = supersets[dayDate] || {};
     const day = trainingDays.find(d => d.date === dayDate);
     
