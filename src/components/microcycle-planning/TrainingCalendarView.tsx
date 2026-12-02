@@ -12,6 +12,7 @@ import { TrainingDay } from '@/types/daily-intensity';
 import { ExtendedMesocycle } from '@/features/planner/types';
 import { notifySessionMetaChanged, withExerciseVisibility } from '@/utils/parameterVisibility';
 import { makeExerciseCopy, pasteExerciseInto } from '@/utils/exerciseCopy';
+import { withExerciseValueChanges } from '@/utils/exerciseValues';
 import { IntensityLevel } from '@/types/training';
 import { TrainingDayCell } from './TrainingDayCell';
 import { WeekRow } from './WeekRow';
@@ -734,7 +735,7 @@ export function TrainingCalendarView({
                   const updated = exerciseDistribution.map(ex => {
                     if (ex.dayDate !== dayDate || ex.sessionIndex !== sessionIndex || (ex.id || ex.exerciseId) !== exerciseId) return ex;
                     found = true;
-                    return { ...ex, parameterOverrides: { ...(ex.parameterOverrides ?? {}), [paramName]: value } };
+                    return withExerciseValueChanges(ex as CanonicalExerciseDistribution, { [paramName]: value });
                   });
                   if (found) { onDistributionChange(updated); return; }
                 }
@@ -750,12 +751,7 @@ export function TrainingCalendarView({
                 // Several values of one exercise in one change (deleting / adding a set)
                 onDistributionChange(exerciseDistribution.map(ex => {
                   if (ex.dayDate !== dayDate || ex.sessionIndex !== sessionIndex || (ex.id || ex.exerciseId) !== exerciseId) return ex;
-                  const overrides: Record<string, string | number> = { ...(ex.parameterOverrides ?? {}) };
-                  Object.entries(changes).forEach(([key, value]) => {
-                    if (value === undefined) delete overrides[key];
-                    else overrides[key] = value;
-                  });
-                  return { ...ex, parameterOverrides: overrides };
+                  return withExerciseValueChanges(ex as CanonicalExerciseDistribution, changes);
                 }));
               } : undefined}
               sessionSections={sessionSections}

@@ -514,6 +514,12 @@ export function WorkoutSessionSheet({
   );
 
   // Helper function to build sections from exercises - accepts parameterValues explicitly to avoid stale closure
+  /** A toolbox exercise's own values (adhocPlannedParams), when it has any */
+  const ownToolboxValues = (ex: ExerciseDistribution): Record<string, string | number> | undefined => {
+    const own = (ex as { adhocPlannedParams?: Record<string, string | number> }).adhocPlannedParams;
+    return own && typeof own === 'object' && Object.keys(own).length > 0 ? own : undefined;
+  };
+
   const buildSectionsFromExercises = (
     exercisesList: ExerciseDistribution[],
     currentParamValues: typeof parameterValues
@@ -579,8 +585,10 @@ export function WorkoutSessionSheet({
                                       'Sets';
 
                   // Restore previously saved values for this toolbox exercise
-                  let savedParamsA: Record<string, string | number> =
-                    (currentParamValues?.[mesocycleId]?.[microcycleIndex]?.[ex.methodId ?? '']?.[sessionIndex] as Record<string, string | number>) ?? {};
+                  // The exercise's own values first — the Master Planner and the athlete app use them;
+                  // the older stores only for exercises without them
+                  let savedParamsA: Record<string, string | number> = ownToolboxValues(ex)
+                    ?? (currentParamValues?.[mesocycleId]?.[microcycleIndex]?.[ex.methodId ?? '']?.[sessionIndex] as Record<string, string | number>) ?? {};
                   // Fallback: read from saved workoutSections localStorage when parameterValues has no entry
                   if (Object.keys(savedParamsA).length === 0) {
                     try {
@@ -880,8 +888,9 @@ export function WorkoutSessionSheet({
                             'Sets';
 
         // Restore previously saved values for this toolbox exercise
-        let savedParamsB: Record<string, string | number> =
-          (currentParamValues?.[mesocycleId]?.[microcycleIndex]?.[ex.methodId ?? '']?.[sessionIndex] as Record<string, string | number>) ?? {};
+        // The exercise's own values first — the Master Planner and the athlete app use them
+        let savedParamsB: Record<string, string | number> = ownToolboxValues(ex)
+          ?? (currentParamValues?.[mesocycleId]?.[microcycleIndex]?.[ex.methodId ?? '']?.[sessionIndex] as Record<string, string | number>) ?? {};
         // Fallback: read from saved workoutSections localStorage when parameterValues has no entry
         if (Object.keys(savedParamsB).length === 0) {
           try {
@@ -3145,46 +3154,45 @@ export function WorkoutSessionSheet({
       exerciseIdMap.set(ex.id, duplicatedExercises[idx].id);
     });
     
-    // Duplicate superset relationships
+    const duplicatedSectionId = `section-${timestamp}`;
+
+    // Duplicate superset relationships — the copies' supersets belong to the new section
     const sessionSupersets = supersets[dayDate]?.[sessionIndex] || {};
     const updatedSessionSupersets = { ...sessionSupersets };
-    
-    // For each section in the session
-    Object.entries(sessionSupersets).forEach(([sectionId, sectionSupersets]) => {
-      if (!updatedSessionSupersets[sectionId]) {
-        updatedSessionSupersets[sectionId] = {};
-      }
-      
-      // For each superset that contains exercises from this section
+    const copiedSectionSupersets: Record<string, string[]> = {};
+    Object.values(sessionSupersets).forEach(sectionSupersets => {
       Object.entries(sectionSupersets).forEach(([supersetId, exerciseIds]) => {
-        const sectionExerciseIds = exerciseIds.filter(id => 
-          section.exercises.some(ex => ex.id === id)
-        );
-        
-        // If all exercises in the superset are from this section, duplicate the superset
-        if (sectionExerciseIds.length === exerciseIds.length) {
-          // Create new superset with duplicated exercise IDs
-          const existingSupersetIds = Object.keys(updatedSessionSupersets[sectionId]).map(id => {
-            const match = id.match(/superset-(\d+)/);
-            return match ? parseInt(match[1]) : 0;
-          });
-          const nextId = existingSupersetIds.length > 0 ? Math.max(...existingSupersetIds) + 1 : 1;
-          const newSupersetId = `superset-${nextId}`;
-          
-          const newExerciseIds = exerciseIds.map(id => exerciseIdMap.get(id) || id);
-          updatedSessionSupersets[sectionId][newSupersetId] = newExerciseIds;
+        // A superset made only of this section's exercises is copied with them
+        if (exerciseIds.length > 0 && exerciseIds.every(id => section.exercises.some(ex => ex.id === id))) {
+          copiedSectionSupersets[supersetId] = exerciseIds.map(id => exerciseIdMap.get(id) || id);
         }
       });
     });
-    
-    // Update supersets state
-    setSupersets({
+    if (Object.keys(copiedSectionSupersets).length > 0) {
+      updatedSessionSupersets[duplicatedSectionId] = copiedSectionSupersets;
+    }
+    const nextSupersets = {
       ...supersets,
       [dayDate]: {
         ...supersets[dayDate],
         [sessionIndex]: updatedSessionSupersets
       }
-    });
+    };
+    setSupersets(nextSupersets);
+    onSupersetsChange?.(nextSupersets);
+
+    // The copies go into the plan right away (like adding or deleting an exercise here) — before,
+    // they only existed in this sheet, and saving left the copied section empty
+    if (onDistributionChange && allExerciseDistribution) {
+      const newEntries = section.exercises.flatMap((ex, idx) => {
+        const original = allExerciseDistribution.find(d =>
+          d.dayDate === dayDate && d.sessionIndex === sessionIndex && ((d as { id?: string }).id || d.exerciseId) === ex.id);
+        if (!original) return [];
+        const { supersetId: _ss, ...rest } = original as typeof original & { supersetId?: string };
+        return [{ ...rest, id: duplicatedExercises[idx].id, sectionId: duplicatedSectionId, order: idx }];
+      });
+      if (newEntries.length > 0) onDistributionChange([...allExerciseDistribution, ...newEntries]);
+    }
     
     // Persist supersets to localStorage
     const supersetsKey = `workoutSupersets_${mesocycleId}_${dayDate}_${sessionIndex}`;
@@ -3193,7 +3201,7 @@ export function WorkoutSessionSheet({
     // Create duplicated section
     const sectionIndex = workoutSections.findIndex(s => s.id === sectionId);
     const duplicatedSection: WorkoutSection = {
-      id: `section-${timestamp}`,
+      id: duplicatedSectionId,
       name: `${section.name} (Copy)`,
       order: sectionIndex + 1,
       exercises: duplicatedExercises

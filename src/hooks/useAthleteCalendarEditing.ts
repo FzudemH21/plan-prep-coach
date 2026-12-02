@@ -13,6 +13,8 @@ import { useToast } from '@/hooks/use-toast';
 import type { SessionLibraryEntry } from '@/types/sessionLibrary';
 import { dayIntensityFromSessions } from '@/utils/dayIntensity';
 import { makeExerciseCopy, pasteExerciseInto } from '@/utils/exerciseCopy';
+import { supersetsAfterSessionRemoved, sessionIndexOffsetFor } from '@/utils/calendarSessionOps';
+import { withExerciseValueChanges } from '@/utils/exerciseValues';
 
 /**
  * An exercise left over from a section that was deleted: it still points to a section its session
@@ -46,6 +48,10 @@ interface CopiedDay {
   supersets: { [sessionIndex: number]: { [sectionId: string]: { [supersetId: string]: string[] } } };
   sourceDate: string;
   intensity?: IntensityLevel;
+  /** The day's session names / notes / own intensities (by session index) — pasted along */
+  sessionNames?: string[];
+  sessionNotes?: string[];
+  sessionIntensities?: Record<number, IntensityLevel>;
   splitState?: number;
   testNames?: string[];
   eventNames?: string[];
@@ -61,6 +67,8 @@ interface CopiedWeek {
   sessionStructure: Record<string, number[]>; // dayDate -> sessionIndices
   weekStartDate: string;
   trainingDays: TrainingDay[];
+  /** The week's own session intensities ("date-sessionIndex") — pasted along */
+  sessionIntensities?: Record<string, IntensityLevel>;
 }
 
 interface CalendarDay {
@@ -81,7 +89,7 @@ interface CalendarDay {
 
 export function useAthleteCalendarEditing(selectedAssignmentId: string | null, assignments: AthleteCalendarAssignment[]) {
   const { toast } = useToast();
-  
+
   // Editing state
   const [exerciseDistribution, setExerciseDistribution] = useState<ExerciseDistribution[]>([]);
   // An exercise renamed in its library: the open plan takes the new name too (saved by the auto-save)
@@ -98,7 +106,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const [sessionIntensities, setSessionIntensities] = useState<Record<string, IntensityLevel>>({});
   // Test/Event days - stored independently of trainingDays so any calendar day can have them
   const [testEventDays, setTestEventDays] = useState<Record<string, { testNames: string[]; eventNames: string[] }>>({});
-  
+
   // Timestamp updated after each successful localStorage write — watchers use this to trigger Supabase sync
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
 
@@ -112,37 +120,37 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   // Cleared when exercises are present (coach adds exercises on desktop) or when the assignment
   // is reloaded from a localStorage snapshot.
   const [isMobileCreated, setIsMobileCreated] = useState(false);
-  
+
   // === CRITICAL REFS FOR STABILITY ===
   // These refs prevent the "flicker then disappear" bug caused by reload loops
-  
+
   // Stable reference to assignments - prevents loadAssignmentForEditing from being recreated on every render
   const assignmentsRef = useRef(assignments);
   useEffect(() => { assignmentsRef.current = assignments; }, [assignments]);
-  
+
   // Synchronous loading guard - prevents auto-save during load
   const loadingAssignmentIdRef = useRef<string | null>(null);
-  
+
   // Tracks the last successfully loaded assignment - prevents re-loading the same assignment
   const lastLoadedAssignmentIdRef = useRef<string | null>(null);
   const loadedAssignmentIdRef = useRef<string | null>(null);
-  
+
   // Robust auto-save fingerprint - full content comparison, not just counts
   const lastSavedStateRef = useRef<string>('');
-  
+
   // Debounce timer for auto-save
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Pending save payload - used to flush on unmount before debounce fires
   const pendingSaveRef = useRef<{ payload: object; fingerprint: string; assignmentId: string } | null>(null);
-  
+
   // Copy/paste state
   const [copiedSession, setCopiedSession] = useState<CopiedSession | null>(null);
   const [copiedDay, setCopiedDay] = useState<CopiedDay | null>(null);
   /** An exercise copied in the Master Planner — with the values it showed where it was copied */
   const [copiedExercise, setCopiedExercise] = useState<ExerciseDistribution | null>(null);
   const [copiedWeek, setCopiedWeek] = useState<CopiedWeek | null>(null);
-  
+
   // Get selected assignment - use ref for stability in callbacks
   const selectedAssignment = useMemo(() => 
     assignments.find(a => a.id === selectedAssignmentId),
@@ -152,7 +160,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   // Build training days from assignment
   const buildTrainingDaysFromAssignment = useCallback((assignment: AthleteCalendarAssignment, storedDailyIntensity?: any[]): TrainingDay[] => {
     const days: TrainingDay[] = [];
-    
+
     // Create a lookup map for stored daily intensity
     const intensityLookup = new Map<string, IntensityLevel>();
     if (storedDailyIntensity && storedDailyIntensity.length > 0) {
@@ -162,24 +170,24 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         }
       });
     }
-    
+
     assignment.assignedMesocycles.forEach((meso) => {
       const mesoStart = new Date(meso.startDate);
       const mesoEnd = new Date(meso.endDate);
       const allDays = eachDayOfInterval({ start: mesoStart, end: mesoEnd });
-      
+
       let microOffset = 0;
       meso.microcycles.forEach((micro) => {
         for (let i = 0; i < micro.duration; i++) {
           const dayDate = allDays[microOffset + i];
           if (!dayDate) continue;
-          
+
           const dateString = format(dayDate, 'yyyy-MM-dd');
-          
+
           // Use stored day intensity if available, otherwise fall back to meso/micro intensity
           const storedIntensity = intensityLookup.get(dateString);
           const intensity: IntensityLevel = storedIntensity || (meso.intensity || micro.intensity || 'moderate') as IntensityLevel;
-          
+
           days.push({
             date: dateString,
             dayOfWeek: dayDate.getDay(),
@@ -197,7 +205,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         microOffset += micro.duration;
       });
     });
-    
+
     return days;
   }, []);
 
@@ -253,12 +261,12 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     // Use ref instead of closure to prevent callback recreation
     const assignment = assignmentsRef.current.find(a => a.id === assignmentId);
     if (!assignment) return;
-    
+
     // CRITICAL: Prevent re-loading the same assignment (main fix for flicker/disappear)
     if (lastLoadedAssignmentIdRef.current === assignmentId) {
       return;
     }
-    
+
     // CRITICAL: Set loading guard SYNCHRONOUSLY before any state updates
     // This prevents auto-save from overwriting data during load
     loadingAssignmentIdRef.current = assignmentId;
@@ -270,7 +278,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     // keeps lastSavedAt non-null; any connectionsLoading toggle then fires the auto-sync
     // against B with exerciseDistribution=[] and deletes the Supabase data mobile wrote.
     setLastSavedAt(null);
-    
+
     const storageKey = `athlete-assignment-${assignmentId}`;
     const savedData = localStorage.getItem(storageKey);
 
@@ -398,7 +406,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     } else {
       initializeFromAssignment(assignment);
     }
-    
+
     // Mark loading complete after state updates are scheduled
     // Use queueMicrotask to ensure state updates are committed first
     queueMicrotask(() => {
@@ -481,15 +489,15 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       sessionIntensities,
       testEventDays,
     };
-    
+
     // ROBUST FINGERPRINT: Full content comparison (not just counts)
     // This catches ALL changes including parameter values, intensities, and metadata
     const stateFingerprint = JSON.stringify(savePayload);
-    
+
     if (stateFingerprint === lastSavedStateRef.current) {
       return; // Skip save if state hasn't changed at all
     }
-    
+
     // Clear any pending save timeout
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
@@ -654,7 +662,8 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
             ? { ...s, sessionIndex: s.sessionIndex - 1 }
             : s
         );
-      newSupersetsVal = supersets;   // supersets not affected for mid-session deletes
+      // The later sessions' supersets move down with them (they're stored by session index)
+      newSupersetsVal = supersetsAfterSessionRemoved(supersets, dayDate, sessionIndex);
       newDaySplitStates = { ...daySplitStates, [dayDate]: currentSessions - 1 };
       // Fix: update the session count and remove the deleted session name
       newTrainingDays = trainingDays.map(day => {
@@ -742,11 +751,11 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     const sourceExercises = exerciseDistribution.filter(
       ex => ex.dayDate === sourceDayDate && ex.sessionIndex === sourceSessionIndex
     );
-    
+
     // Calculate new session index at destination (add as new session at end)
     const destSessionCount = daySplitStates[destDayDate] || 0;
     const newSessionIndex = destSessionCount;
-    
+
     // Update exercise distribution - move exercises to new day/session
     const newDistribution = exerciseDistribution.map(ex => {
       if (ex.dayDate === sourceDayDate && ex.sessionIndex === sourceSessionIndex) {
@@ -759,7 +768,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return ex;
     });
     setExerciseDistribution(newDistribution);
-    
+
     // Update session sections - move sections to new day/session
     const newSections = sessionSections.map(section => {
       if (section.dayDate === sourceDayDate && section.sessionIndex === sourceSessionIndex) {
@@ -772,35 +781,16 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return section;
     });
     setSessionSections(newSections);
-    
-    // Update supersets - move supersets to new day/session
-    const newSupersets = { ...supersets };
-    const sourceSessionSupersets = newSupersets[sourceDayDate]?.[sourceSessionIndex];
-    
-    // Remove from source
-    if (newSupersets[sourceDayDate]) {
-      delete newSupersets[sourceDayDate][sourceSessionIndex];
-      // Shift remaining session indices
-      const shifts: Record<number, any> = {};
-      Object.entries(newSupersets[sourceDayDate]).forEach(([idx, value]) => {
-        const numIdx = parseInt(idx);
-        if (numIdx > sourceSessionIndex) {
-          shifts[numIdx - 1] = value;
-          delete newSupersets[sourceDayDate][numIdx];
-        }
-      });
-      Object.entries(shifts).forEach(([idx, value]) => {
-        newSupersets[sourceDayDate][parseInt(idx)] = value;
-      });
-    }
-    
-    // Add to destination
+
+    // Update supersets - move supersets to new day/session (new objects — the current state is
+    // never changed in place)
+    const sourceSessionSupersets = supersets[sourceDayDate]?.[sourceSessionIndex];
+    const newSupersets = supersetsAfterSessionRemoved(supersets, sourceDayDate, sourceSessionIndex);
     if (sourceSessionSupersets && Object.keys(sourceSessionSupersets).length > 0) {
-      if (!newSupersets[destDayDate]) newSupersets[destDayDate] = {};
-      newSupersets[destDayDate][newSessionIndex] = sourceSessionSupersets;
+      newSupersets[destDayDate] = { ...(newSupersets[destDayDate] ?? {}), [newSessionIndex]: sourceSessionSupersets };
     }
     setSupersets(newSupersets);
-    
+
     // Day intensities follow the sessions (same rule as the phone apps): a day without sessions is
     // rest ("0"), otherwise it takes its hardest session's intensity. Sessions without an own
     // intensity count with their day's.
@@ -840,22 +830,22 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       const newIntensities = { ...prev };
       const sourceKey = `${sourceDayDate}-${sourceSessionIndex}`;
       const destKey = `${destDayDate}-${newSessionIndex}`;
-      
+
       // Get the source day's default intensity for fallback
       const sourceDay = trainingDays.find(d => d.date === sourceDayDate);
       const sourceDayIntensity = dailyIntensityData.find(d => d.date === sourceDayDate)?.intensity || 
         sourceDay?.intensity || 
         'moderate';
-      
+
       // Preserve the session's original intensity (or fall back to source day intensity)
       const movedIntensity = newIntensities[sourceKey] || sourceDayIntensity;
-      
+
       // Set on destination
       newIntensities[destKey] = movedIntensity as IntensityLevel;
-      
+
       // Remove from source
       delete newIntensities[sourceKey];
-      
+
       // Shift remaining source day session intensities down
       const sourceCount = daySplitStates[sourceDayDate] || 0;
       for (let i = sourceSessionIndex + 1; i < sourceCount; i++) {
@@ -866,14 +856,14 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           delete newIntensities[oldKey];
         }
       }
-      
+
       return newIntensities;
     });
-    
+
     // Update daySplitStates
     setDaySplitStates(prev => {
       const newStates = { ...prev };
-      
+
       // Decrement source day count
       if (newStates[sourceDayDate]) {
         newStates[sourceDayDate] = Math.max(0, newStates[sourceDayDate] - 1);
@@ -881,21 +871,21 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           delete newStates[sourceDayDate];
         }
       }
-      
+
       // Increment destination day count
       newStates[destDayDate] = (newStates[destDayDate] || 0) + 1;
-      
+
       return newStates;
     });
-    
+
     // Update session names in trainingDays
     const sourceDay = trainingDays.find(d => d.date === sourceDayDate);
     const movedSessionName = sourceDay?.sessionNames?.[sourceSessionIndex] || `Session ${sourceSessionIndex + 1}`;
     const movedSessionNote = sourceDay?.sessionNotes?.[sourceSessionIndex] || '';
-    
+
     setTrainingDays(prev => {
       const updated = [...prev];
-      
+
       // Update source day - remove the session name
       const sourceIdx = updated.findIndex(d => d.date === sourceDayDate);
       if (sourceIdx >= 0) {
@@ -915,7 +905,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           ...(newSrcDayIntensity ? { intensity: newSrcDayIntensity } : {}),
         };
       }
-      
+
       // Update destination day - add the session name
       const destIdx = updated.findIndex(d => d.date === destDayDate);
       if (destIdx >= 0) {
@@ -952,10 +942,10 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           ...(movedSessionNote ? { sessionNotes: [movedSessionNote] } : {}),
         });
       }
-      
+
       return updated;
     });
-    
+
     toast({ 
       title: "Session moved", 
       description: `Moved to ${new Date(destDayDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
@@ -969,14 +959,14 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     const sessionExercises = exerciseDistribution.filter(
       ex => ex.dayDate === dayDate && ex.sessionIndex === sessionIndex
     ).filter(ex => !isLeftoverOfDeletedSection(ex, sessionSectionsForSession));
-    
+
     // Get supersets for this session
     const sessionSupersets = supersets[dayDate]?.[sessionIndex] || {};
-    
+
     // Get metadata from source day for creating complete days when pasting outside range
     const sourceDay = trainingDays.find(d => d.date === dayDate);
     const dayIntensity = dailyIntensityData.find(d => d.date === dayDate);
-    
+
     setCopiedSession({
       exercises: sessionExercises,
       sections: sessionSectionsForSession,
@@ -990,7 +980,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       sourceMicrocycleId: sourceDay?.microcycleId,
       sourceIntensity: dayIntensity?.intensity || sourceDay?.intensity,
     });
-    
+
     toast({ title: "Session copied", description: `${sessionExercises.length} exercise(s) copied` });
   }, [exerciseDistribution, sessionSections, supersets, trainingDays, dailyIntensityData, toast]);
 
@@ -1005,7 +995,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     // Calculate initial splitState for target day
     const currentSplitState = daySplitStates[targetDate] ?? 0;
     const newSplitState = Math.max(currentSplitState, newSessionIndex + 1);
-    
+
     setDaySplitStates(prev => ({ ...prev, [targetDate]: newSplitState }));
 
     // Restore per-session intensity if the source had one
@@ -1020,14 +1010,14 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     copiedSession.sections.forEach(section => {
       sectionIdMapping.set(section.id, `section-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
     });
-    
+
     const pastedSections = copiedSession.sections.map(section => ({
       ...section,
       id: sectionIdMapping.get(section.id)!,
       dayDate: targetDate,
       sessionIndex: newSessionIndex,
     }));
-    
+
     const exerciseIdMapping = new Map<string, string>();
     const pastedExercises = copiedSession.exercises.map(ex => {
       const newId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -1040,10 +1030,10 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         sectionId: ex.sectionId ? sectionIdMapping.get(ex.sectionId) : undefined,
       };
     });
-    
+
     setExerciseDistribution(prev => [...prev, ...pastedExercises]);
     setSessionSections(prev => [...prev, ...pastedSections]);
-    
+
     // Remap and copy supersets for the pasted session
     setSupersets(prev => {
       const newSupersets = { ...prev };
@@ -1052,13 +1042,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           newSupersets[targetDate] = {};
         }
         newSupersets[targetDate][newSessionIndex] = {};
-        
+
         Object.entries(copiedSession.supersets).forEach(([sectionKey, supersetMap]) => {
           const destSectionKey = sectionKey === '__unsectioned__'
             ? '__unsectioned__'
             : (sectionIdMapping.get(sectionKey) || sectionKey);
           newSupersets[targetDate][newSessionIndex][destSectionKey] = {};
-          
+
           Object.entries(supersetMap).forEach(([supersetId, exerciseIds]) => {
             const mappedIds = exerciseIds.map(id => exerciseIdMapping.get(id)).filter(Boolean) as string[];
             if (mappedIds.length >= 2) {
@@ -1069,15 +1059,15 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       }
       return newSupersets;
     });
-    
+
     // FIX: Use merge logic to ensure target day exists (for pasting outside range)
     const targetDateObj = new Date(targetDate);
     const intensity = copiedSession.sourceIntensity || ('moderate' as IntensityLevel);
-    
+
     setTrainingDays(prev => {
       const updated = [...prev];
       const existingIdx = updated.findIndex(d => d.date === targetDate);
-      
+
       if (existingIdx >= 0) {
         // Update existing day
         const existingDay = updated[existingIdx];
@@ -1118,10 +1108,10 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           } : {}),
         } as TrainingDay);
       }
-      
+
       return updated.sort((a, b) => a.date.localeCompare(b.date));
     });
-    
+
     // Update dailyIntensityData with copied intensity
     setDailyIntensityData(prev => {
       const updated = [...prev];
@@ -1133,7 +1123,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       }
       return [...updated, { date: targetDate, intensity }].sort((a, b) => a.date.localeCompare(b.date));
     });
-    
+
     // Copy parameterVisibility localStorage key from source to target so visible params are preserved
     try {
       if (copiedSession.sourceMesocycleId) {
@@ -1216,20 +1206,25 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [exerciseDistribution, daySplitStates, trainingDays, insertSession, toast]);
 
   // === Day Management Handlers ===
-  
+
   const handleCopyDay = useCallback((dayDate: string) => {
     const daySections = sessionSections.filter(s => s.dayDate === dayDate);
     const dayExercises = exerciseDistribution.filter(ex => ex.dayDate === dayDate).filter(ex =>
       !isLeftoverOfDeletedSection(ex, daySections.filter(s => s.sessionIndex === ex.sessionIndex)));
     const daySupersets = supersets[dayDate] || {};
     const day = trainingDays.find(d => d.date === dayDate);
-    
+
     setCopiedDay({
       exercises: dayExercises,
       sections: daySections,
       supersets: daySupersets,
       sourceDate: dayDate,
       intensity: day?.intensity,
+      sessionNames: day?.sessionNames,
+      sessionNotes: day?.sessionNotes,
+      sessionIntensities: Object.fromEntries(Object.entries(sessionIntensities)
+        .filter(([k]) => k.startsWith(`${dayDate}-`))
+        .map(([k, v]) => [Number(k.slice(dayDate.length + 1)), v])),
       splitState: daySplitStates[dayDate],
       testNames: day?.testNames,
       eventNames: day?.eventNames,
@@ -1237,9 +1232,9 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       sourceMesocycleId: day?.mesocycleId,
       sourceMicrocycleId: day?.microcycleId,
     });
-    
+
     toast({ title: "Day copied", description: `${dayExercises.length} exercise(s) copied` });
-  }, [exerciseDistribution, sessionSections, supersets, trainingDays, daySplitStates, toast]);
+  }, [exerciseDistribution, sessionSections, supersets, trainingDays, daySplitStates, sessionIntensities, toast]);
 
   const handleClearDay = useCallback((dayDate: string) => {
     // Compute new state values for immediate save
@@ -1435,9 +1430,23 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     setSessionSections(prev => [...prev, ...pastedSections]);
     setSupersets(newSupersets);
     setDaySplitStates(prev => ({ ...prev, [targetDate]: newSplitState }));
+    // The copied sessions' own intensities come along (at their new positions)
+    const copiedIntensities = copiedDay.sessionIntensities ?? {};
+    if (Object.keys(copiedIntensities).length > 0) {
+      setSessionIntensities(prev => {
+        const next = { ...prev };
+        Object.entries(copiedIntensities).forEach(([idx, value]) => {
+          next[`${targetDate}-${Number(idx) + sessionOffset}`] = value;
+        });
+        return next;
+      });
+    }
 
-    const targetDateObj = new Date(targetDate);
+    const targetDateObj = new Date(targetDate + 'T12:00:00');
     const intensity = copiedDay.intensity || ('moderate' as IntensityLevel);
+    // Names and notes of the copied sessions — at their new positions after the day's own sessions
+    const copiedNameAt = (pastedIdx: number) => copiedDay.sessionNames?.[pastedIdx - sessionOffset];
+    const copiedNoteAt = (pastedIdx: number) => copiedDay.sessionNotes?.[pastedIdx - sessionOffset] ?? '';
 
     setTrainingDays(prev => {
       const updated = [...prev];
@@ -1445,15 +1454,19 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
 
       if (existingIdx >= 0) {
         const existingDay = updated[existingIdx];
-        const existingNames = existingDay.sessionNames || [];
-        const newNames = [...existingNames];
-        while (newNames.length < newTotalSessions) {
-          newNames.push(`Session ${newNames.length + 1}`);
+        const newNames = [...(existingDay.sessionNames || [])].slice(0, sessionOffset);
+        const newNotes = [...(existingDay.sessionNotes || [])].slice(0, sessionOffset);
+        while (newNames.length < sessionOffset) newNames.push(`Session ${newNames.length + 1}`);
+        while (newNotes.length < sessionOffset) newNotes.push('');
+        for (let i = sessionOffset; i < newTotalSessions; i++) {
+          newNames.push(copiedNameAt(i) || `Session ${i + 1}`);
+          newNotes.push(copiedNoteAt(i));
         }
         updated[existingIdx] = {
           ...existingDay,
           sessions: newSplitState,
           sessionNames: newNames,
+          sessionNotes: newNotes.some(n => n) ? newNotes : undefined,
           isTrainingDay: true,
         };
       } else {
@@ -1468,7 +1481,10 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           isEventDay: false,
           intensity,
           sessions: newSplitState,
-          sessionNames: Array.from({ length: newSplitState }, (_, i) => `Session ${i + 1}`),
+          sessionNames: Array.from({ length: newSplitState }, (_, i) => copiedNameAt(i) || `Session ${i + 1}`),
+          ...(copiedDay.sessionNotes?.some(n => n)
+            ? { sessionNotes: Array.from({ length: newSplitState }, (_, i) => copiedNoteAt(i)) }
+            : {}),
         } as TrainingDay);
       }
 
@@ -1497,8 +1513,9 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       weekDates.push(format(addDays(startDate, i), 'yyyy-MM-dd'));
     }
 
-    const weekExercises = exerciseDistribution.filter(ex => weekDates.includes(ex.dayDate));
     const weekSections = sessionSections.filter(s => weekDates.includes(s.dayDate));
+    const weekExercises = exerciseDistribution.filter(ex => weekDates.includes(ex.dayDate)).filter(ex =>
+      !isLeftoverOfDeletedSection(ex, weekSections.filter(s => s.dayDate === ex.dayDate && s.sessionIndex === ex.sessionIndex)));
     const weekTrainingDays = trainingDays.filter(td => weekDates.includes(td.date));
 
     // Build session structure: which days have which session indices
@@ -1526,10 +1543,12 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       sessionStructure,
       weekStartDate,
       trainingDays: weekTrainingDays,
+      sessionIntensities: Object.fromEntries(Object.entries(sessionIntensities)
+        .filter(([k]) => weekDates.some(d => k.startsWith(`${d}-`)))),
     });
 
     toast({ title: "Week copied", description: `${weekExercises.length} exercise(s) copied` });
-  }, [exerciseDistribution, sessionSections, supersets, trainingDays, toast]);
+  }, [exerciseDistribution, sessionSections, supersets, trainingDays, sessionIntensities, toast]);
 
   const handleClearWeek = useCallback((weekStartDate: string) => {
     const [cy, cm, cd] = weekStartDate.split('-').map(Number);
@@ -1607,8 +1626,12 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const handlePasteWeek = useCallback((targetWeekStartDate: string) => {
     if (!copiedWeek) return;
 
-    const sourceStart = new Date(copiedWeek.weekStartDate);
-    const targetStart = new Date(targetWeekStartDate);
+    // Noon local time: a plain "yyyy-MM-dd" is read as UTC midnight (the previous day west of UTC)
+    const sourceStart = new Date(copiedWeek.weekStartDate + 'T12:00:00');
+    const targetStart = new Date(targetWeekStartDate + 'T12:00:00');
+    // Per target day: old session index → new one (the same for exercises, sections and supersets)
+    const sessionIndexMaps = new Map<string, Map<number, number>>();
+    const pastedSessionIntensities: Record<string, IntensityLevel> = {};
     const dayOffset = differenceInCalendarDays(targetStart, sourceStart);
 
     // Calculate new section IDs
@@ -1630,22 +1653,21 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     const newTrainingDayUpdates: Record<string, Partial<TrainingDay>> = {};
 
     Object.entries(copiedWeek.sessionStructure).forEach(([sourceDayDate, sessionIndices]) => {
-      const sourceDate = new Date(sourceDayDate);
+      const sourceDate = new Date(sourceDayDate + 'T12:00:00');
       const targetDate = addDays(sourceDate, dayOffset);
       const targetDayDate = format(targetDate, 'yyyy-MM-dd');
 
       // Calculate session offset based on existing sessions on target day
-      const existingSessionsOnTarget = exerciseDistribution.filter(ex => ex.dayDate === targetDayDate);
-      const maxExistingSessionIndex = existingSessionsOnTarget.length > 0
-        ? Math.max(...existingSessionsOnTarget.map(ex => ex.sessionIndex))
-        : -1;
-      const sessionOffset = maxExistingSessionIndex + 1;
+      const sessionOffset = sessionIndexOffsetFor(exerciseDistribution, targetDayDate);
 
       // Map old session indices to new ones
       const sessionIndexMapping = new Map<number, number>();
       sessionIndices.forEach((oldIdx, i) => {
         sessionIndexMapping.set(oldIdx, sessionOffset + i);
+        const copiedIntensity = copiedWeek.sessionIntensities?.[`${sourceDayDate}-${oldIdx}`];
+        if (copiedIntensity) pastedSessionIntensities[`${targetDayDate}-${sessionOffset + i}`] = copiedIntensity;
       });
+      sessionIndexMaps.set(targetDayDate, sessionIndexMapping);
 
       // Copy sections for this day
       copiedWeek.sections
@@ -1684,13 +1706,17 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       const existingDay = trainingDays.find(d => d.date === targetDayDate);
       const sourceTrainingDay = copiedWeek.trainingDays.find(td => td.date === sourceDayDate);
       const copiedIntensity = sourceTrainingDay?.intensity || ('moderate' as IntensityLevel);
-      
-      const existingNames = existingDay?.sessionNames || [];
-      const newNames = [...existingNames];
-      for (let i = existingNames.length; i < newMaxSession; i++) {
-        newNames.push(`Session ${i + 1}`);
-      }
-      
+
+      // The day's own sessions keep their names; the pasted ones bring theirs (and their notes)
+      const newNames = [...(existingDay?.sessionNames || [])].slice(0, sessionOffset);
+      const newNotes = [...(existingDay?.sessionNotes || [])].slice(0, sessionOffset);
+      while (newNames.length < sessionOffset) newNames.push(`Session ${newNames.length + 1}`);
+      while (newNotes.length < sessionOffset) newNotes.push('');
+      sessionIndices.forEach((oldIdx, i) => {
+        newNames.push(sourceTrainingDay?.sessionNames?.[oldIdx] || `Session ${sessionOffset + i + 1}`);
+        newNotes.push(sourceTrainingDay?.sessionNotes?.[oldIdx] ?? '');
+      });
+
       newTrainingDayUpdates[targetDayDate] = {
         date: targetDayDate,
         dayOfWeek: targetDate.getDay(),
@@ -1699,6 +1725,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         intensity: copiedIntensity, // Use intensity from source day
         sessions: Math.max(currentSplit, newMaxSession),
         sessionNames: newNames,
+        sessionNotes: newNotes.some(n => n) ? newNotes : undefined,
       };
     });
 
@@ -1706,7 +1733,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     setExerciseDistribution(prev => [...prev, ...pastedExercises]);
     setSessionSections(prev => [...prev, ...pastedSections]);
     setDaySplitStates(prev => ({ ...prev, ...newDaySplitUpdates }));
-    
+
     // FIX: Use merge logic instead of map to add missing days
     setTrainingDays(prev => {
       const updated = [...prev];
@@ -1719,12 +1746,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           // Add new day entry
           updated.push({
             date,
-            dayOfWeek: update.dayOfWeek ?? new Date(date).getDay(),
-            dayName: update.dayName ?? format(new Date(date), 'EEEE'),
+            dayOfWeek: update.dayOfWeek ?? new Date(date + 'T12:00:00').getDay(),
+            dayName: update.dayName ?? format(new Date(date + 'T12:00:00'), 'EEEE'),
             isTrainingDay: true,
             intensity: update.intensity ?? ('moderate' as IntensityLevel),
             sessions: update.sessions ?? 1,
             sessionNames: update.sessionNames ?? ['Session 1'],
+            ...(update.sessionNotes ? { sessionNotes: update.sessionNotes } : {}),
           } as TrainingDay);
         }
       });
@@ -1735,24 +1763,18 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     // Remap supersets
     const newSupersets = { ...supersets };
     Object.entries(copiedWeek.supersets).forEach(([sourceDayDate, daySupersets]) => {
-      const sourceDate = new Date(sourceDayDate);
+      const sourceDate = new Date(sourceDayDate + 'T12:00:00');
       const targetDate = addDays(sourceDate, dayOffset);
       const targetDayDate = format(targetDate, 'yyyy-MM-dd');
+      // The same new session index as the session's exercises got
+      const indexMap = sessionIndexMaps.get(targetDayDate);
+      if (!indexMap) return; // no exercises of that day were pasted
 
-      // Get session offset for this day
-      const existingSessionsOnTarget = exerciseDistribution.filter(ex => ex.dayDate === targetDayDate);
-      const maxExistingSessionIndex = existingSessionsOnTarget.length > 0
-        ? Math.max(...existingSessionsOnTarget.map(ex => ex.sessionIndex))
-        : -1;
-      const sessionOffset = maxExistingSessionIndex + 1;
-
-      if (!newSupersets[targetDayDate]) {
-        newSupersets[targetDayDate] = {};
-      }
+      newSupersets[targetDayDate] = { ...(newSupersets[targetDayDate] ?? {}) };
 
       Object.entries(daySupersets).forEach(([sessionIdxStr, sessionSupersets]) => {
-        const oldSessionIdx = parseInt(sessionIdxStr);
-        const newSessionIdx = sessionOffset + oldSessionIdx;
+        const newSessionIdx = indexMap.get(parseInt(sessionIdxStr));
+        if (newSessionIdx === undefined) return;
 
         if (!newSupersets[targetDayDate][newSessionIdx]) {
           newSupersets[targetDayDate][newSessionIdx] = {};
@@ -1778,7 +1800,10 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     });
 
     setSupersets(newSupersets);
-    
+    if (Object.keys(pastedSessionIntensities).length > 0) {
+      setSessionIntensities(prev => ({ ...prev, ...pastedSessionIntensities }));
+    }
+
     // FIX: Also update dailyIntensityData to sync intensity values
     setDailyIntensityData(prev => {
       const updated = [...prev];
@@ -1848,7 +1873,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [toast]);
 
   // === Section Management Handlers ===
-  
+
   const handleAddSectionToSession = useCallback((dayDate: string, sessionIndex: number) => {
     const existingSections = sessionSections.filter(
       s => s.dayDate === dayDate && s.sessionIndex === sessionIndex
@@ -1863,7 +1888,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       // After the last one — the count could repeat an order after a section was deleted
       order: Math.max(0, ...existingSections.map(s => s.order)) + 1,
     };
-    
+
     setSessionSections(prev => [...prev, newSection]);
     toast({ title: "Section added" });
   }, [sessionSections, toast]);
@@ -1918,10 +1943,10 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const handleSectionDuplicate = useCallback((dayDate: string, sessionIndex: number, sectionId: string) => {
     const section = sessionSections.find(s => s.id === sectionId);
     if (!section) return;
-    
+
     const sectionExercises = exerciseDistribution.filter(ex => ex.sectionId === sectionId);
     const existingSections = sessionSections.filter(s => s.dayDate === dayDate && s.sessionIndex === sessionIndex);
-    
+
     const newSectionId = `section-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const newSection: SessionSection = {
       ...section,
@@ -1929,13 +1954,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       name: `${section.name} (Copy)`,
       order: Math.max(0, ...existingSections.map(s => s.order)) + 1,
     };
-    
+
     const newExercises = sectionExercises.map(ex => ({
       ...ex,
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       sectionId: newSectionId,
     }));
-    
+
     setSessionSections(prev => [...prev, newSection]);
     setExerciseDistribution(prev => [...prev, ...newExercises]);
     toast({ title: "Section duplicated" });
@@ -1943,13 +1968,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
 
   const handleSectionDelete = useCallback((dayDate: string, sessionIndex: number, sectionId: string) => {
     const sectionExercises = exerciseDistribution.filter(ex => ex.sectionId === sectionId);
-    
+
     // Cleanup supersets for deleted exercises
     let cleanedSupersets = supersets;
     sectionExercises.forEach(ex => {
       cleanedSupersets = cleanupSupersetsOnExerciseDelete(cleanedSupersets, ex.id);
     });
-    
+
     setExerciseDistribution(prev => prev.filter(ex => ex.sectionId !== sectionId));
     setSessionSections(prev => prev.filter(s => s.id !== sectionId));
     setSupersets(cleanedSupersets);
@@ -1963,7 +1988,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, []);
 
   // === Exercise Management Handlers ===
-  
+
   const handleAddExerciseToSection = useCallback((dayDate: string, sessionIndex: number, sectionId: string) => {
     // This opens the exercise library popup - the actual addition happens via onExerciseChange
     // Return the context needed for the popup
@@ -1975,17 +2000,17 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       const sectionExercises = prev
         .filter(ex => ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && ex.sectionId === sectionId)
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      
+
       const idx = sectionExercises.findIndex(ex => ex.id === exerciseId);
       if (idx === -1) return prev;
       if (direction === 'up' && idx === 0) return prev;
       if (direction === 'down' && idx === sectionExercises.length - 1) return prev;
-      
+
       const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
       const tempOrder = sectionExercises[idx].order;
       sectionExercises[idx].order = sectionExercises[swapIdx].order;
       sectionExercises[swapIdx].order = tempOrder;
-      
+
       return prev.map(ex => {
         const updated = sectionExercises.find(se => se.id === ex.id);
         return updated || ex;
@@ -1996,17 +2021,17 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const handleExerciseDuplicate = useCallback((dayDate: string, sessionIndex: number, sectionId: string, exerciseId: string) => {
     const exercise = exerciseDistribution.find(ex => ex.id === exerciseId);
     if (!exercise) return;
-    
+
     const sectionExercises = exerciseDistribution.filter(
       ex => ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && ex.sectionId === sectionId
     );
-    
+
     const newExercise: ExerciseDistribution = {
       ...exercise,
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       order: sectionExercises.length,
     };
-    
+
     setExerciseDistribution(prev => [...prev, newExercise]);
     toast({ title: "Exercise duplicated" });
   }, [exerciseDistribution, toast]);
@@ -2027,7 +2052,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
 
   const handleExerciseDelete = useCallback((dayDate: string, sessionIndex: number, sectionId: string, exerciseId: string) => {
     const cleanedSupersets = cleanupSupersetsOnExerciseDelete(supersets, exerciseId);
-    
+
     setExerciseDistribution(prev => prev.filter(ex => ex.id !== exerciseId));
     setSupersets(cleanedSupersets);
     toast({ title: "Exercise deleted" });
@@ -2116,7 +2141,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [toast]);
 
   // === Intensity Management Handlers ===
-  
+
   const handleDayIntensityChange = useCallback((dayDate: string, intensity: IntensityLevel) => {
     // Always update day-level intensity
     setTrainingDays(prev =>
@@ -2125,7 +2150,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     setDailyIntensityData(prev =>
       prev.map(di => di.date === dayDate ? { ...di, intensity } : di)
     );
-    
+
     // For single-session days, also sync the per-session intensity
     const sessionCount = daySplitStates[dayDate] ?? 1;
     if (sessionCount === 1) {
@@ -2140,13 +2165,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const handleSessionIntensityChange = useCallback((dayDate: string, sessionIndex: number, intensity: IntensityLevel) => {
     // Check session count from daySplitStates (source of truth), not trainingDays.sessions
     const sessionCount = daySplitStates[dayDate] ?? 1;
-    
+
     // Store per-session intensity
     setSessionIntensities(prev => ({
       ...prev,
       [`${dayDate}-${sessionIndex}`]: intensity
     }));
-    
+
     // For single session days, also sync session intensity to day intensity
     if (sessionCount === 1) {
       setTrainingDays(prev =>
@@ -2197,7 +2222,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [daySplitStates, dailyIntensityData, trainingDays]);
 
   // === Session Naming Handlers ===
-  
+
   const handleSessionNameChange = useCallback((dayDate: string, sessionIndex: number, newName: string) => {
     setTrainingDays(prev =>
       prev.map(day => {
@@ -2236,7 +2261,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [selectedAssignmentId]);
 
   // === Superset Management ===
-  
+
   const handleToggleSuperset = useCallback((dayDate: string, sessionIndex: number, exerciseId1: string, exerciseId2: string, sectionId?: string) => {
     const result = toggleSuperset(supersets, dayDate, sessionIndex, exerciseId1, exerciseId2, sectionId);
     setSupersets(result.newSupersets);
@@ -2244,7 +2269,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [supersets, toast]);
 
   // === Parameter Handlers ===
-  
+
   const handleParameterChange = useCallback((
     dayDate: string,
     sessionIndex: number,
@@ -2254,14 +2279,19 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     value: string | number,
     exerciseId?: string,
   ) => {
-    // An exercise added from the toolbox keeps its own values (adhocPlannedParams) — the edit goes
-    // there, so the session view, the Master Planner and the athlete app all show it
+    // A value edited on one exercise belongs to that exercise on this day (same as the session view
+    // and the wizard): an exercise from the toolbox keeps it in its own values (adhocPlannedParams),
+    // any other as its own edit over the Periodization Table (parameterOverrides). Before, it went
+    // into the method's Periodization Table at this day's session number — that changed other
+    // exercises of the method in the week, and often not the one edited.
     if (exerciseId) {
-      const target = exerciseDistribution.find(ex =>
-        ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.id || ex.exerciseId) === exerciseId);
-      if (target?.parameterSource === 'toolbox') {
-        setExerciseDistribution(prev => prev.map(ex =>
-          (ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.id || ex.exerciseId) === exerciseId) ? { ...ex, adhocPlannedParams: { ...(ex.adhocPlannedParams ?? {}), [parameterName]: value } } : ex));
+      const isTarget = (ex: ExerciseDistribution) =>
+        ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.id || ex.exerciseId) === exerciseId;
+      const target = exerciseDistribution.find(isTarget);
+      if (target) {
+        setExerciseDistribution(prev => prev.map(ex => (isTarget(ex)
+          ? withExerciseValueChanges(ex, { [parameterName]: value })
+          : ex)));
         return;
       }
     }
@@ -2300,19 +2330,18 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     changes: Record<string, string | number | undefined>,
     exerciseId: string,
   ) => {
-    const apply = (base: Record<string, string | number> | undefined) => {
-      const next: Record<string, string | number> = { ...(base ?? {}) };
-      Object.entries(changes).forEach(([key, value]) => {
-        if (value === undefined) delete next[key];
-        else next[key] = value;
-      });
-      return next;
-    };
+    setExerciseDistribution(prev => prev.map(ex =>
+      (ex.dayDate === dayDate && ex.sessionIndex === sessionIndex && (ex.id || ex.exerciseId) === exerciseId)
+        ? withExerciseValueChanges(ex, changes)
+        : ex));
+  }, []);
+
+  /** "Reset to periodization": the exercise's own edits are dropped, the Periodization Table counts again */
+  const handleExerciseOverridesReset = useCallback((exerciseId: string) => {
     setExerciseDistribution(prev => prev.map(ex => {
-      if (ex.dayDate !== dayDate || ex.sessionIndex !== sessionIndex || (ex.id || ex.exerciseId) !== exerciseId) return ex;
-      return ex.parameterSource === 'toolbox'
-        ? { ...ex, adhocPlannedParams: apply(ex.adhocPlannedParams) }
-        : { ...ex, parameterOverrides: apply(ex.parameterOverrides) };
+      if ((ex.id || ex.exerciseId) !== exerciseId || ex.parameterSource === 'toolbox') return ex;
+      const { parameterOverrides: _dropped, ...rest } = ex;
+      return rest;
     }));
   }, []);
 
@@ -2342,22 +2371,22 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, []);
 
   // === Calculate Calendar Days for Master Planner ===
-  
+
   const allAssignmentDays = useMemo((): CalendarDay[] => {
     if (!selectedAssignment) return [];
-    
+
     // Collect all dates from all data sources (continuous workout stream model)
     const trainingDayDates = new Set(trainingDays.map(td => td.date));
     const allDates = new Set(trainingDayDates);
-    
+
     // Include dates from exerciseDistribution not in trainingDays
     exerciseDistribution.forEach(ex => allDates.add(ex.dayDate));
-    
+
     // Include dates from daySplitStates not in trainingDays
     Object.keys(daySplitStates).forEach(dateStr => allDates.add(dateStr));
-    
+
     const sortedDates = Array.from(allDates).sort();
-    
+
     return sortedDates.map(dateStr => {
       const trainingDay = trainingDays.find(td => td.date === dateStr);
       const dayExercises = exerciseDistribution.filter(e => e.dayDate === dateStr);
@@ -2365,7 +2394,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       const daySessions = hasExplicitSplitState 
         ? daySplitStates[dateStr] 
         : (dayExercises.length > 0 ? 1 : 0);
-      
+
       const sessions = [];
       for (let sessionIdx = 0; sessionIdx < Math.max(daySessions, 1); sessionIdx++) {
         const sessionExercises = dayExercises.filter(e => e.sessionIndex === sessionIdx);
@@ -2378,7 +2407,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           sessionIntensity: trainingDay?.intensity,
         });
       }
-      
+
       // Create synthetic trainingDay for dates outside the original range
       const effectiveTrainingDay: TrainingDay = trainingDay || {
         date: dateStr,
@@ -2393,7 +2422,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         sessions: daySessions,
         sessionNames: [],
       };
-      
+
       return {
         date: (() => { const [py, pm, pd] = dateStr.split('-').map(Number); return new Date(py, pm - 1, pd); })(),
         dateString: dateStr,
@@ -2562,7 +2591,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     selectedAssignment,
     allAssignmentDays,
     reloadOpenAssignment,
-    
+
     // Session handlers
     handleAddSession,
     handleAddSessionFromLibrary,
@@ -2570,22 +2599,22 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     handleCopySession,
     handlePasteSession,
     handleMoveSession,
-    
+
     // Day handlers
     handleCopyDay,
     handleClearDay,
     handleClearDays,
     handlePasteDay,
-    
+
     // Week handlers
     handleCopyWeek,
     handleClearWeek,
     handlePasteWeek,
-    
+
     // Test/Event handlers
     handleAddTestEvent,
     handleDeleteTestEvent,
-    
+
     // Section handlers
     handleAddSectionToSession,
     handleSectionReorder,
@@ -2593,12 +2622,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     handleSectionDuplicate,
     handleSectionDelete,
     handleSectionCommentChange,
-    
+
     // Exercise handlers
     handleAddExerciseToSection,
     handleExerciseReorder,
     handleExerciseDuplicate,
     handleParameterChanges,
+    handleExerciseOverridesReset,
     handleCopyExercise,
     handlePasteExercise,
     handleExerciseDelete,
@@ -2610,22 +2640,22 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     handleSupersetRestChange,
     syncExerciseNames,
     handleExerciseChange,
-    
+
     // Intensity handlers
     handleDayIntensityChange,
     handleSessionIntensityChange,
-    
+
     // Session naming handlers
     handleSessionNameChange,
     handleSessionCommentChange,
-    
+
     // Superset handlers
     handleToggleSuperset,
-    
+
     // Parameter handlers
     handleParameterChange,
     handleExerciseParameterSave,
-    
+
     // State setters for direct manipulation
     setExerciseDistribution,
     setSessionSections,

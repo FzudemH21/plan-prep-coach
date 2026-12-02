@@ -15,13 +15,19 @@ export function makeExerciseCopy(
   resolvedParams: Record<string, string | number>,
   sessionSlot: number,
 ): ExerciseDistribution {
-  const values = { ...(exercise.adhocPlannedParams ?? {}), ...resolvedParams };
+  // An exercise from the toolbox has only its own values (adhocPlannedParams) — the session view,
+  // the Master Planner and the athlete app all read them there; no Periodization Table edits
+  if (exercise.parameterSource === 'toolbox') {
+    const { parameterOverrides: _ignored, ...rest } = exercise;
+    const own = { ...(exercise.adhocPlannedParams ?? {}), ...resolvedParams };
+    return { ...rest, ...(Object.keys(own).length > 0 ? { adhocPlannedParams: own } : {}) };
+  }
+  const values = { ...resolvedParams };
   const hasValues = Object.keys(values).length > 0;
   return {
     ...exercise,
     methodSessionSlot: Number.isInteger(sessionSlot) && sessionSlot >= 0 ? sessionSlot : 0,
     ...(hasValues ? { parameterOverrides: values } : {}),
-    ...(hasValues && exercise.parameterSource === 'toolbox' ? { adhocPlannedParams: values } : {}),
   };
 }
 

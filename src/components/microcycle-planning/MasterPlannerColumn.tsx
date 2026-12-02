@@ -794,7 +794,6 @@ export function MasterPlannerColumn({
     const isToolboxExercise = exercise.parameterSource === 'toolbox';
     const storedParams = isToolboxExercise ? {
       ...(exercise.adhocPlannedParams || {}),
-      ...(exercise.parameterOverrides || {}),
     } as Record<string, string | number> : {
       // Base session 0 – all key formats (less specific first)
       ...(microcycleParams?.[exercise.methodId]?.[0] || {}),
@@ -1206,7 +1205,8 @@ export function MasterPlannerColumn({
       return Math.round(result * 2) / 2;
     };
 
-    const editedParamNames = Object.keys(exercise.parameterOverrides ?? {});
+    // (An exercise from the toolbox has only its own values — nothing to reset it to)
+    const editedParamNames = exercise.parameterSource === 'toolbox' ? [] : Object.keys(exercise.parameterOverrides ?? {});
 
     return (
       <>
