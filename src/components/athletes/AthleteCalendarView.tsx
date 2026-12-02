@@ -1708,6 +1708,83 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     };
   }, [editing.selectedAssignment]);
 
+  // ── Desktop changes show at once ──
+  // Both views take a day's sessions from the athlete app's copy (athlete_schedule) — it carries what
+  // the athlete or the coach app changed. But a session added, deleted, renamed or pasted here only
+  // reaches that copy after save → sync → reload, a few seconds later. A day the coach changed here
+  // shows the desktop's own sessions until the app's copy agrees again (at most 20 s).
+  const isDesktopPlan = selectedAssignmentId !== null && !editing.isMobileCreated;
+  /** Per date: the desktop's session structure (count, names, exercises per session) */
+  const editingDaySignatures = useMemo(() => {
+    const sigs = new Map<string, string>();
+    if (!isDesktopPlan) return sigs;
+    const counts = new Map<string, number[]>();
+    for (const ex of editing.exerciseDistribution) {
+      const list = counts.get(ex.dayDate) ?? [];
+      list[ex.sessionIndex] = (list[ex.sessionIndex] ?? 0) + 1;
+      counts.set(ex.dayDate, list);
+    }
+    const tdByDate = new Map(editing.trainingDays.map(td => [td.date, td]));
+    const dates = new Set([...Object.keys(editing.daySplitStates), ...tdByDate.keys(), ...counts.keys()]);
+    dates.forEach(date => {
+      sigs.set(date, JSON.stringify([
+        editing.daySplitStates[date] ?? null,
+        tdByDate.get(date)?.sessionNames ?? null,
+        counts.get(date) ?? null,
+      ]));
+    });
+    return sigs;
+  }, [isDesktopPlan, editing.exerciseDistribution, editing.trainingDays, editing.daySplitStates]);
+  const [locallyChangedDates, setLocallyChangedDates] = useState<Map<string, number>>(new Map());
+  const prevDaySignaturesRef = useRef<{ assignmentId: string | null; sigs: Map<string, string> } | null>(null);
+  useEffect(() => {
+    const prev = prevDaySignaturesRef.current;
+    prevDaySignaturesRef.current = { assignmentId: selectedAssignmentId, sigs: editingDaySignatures };
+    // The plan being loaded (or another plan picked) is no change of the coach's
+    if (!prev || prev.assignmentId !== selectedAssignmentId || editing.isInitializing || prev.sigs.size === 0) return;
+    const changed: string[] = [];
+    editingDaySignatures.forEach((sig, date) => { if (prev.sigs.get(date) !== sig) changed.push(date); });
+    prev.sigs.forEach((_, date) => { if (!editingDaySignatures.has(date)) changed.push(date); });
+    if (changed.length === 0) return;
+    const now = Date.now();
+    setLocallyChangedDates(p => { const next = new Map(p); changed.forEach(d => next.set(d, now)); return next; });
+  }, [editingDaySignatures, selectedAssignmentId, editing.isInitializing]);
+  // Back to the app's copy once it has caught up (same sessions and names), or after 20 s at the latest
+  useEffect(() => {
+    if (locallyChangedDates.size === 0) return;
+    const tdByDate = new Map(editing.trainingDays.map(td => [td.date, td]));
+    const caughtUp = (date: string) => {
+      const live = liveScheduleMap.get(date);
+      const count = editing.daySplitStates[date] ?? tdByDate.get(date)?.sessions ?? 0;
+      const names = tdByDate.get(date)?.sessionNames ?? [];
+      // The app drops empty sessions at the end of a day — compare what it keeps
+      const kept = Array.from({ length: count }, (_, i) => i);
+      while (kept.length > 0 && !editing.exerciseDistribution.some(ex => ex.dayDate === date && ex.sessionIndex === kept[kept.length - 1])) kept.pop();
+      if (!live) return kept.length === 0;
+      return live.sessions.length === kept.length
+        && kept.every(i => (live.sessions[i]?.sessionName ?? '') === (names[i] || `Session ${i + 1}`));
+    };
+    const now = Date.now();
+    const stillPending = new Map([...locallyChangedDates].filter(([date, at]) => now - at < 20000 && !caughtUp(date)));
+    if (stillPending.size !== locallyChangedDates.size) { setLocallyChangedDates(stillPending); return; }
+    const t = setTimeout(() => setLocallyChangedDates(p => new Map([...p].filter(([, at]) => Date.now() - at < 20000))), 20500);
+    return () => clearTimeout(t);
+  }, [locallyChangedDates, liveScheduleMap, editing.trainingDays, editing.daySplitStates, editing.exerciseDistribution]);
+  /** The desktop's sessions count for this day (recently changed here) */
+  const showsDesktopSessions = useCallback((date: string) => isDesktopPlan && locallyChangedDates.has(date), [isDesktopPlan, locallyChangedDates]);
+  /** Desktop sessions after the app's last one that have no exercises (the app leaves them out) —
+   *  still shown here, so the coach can fill a session whose sections were all deleted */
+  const trailingEmptyDesktopSessions = useCallback((date: string, appSessionCount: number): number[] => {
+    if (!isDesktopPlan) return [];
+    const count = editing.daySplitStates[date] ?? 0;
+    const result: number[] = [];
+    for (let i = appSessionCount; i < count; i++) {
+      if (editing.exerciseDistribution.some(ex => ex.dayDate === date && ex.sessionIndex === i)) return [];
+      result.push(i);
+    }
+    return result;
+  }, [isDesktopPlan, editing.daySplitStates, editing.exerciseDistribution]);
+
   // Calendar days for the master planner — fills in empty days between the first and last
   // data dates so every consecutive week column shows up, then overlays live schedule data.
   const masterPlannerCalendarDays = useMemo(() => {
@@ -1732,7 +1809,15 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       return { date, dateString, isCurrentMonth: true, trainingDay, sessions: [], totalExercises: 0 };
     });
 
+    // The desktop's sessions carry the session ids the logs are stored under
+    const withLogIds = (sessions: typeof baseDays[number]['sessions'], date: string) => sessions.map(s => ({
+      ...s,
+      id: `${selectedAssignmentId}-${date}-${s.sessionIndex}`,
+    }));
+
     return fullRangeDays.map(day => {
+      // Changed here a moment ago: the desktop's own sessions until the app's copy has caught up
+      if (showsDesktopSessions(day.dateString)) return { ...day, sessions: withLogIds(day.sessions, day.dateString) };
       const liveEntry = liveScheduleMap.get(day.dateString);
       // A day is "explicitly cleared" only when the coach cleared it in this session
       // AND the assignment is a desktop plan (isMobileCreated=false). For mobile plans
@@ -1750,24 +1835,28 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         if (liveEntry.sessions.length === 0 && day.sessions.length > 0) {
           return day;
         }
+        const emptyTail = trailingEmptyDesktopSessions(day.dateString, liveEntry.sessions.length);
         return {
           ...day,
-          sessions: liveEntry.sessions.map((s, idx) => {
-            const editingSession = day.sessions.find(ds => ds.sessionIndex === idx);
-            return {
-              id: s.id,
-              sessionIndex: idx,
-              sessionName: s.sessionName,
-              exercises: editingSession?.exercises ?? [],
-              methods: [...new Set((editingSession?.exercises ?? []).map(e => e.methodId))],
-              sessionIntensity: (s.intensity ?? editingSession?.sessionIntensity) as IntensityLevel | undefined,
-            };
-          }),
+          sessions: [
+            ...liveEntry.sessions.map((s, idx) => {
+              const editingSession = day.sessions.find(ds => ds.sessionIndex === idx);
+              return {
+                id: s.id,
+                sessionIndex: idx,
+                sessionName: s.sessionName,
+                exercises: editingSession?.exercises ?? [],
+                methods: [...new Set((editingSession?.exercises ?? []).map(e => e.methodId))],
+                sessionIntensity: (s.intensity ?? editingSession?.sessionIntensity) as IntensityLevel | undefined,
+              };
+            }),
+            ...withLogIds(day.sessions.filter(s => emptyTail.includes(s.sessionIndex)), day.dateString),
+          ],
         };
       }
       return day;
     });
-  }, [viewMode, editing.allAssignmentDays, editing.trainingDays, liveScheduleMap, selectedAssignmentId, editing.isMobileCreated, editing.daySplitStates]);
+  }, [viewMode, editing.allAssignmentDays, editing.trainingDays, liveScheduleMap, selectedAssignmentId, editing.isMobileCreated, editing.daySplitStates, showsDesktopSessions, trailingEmptyDesktopSessions]);
 
   // Session logs of a window around the visible weeks (8 weeks before and after) — scrolling a few
   // weeks needs no new load, and what was loaded stays: before, every scroll replaced the logs with
@@ -2179,7 +2268,14 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       const isExplicitlyCleared = selectedAssignmentId !== null &&
         !editing.isMobileCreated &&
         editing.daySplitStates[dateString] === 0;
-      if (liveEntry !== undefined && assignmentId && !isExplicitlyCleared) {
+      // Changed here a moment ago: the desktop's own sessions until the app's copy has caught up
+      const showDesktopSessions = assignmentId === selectedAssignmentId && showsDesktopSessions(dateString);
+      if (liveEntry !== undefined && assignmentId && !isExplicitlyCleared && !showDesktopSessions) {
+        // Empty desktop sessions after the app's last one (the app leaves them out) stay visible here
+        const emptyTail = assignmentId === selectedAssignmentId
+          ? trailingEmptyDesktopSessions(dateString, liveEntry.sessions.length)
+          : [];
+        const desktopTail = sessions.filter(s => emptyTail.includes(s.sessionIndex));
         sessions.length = 0;
         liveEntry.sessions.forEach((s, idx) => {
           // Editing hook's per-session intensity wins for immediate feedback;
@@ -2195,6 +2291,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
             assignmentId: assignmentId ?? '',
           });
         });
+        sessions.push(...desktopTail);
       }
 
       return {
@@ -2208,7 +2305,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         calendarEvents: getEventsForDate(athlete.id, dateString),
       };
     });
-  }, [calendarDateRange, viewMode, assignments, assignmentDataCache, selectedAssignmentId, editing.exerciseDistribution, editing.daySplitStates, editing.trainingDays, editing.dailyIntensityData, editing.sessionIntensities, getEventsForDate, athlete.id, liveScheduleMap, programIntensityMap]);
+  }, [calendarDateRange, viewMode, assignments, assignmentDataCache, selectedAssignmentId, editing.exerciseDistribution, editing.daySplitStates, editing.trainingDays, editing.dailyIntensityData, editing.sessionIntensities, getEventsForDate, athlete.id, liveScheduleMap, programIntensityMap, showsDesktopSessions, trailingEmptyDesktopSessions]);
 
   // Group days into weeks
   const weeks = useMemo(() => groupDaysIntoWeeks(calendarDays), [calendarDays]);
