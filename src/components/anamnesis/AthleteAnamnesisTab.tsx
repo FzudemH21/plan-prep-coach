@@ -176,6 +176,8 @@ interface RecordFormProps {
   coachUserId: string;
   /** Saves the record; resolves with its id (null = not saved) */
   onSave: (data: Omit<AthleteAnamnesis, 'id' | 'coachUserId' | 'createdAt' | 'updatedAt'>) => Promise<string | null>;
+  /** A new record's first note: stores the record right away, the form stays open (null = not saved) */
+  onCreateEarly?: (data: Omit<AthleteAnamnesis, 'id' | 'coachUserId' | 'createdAt' | 'updatedAt'>) => Promise<string | null>;
   /** Id of a saved record — notes and the AI summary are saved right away, changes are logged */
   recordId?: string;
   onPatch?: (updates: Partial<Omit<AthleteAnamnesis, 'id' | 'coachUserId' | 'athleteLocalId' | 'createdAt'>>) => Promise<boolean>;
@@ -207,6 +209,7 @@ function RecordForm({
   formLanguage,
   coachUserId,
   onSave,
+  onCreateEarly,
   recordId,
   onPatch,
   onDirtyChange,
@@ -311,8 +314,26 @@ function RecordForm({
     setMode('view');
   };
 
-  /** Notes are additions: saved right away for a saved record (and logged), with the record otherwise */
+  /** Notes are additions and are saved right away (and logged). On a new record the first note stores
+   *  the record itself, with what is filled in so far — a note must never wait for the Save button. */
   const handleNotesChange = async (next: AnamnesisNote[], change: NotesChange): Promise<boolean> => {
+    if (!recordId && onCreateEarly) {
+      const answers = currentAnswers();
+      const id = await onCreateEarly({
+        athleteLocalId, templateId, templateSnapshot, conductedAt, customQuestions, fieldValues, customFieldValues,
+        notes: notesAsText(next), noteEntries: next, aiSummary, aiClarifications: summaryClarified, attachments,
+      });
+      if (!id) {
+        toast({ title: 'Note not saved', description: 'Please try again.', variant: 'destructive' });
+        return false;
+      }
+      setNoteEntries(next);
+      // What is stored now — later answers count as unsaved changes until Save
+      setSavedAnswers(answers);
+      void logAnamnesisChange(id, changedByName, 'Anamnesis created').then(() =>
+        logAnamnesisChange(id, changedByName, change.summary, change.changes));
+      return true;
+    }
     if (!onPatch || !recordId) { setNoteEntries(next); return true; }
     const ok = await onPatch({ noteEntries: next, notes: notesAsText(next) });
     if (!ok) {
@@ -1478,10 +1499,13 @@ export function AthleteAnamnesisTab({ athlete, autoOpenNew = false, onAutoOpenHa
   // Remounts the form (fresh data, edit mode) when editing starts on a newer version of the record
   const [formEpoch, setFormEpoch] = useState(0);
   const [startInEdit, setStartInEdit] = useState(false);
+  // The open form (a new record keeps its form when its first note stores it)
+  const [formKey, setFormKey] = useState('new');
 
   // A new anamnesis locks nothing (nobody else can be editing it)
   const openNew = () => {
     setSelectedRecord(null);
+    setFormKey('new');
     setStartInEdit(false);
     setFormEpoch((e) => e + 1);
     setSheetOpen(true);
@@ -1507,6 +1531,7 @@ export function AthleteAnamnesisTab({ athlete, autoOpenNew = false, onAutoOpenHa
         if (fresh) {
           basisRef.current = { id: fresh.id, updatedAt: fresh.updatedAt };
           setSelectedRecord(fresh);
+          setFormKey(fresh.id);
           setStartInEdit(true);
           setFormEpoch((e) => e + 1);
           return;
@@ -1527,6 +1552,7 @@ export function AthleteAnamnesisTab({ athlete, autoOpenNew = false, onAutoOpenHa
   const openRecord = (record: AthleteAnamnesis) => {
     basisRef.current = { id: record.id, updatedAt: record.updatedAt };
     setSelectedRecord(record);
+    setFormKey(record.id);
     setStartInEdit(false);
     setFormEpoch((e) => e + 1);
     setSheetOpen(true);
@@ -1726,7 +1752,7 @@ export function AthleteAnamnesisTab({ athlete, autoOpenNew = false, onAutoOpenHa
             );
           })()}
           <RecordForm
-            key={`${selectedRecord?.id ?? 'new'}-${formEpoch}`}
+            key={`${formKey}-${formEpoch}`}
             startInEdit={startInEdit}
             onBeginEdit={beginRecordEdit}
             onEditLost={() => { setFormDirty(false); setSheetOpen(false); }}
@@ -1754,6 +1780,13 @@ export function AthleteAnamnesisTab({ athlete, autoOpenNew = false, onAutoOpenHa
             formLanguage={selectedRecord?.formLanguage}
             coachUserId={athletesId ?? ''}
             onSave={handleSave}
+            onCreateEarly={async (data) => {
+              const created = await createAnamnesis(data);
+              if (!created) return null;
+              basisRef.current = { id: created.id, updatedAt: created.updatedAt };
+              setSelectedRecord(created);
+              return created.id;
+            }}
             recordId={selectedRecord?.id}
             onPatch={selectedRecord ? async (updates) => {
               const stored = await updateAnamnesisRecord(selectedRecord.id, updates);
