@@ -13,7 +13,11 @@ import { useToast } from '@/hooks/use-toast';
 import type { SessionLibraryEntry } from '@/types/sessionLibrary';
 import { dayIntensityFromSessions } from '@/utils/dayIntensity';
 import { makeExerciseCopy, pasteExerciseInto } from '@/utils/exerciseCopy';
-import { supersetsAfterSessionRemoved, sessionIndexOffsetFor } from '@/utils/calendarSessionOps';
+import {
+  supersetsAfterSessionRemoved, pasteStartIndex,
+  sessionSettingsAfterRemoval, copySessionSettings, clearSessionSettings,
+} from '@/utils/calendarSessionOps';
+import { notifySessionMetaChanged } from '@/utils/parameterVisibility';
 import { withExerciseValueChanges } from '@/utils/exerciseValues';
 
 /**
@@ -692,6 +696,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       }
     }
 
+    // The session's own settings (shown columns etc., stored by session number) follow the sessions
+    if (selectedAssignmentId) {
+      if (currentSessions <= 1) clearSessionSettings(selectedAssignmentId, [dayDate]);
+      else sessionSettingsAfterRemoval(selectedAssignmentId, dayDate, sessionIndex, currentSessions);
+      notifySessionMetaChanged();
+    }
+
     // Apply React state
     setExerciseDistribution(newExercises);
     setSessionSections(newSections);
@@ -860,6 +871,17 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return newIntensities;
     });
 
+    // The session's own settings (shown columns etc.) go along; the source day's later sessions' move down
+    if (selectedAssignmentId) {
+      const destMesocycleId = trainingDays.find(d => d.date === destDayDate)?.mesocycleId
+        || trainingDays.find(d => d.date === sourceDayDate)?.mesocycleId;
+      copySessionSettings(selectedAssignmentId,
+        { dayDate: sourceDayDate, sessionIndex: sourceSessionIndex },
+        { dayDate: destDayDate, sessionIndex: newSessionIndex, mesocycleId: destMesocycleId });
+      sessionSettingsAfterRemoval(selectedAssignmentId, sourceDayDate, sourceSessionIndex, daySplitStates[sourceDayDate] || 0);
+      notifySessionMetaChanged();
+    }
+
     // Update daySplitStates
     setDaySplitStates(prev => {
       const newStates = { ...prev };
@@ -950,7 +972,20 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       title: "Session moved", 
       description: `Moved to ${new Date(destDayDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
     });
-  }, [exerciseDistribution, sessionSections, supersets, daySplitStates, trainingDays, dailyIntensityData, sessionIntensities, toast]);
+  }, [exerciseDistribution, sessionSections, supersets, daySplitStates, trainingDays, dailyIntensityData, sessionIntensities, selectedAssignmentId, toast]);
+
+  /** Where sessions pasted onto a day start (after its sessions; an untouched empty one at the end is taken) */
+  const pasteStartOn = useCallback((targetDate: string) => {
+    const td = trainingDays.find(d => d.date === targetDate);
+    return pasteStartIndex({
+      dayDate: targetDate,
+      sessionCount: daySplitStates[targetDate] ?? td?.sessions ?? 0,
+      exercises: exerciseDistribution,
+      sections: sessionSections,
+      sessionNames: td?.sessionNames,
+      sessionNotes: td?.sessionNotes,
+    });
+  }, [trainingDays, daySplitStates, exerciseDistribution, sessionSections]);
 
   const handleCopySession = useCallback((dayDate: string, sessionIndex: number) => {
     const sessionSectionsForSession = sessionSections.filter(
@@ -982,7 +1017,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     });
 
     toast({ title: "Session copied", description: `${sessionExercises.length} exercise(s) copied` });
-  }, [exerciseDistribution, sessionSections, supersets, trainingDays, dailyIntensityData, toast]);
+  }, [exerciseDistribution, sessionSections, supersets, trainingDays, dailyIntensityData, sessionIntensities, toast]);
 
   /** Adds session intensities ("date-sessionIndex" → intensity), e.g. those of a program merged in */
   const mergeSessionIntensities = useCallback((intensities: Record<string, IntensityLevel>) => {
@@ -1124,6 +1159,13 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return [...updated, { date: targetDate, intensity }].sort((a, b) => a.date.localeCompare(b.date));
     });
 
+    // The session's own settings (shown columns etc.) come along
+    if (selectedAssignmentId && (copiedSession.sourceDate !== targetDate || copiedSession.sessionIndex !== newSessionIndex)) {
+      copySessionSettings(selectedAssignmentId,
+        { dayDate: copiedSession.sourceDate, sessionIndex: copiedSession.sessionIndex },
+        { dayDate: targetDate, sessionIndex: newSessionIndex });
+      notifySessionMetaChanged();
+    }
     // Copy parameterVisibility localStorage key from source to target so visible params are preserved
     try {
       if (copiedSession.sourceMesocycleId) {
@@ -1135,20 +1177,16 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         }
       }
     } catch { /* ignore */ }
-  }, [daySplitStates]);
+  }, [daySplitStates, selectedAssignmentId]);
 
   const handlePasteSession = useCallback((targetDate: string) => {
     if (!copiedSession) return;
 
-    const targetDayExercises = exerciseDistribution.filter(ex => ex.dayDate === targetDate);
-    const maxSessionIndex = targetDayExercises.length > 0
-      ? Math.max(...targetDayExercises.map(ex => ex.sessionIndex))
-      : -1;
-    insertSession(targetDate, copiedSession, maxSessionIndex + 1);
+    insertSession(targetDate, copiedSession, pasteStartOn(targetDate));
 
     toast({ title: "Session pasted", description: `${copiedSession.exercises.length} exercise(s) pasted` });
     setCopiedSession(null);
-  }, [copiedSession, exerciseDistribution, insertSession, toast]);
+  }, [copiedSession, insertSession, pasteStartOn, toast]);
 
   /**
    * Adds a session from the session library to a day, as a new session after the existing ones.
@@ -1237,6 +1275,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   }, [exerciseDistribution, sessionSections, supersets, trainingDays, daySplitStates, sessionIntensities, toast]);
 
   const handleClearDay = useCallback((dayDate: string) => {
+    if (selectedAssignmentId) { clearSessionSettings(selectedAssignmentId, [dayDate]); notifySessionMetaChanged(); }
     // Compute new state values for immediate save
     const newExercises = exerciseDistribution.filter(ex => ex.dayDate !== dayDate);
     const newSections = sessionSections.filter(s => s.dayDate !== dayDate);
@@ -1304,6 +1343,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   // handleClearDay is called in a loop (each call reads the same snapshot).
   const handleClearDays = useCallback((dates: string[]) => {
     if (dates.length === 0) return;
+    if (selectedAssignmentId) { clearSessionSettings(selectedAssignmentId, dates); notifySessionMetaChanged(); }
     const dateSet = new Set(dates);
     const newExercises = exerciseDistribution.filter(ex => !dateSet.has(ex.dayDate));
     const newSections = sessionSections.filter(s => !dateSet.has(s.dayDate));
@@ -1366,12 +1406,8 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const handlePasteDay = useCallback((targetDate: string) => {
     if (!copiedDay) return;
 
-    // Calculate session offset to append after existing sessions
-    const targetDayExercises = exerciseDistribution.filter(ex => ex.dayDate === targetDate);
-    const maxExistingSessionIndex = targetDayExercises.length > 0
-      ? Math.max(...targetDayExercises.map(ex => ex.sessionIndex))
-      : -1;
-    const sessionOffset = maxExistingSessionIndex + 1;
+    // After the day's own sessions (see pasteStartIndex)
+    const sessionOffset = pasteStartOn(targetDate);
 
     const copiedSplitState = copiedDay.splitState || 1;
     const newTotalSessions = sessionOffset + copiedSplitState;
@@ -1499,9 +1535,19 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return [...prev, { date: targetDate, intensity }].sort((a, b) => a.date.localeCompare(b.date));
     });
 
+    // The sessions' own settings (shown columns etc.) come along
+    if (selectedAssignmentId) {
+      for (let i = 0; i < copiedSplitState; i++) {
+        copySessionSettings(selectedAssignmentId,
+          { dayDate: copiedDay.sourceDate, sessionIndex: i },
+          { dayDate: targetDate, sessionIndex: i + sessionOffset });
+      }
+      notifySessionMetaChanged();
+    }
+
     toast({ title: "Day pasted", description: `${pastedExercises.length} exercise(s) pasted` });
     setCopiedDay(null);
-  }, [copiedDay, supersets, exerciseDistribution, daySplitStates, toast]);
+  }, [copiedDay, supersets, daySplitStates, pasteStartOn, selectedAssignmentId, toast]);
 
   // === Week Management Handlers ===
 
@@ -1558,6 +1604,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       weekDates.push(format(addDays(startDateVal, i), 'yyyy-MM-dd'));
     }
     const weekDateSet = new Set(weekDates);
+    if (selectedAssignmentId) { clearSessionSettings(selectedAssignmentId, weekDates); notifySessionMetaChanged(); }
 
     // Compute new state values for immediate save
     const newExercises = exerciseDistribution.filter(ex => !weekDateSet.has(ex.dayDate));
@@ -1658,7 +1705,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       const targetDayDate = format(targetDate, 'yyyy-MM-dd');
 
       // Calculate session offset based on existing sessions on target day
-      const sessionOffset = sessionIndexOffsetFor(exerciseDistribution, targetDayDate);
+      const sessionOffset = pasteStartOn(targetDayDate);
 
       // Map old session indices to new ones
       const sessionIndexMapping = new Map<number, number>();
@@ -1818,9 +1865,22 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return updated.sort((a, b) => a.date.localeCompare(b.date));
     });
 
+    // The sessions' own settings (shown columns etc.) come along
+    if (selectedAssignmentId) {
+      Object.keys(copiedWeek.sessionStructure).forEach(sourceDayDate => {
+        const targetDayDate = format(addDays(new Date(sourceDayDate + 'T12:00:00'), dayOffset), 'yyyy-MM-dd');
+        sessionIndexMaps.get(targetDayDate)?.forEach((newIdx, oldIdx) => {
+          copySessionSettings(selectedAssignmentId,
+            { dayDate: sourceDayDate, sessionIndex: oldIdx },
+            { dayDate: targetDayDate, sessionIndex: newIdx });
+        });
+      });
+      notifySessionMetaChanged();
+    }
+
     toast({ title: "Week pasted", description: `${pastedExercises.length} exercise(s) pasted as new sessions` });
     setCopiedWeek(null);
-  }, [copiedWeek, exerciseDistribution, supersets, daySplitStates, trainingDays, toast]);
+  }, [copiedWeek, exerciseDistribution, supersets, daySplitStates, trainingDays, pasteStartOn, selectedAssignmentId, toast]);
 
   // === Test/Event Management Handlers ===
 
@@ -2336,6 +2396,33 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         : ex));
   }, []);
 
+  /**
+   * Values (and notes) the coach changed in the coach phone app become this plan's own values of the
+   * exercise — before, the session view and the athlete app showed them but the Master Planner the
+   * plan's, and the next desktop change of the exercise could replace them. Exercises are found by
+   * their id (unique); nothing changes when the plan already has these values.
+   */
+  const adoptAppEdits = useCallback((edits: Array<{ exerciseId: string; dayDate: string; values: Record<string, string | number>; notes?: string }>) => {
+    if (edits.length === 0) return;
+    const byId = new Map(edits.map(e => [e.exerciseId, e]));
+    setExerciseDistribution(prev => {
+      let changed = false;
+      const next = prev.map(ex => {
+        const edit = byId.get(ex.id || ex.exerciseId);
+        // An id that is only the library id (old plans) must also match the day
+        if (!edit || (!ex.id && ex.dayDate !== edit.dayDate)) return ex;
+        const own = (ex.parameterSource === 'toolbox' ? ex.adhocPlannedParams : ex.parameterOverrides) ?? {};
+        const differing = Object.fromEntries(Object.entries(edit.values).filter(([k, v]) => String(own[k] ?? '') !== String(v ?? '')));
+        const notesDiffer = edit.notes !== undefined && (edit.notes ?? '') !== (ex.notes ?? '');
+        if (Object.keys(differing).length === 0 && !notesDiffer) return ex;
+        changed = true;
+        const withValues = Object.keys(differing).length > 0 ? withExerciseValueChanges(ex, differing) : ex;
+        return notesDiffer ? { ...withValues, notes: edit.notes } : withValues;
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
   /** "Reset to periodization": the exercise's own edits are dropped, the Periodization Table counts again */
   const handleExerciseOverridesReset = useCallback((exerciseId: string) => {
     setExerciseDistribution(prev => prev.map(ex => {
@@ -2629,6 +2716,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     handleExerciseDuplicate,
     handleParameterChanges,
     handleExerciseOverridesReset,
+    adoptAppEdits,
     handleCopyExercise,
     handlePasteExercise,
     handleExerciseDelete,

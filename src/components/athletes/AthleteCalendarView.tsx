@@ -1770,6 +1770,28 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     const t = setTimeout(() => setLocallyChangedDates(p => new Map([...p].filter(([, at]) => Date.now() - at < 20000))), 20500);
     return () => clearTimeout(t);
   }, [locallyChangedDates, liveScheduleMap, editing.trainingDays, editing.daySplitStates, editing.exerciseDistribution]);
+  // Values edited in the coach phone app become the plan's own values of the exercise, so the
+  // Master Planner, the session view and the athlete app show the same (each edit taken over once —
+  // a later desktop edit of the exercise isn't overwritten by the same phone edit again)
+  const adoptedAppEditsRef = useRef<Set<string>>(new Set());
+  const adoptAppEdits = editing.adoptAppEdits;
+  useEffect(() => {
+    if (!isDesktopPlan || editing.isInitializing) return;
+    const edits: Array<{ exerciseId: string; dayDate: string; values: Record<string, string | number>; notes?: string }> = [];
+    liveScheduleMap.forEach((entry, date) => {
+      entry.sessions.forEach(session => (session.exercises ?? []).forEach(lx => {
+        if (!lx.mobileEdited || lx.mobileAdded || !lx.id) return;
+        const values = lx.plannedParams ?? {};
+        if (Object.keys(values).length === 0 && lx.notes === undefined) return;
+        const key = `${selectedAssignmentId}|${lx.id}|${JSON.stringify(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)))}|${lx.notes ?? ''}`;
+        if (adoptedAppEditsRef.current.has(key)) return;
+        adoptedAppEditsRef.current.add(key);
+        edits.push({ exerciseId: lx.id, dayDate: date, values, notes: lx.notes });
+      }));
+    });
+    if (edits.length > 0) adoptAppEdits(edits);
+  }, [liveScheduleMap, isDesktopPlan, editing.isInitializing, selectedAssignmentId, adoptAppEdits]);
+
   /** The desktop's sessions count for this day (recently changed here) */
   const showsDesktopSessions = useCallback((date: string) => isDesktopPlan && locallyChangedDates.has(date), [isDesktopPlan, locallyChangedDates]);
   /** Desktop sessions after the app's last one that have no exercises (the app leaves them out) —
