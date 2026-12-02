@@ -424,7 +424,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     }
 
     return { e1RMByExercise, biometricsById, perfParamsById };
-  }, [athlete.id, athleteData, parametersData, getConnectionForAthlete, user]);
+  }, [athlete.id, athleteData, parametersData, getConnectionForAthlete, user, athletesId]);
 
   // Sort newest-first so the default selection is always the most recently assigned program.
   // Without this, assignments[0] is the oldest (insertion order), so the desktop would load
@@ -3119,7 +3119,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
 
     setShowAssignDialog(false);
     setSelectedDate(null);
-  }, [athlete.id, athleteData, getProgram, addCalendarEvent, getEventsForAthlete, selectedAssignmentId, editing.mergeSessionData, editing.exerciseDistribution, assignments, unlinkSessionLogs, user, refreshLiveScheduleRange]);
+  }, [athlete.id, athleteData, getProgram, addCalendarEvent, getEventsForAthlete, selectedAssignmentId, editing.mergeSessionData, editing.exerciseDistribution, assignments, unlinkSessionLogs, user, athletesId, refreshLiveScheduleRange]);
 
   const handleDeleteAssignment = async () => {
     if (!deleteAssignment) return;

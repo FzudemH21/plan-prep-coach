@@ -149,7 +149,7 @@ export function useAnamnesisTemplates() {
         return null;
       }
     },
-    [user],
+    [user, athletesId],
   );
 
   const updateTemplate = useCallback(

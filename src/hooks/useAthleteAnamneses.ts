@@ -179,7 +179,9 @@ export function useAthleteAnamneses(athleteLocalId: string) {
         return null;
       }
     },
-    [user],
+    // athletesId is only known a moment after the page opens — without it here, saving a new
+    // anamnesis kept seeing "not known yet" and failed ("Could not create record")
+    [user, athletesId],
   );
 
   /** Saves changes; resolves with the stored record (null = not saved) */
@@ -253,6 +255,7 @@ export function useAthleteAnamneses(athleteLocalId: string) {
   const sendFormLink = useCallback(
     async (templateId: string | null, templateSnapshot: AnamnesisTemplateSnapshot): Promise<AthleteAnamnesis> => {
       if (!user) throw new Error('Not signed in');
+      if (!athletesId) throw new Error('Still loading — please try again in a moment.');
       const today = new Date();
       const conductedAt = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       const { data, error } = await supabase

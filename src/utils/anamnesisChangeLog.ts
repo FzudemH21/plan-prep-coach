@@ -88,8 +88,14 @@ export async function logAnamnesisChange(
   summary: string,
   changes: AnamnesisChange[] = [],
 ): Promise<void> {
+  // The entry belongs to the account holding the anamnesis — for a coach of an organization that is
+  // the organization's account, not their own (the database refuses entries in the wrong account;
+  // the column's default is the person saving)
+  const { data: owner } = await supabase.from('athlete_anamneses').select('coach_user_id').eq('id', anamnesisId).maybeSingle();
+  const ownerId = (owner as { coach_user_id?: string } | null)?.coach_user_id;
   const { error } = await supabase.from('anamnesis_change_log').insert({
     anamnesis_id: anamnesisId,
+    ...(ownerId ? { coach_user_id: ownerId } : {}),
     changed_by_name: changedByName || null,
     summary,
     changes,
