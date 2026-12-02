@@ -15,6 +15,7 @@ import type { ToolboxEntry } from '@/types/toolbox';
 import { eventDateList, eventEndDate, isMultiDayEvent, type CalendarEvent } from '@/hooks/useCalendarEvents';
 import { evaluateFormula, parseNumeric } from '@/utils/formulaEvaluator';
 import { isRestIntensity } from '@/utils/intensityScale';
+import { mergedIntensity } from '@/utils/dayIntensity';
 import { dataIdFor, resolveDataScope } from '@/lib/dataScope';
 import { athleteVisibleNotes } from '@/utils/athleteNotes';
 import { pinnedSessionSlot } from '@/utils/sessionIndexUtils';
@@ -131,6 +132,9 @@ export interface SessionSummary {
   duration?: number;
   notes?: string;
   intensity?: string;   // session-level planned intensity
+  /** The plan's intensity for the session at the last sync (null: none) — tells a desktop change
+   *  from a phone-app change on the next sync (mergedIntensity) */
+  planIntensity?: string | null;
   exercises: ExerciseSummary[];
   /** Set when a coach moves this session to a different day on mobile.
    *  syncAthleteSchedule reads this flag before DELETE/UPSERT and re-applies the
@@ -380,18 +384,27 @@ export async function syncAthleteSchedule(
   const pMin = prelimDates.length > 0 ? prelimDates.reduce((a, b) => (a < b ? a : b)) : null;
   const pMax = prelimDates.length > 0 ? prelimDates.reduce((a, b) => (a > b ? a : b)) : null;
 
+  let hasPlanIntensityColumn = false;
   const [exerciseDetails, prefetchResult] = await Promise.all([
     coachUser
       // The organization's exercise library for members (lib/dataScope)
       ? resolveDataScope(coachUser.id).then(scope => buildExerciseDetailMap(dataIdFor(scope, 'libraries')))
       : Promise.resolve(new Map<string, { videoUrl?: string; description?: string }>()),
     pMin && pMax
-      ? supabase
-          .from('athlete_schedule')
-          .select('date, intensity, sessions')
-          .eq('athlete_connection_id', connectionId)
-          .gte('date', pMin)
-          .lte('date', pMax)
+      ? (async () => {
+          const q = (columns: string) => supabase
+            .from('athlete_schedule')
+            .select(columns)
+            .eq('athlete_connection_id', connectionId)
+            .gte('date', pMin)
+            .lte('date', pMax);
+          // plan_intensity: the plan's day intensity at the last sync (migration 20261202) — without it
+          // when the column hasn't been added yet
+          const withMarker = await q('date, intensity, sessions, plan_intensity');
+          if (!withMarker.error) { hasPlanIntensityColumn = true; return withMarker; }
+          hasPlanIntensityColumn = false;
+          return q('date, intensity, sessions');
+        })()
       : Promise.resolve(null),
   ]);
   console.log(`[syncAthleteSchedule] exercise detail map: ${exerciseDetails.size} entries`);
@@ -1097,7 +1110,11 @@ export async function syncAthleteSchedule(
   // Day-level intensity: date → intensity string
   const mobileDayIntensityMap = new Map<string, string>();
   // Session-level intensity + notes: `${date}-${sIdx}` → { intensity?, notes? }
-  const mobileSessionMetaMap = new Map<string, { intensity?: string; notes?: string }>();
+  const mobileSessionMetaMap = new Map<string, { intensity?: string; notes?: string; planIntensity?: string | null }>();
+  // The plan's day intensity at the last sync (plan_intensity column): date → value
+  const dayPlanMarkerMap = new Map<string, string>();
+  // The plan's day intensity of this sync — stored with the rows (plan_intensity) when the column exists
+  const dayPlanIntensity = new Map<string, string | null>();
   // Section order changed in the mobile coach app: `${date}-${sIdx}` → sectionId → position
   const appSectionOrderMap = new Map<string, Map<string, number>>();
   // Sessions repositioned by the mobile coach app: { targetDate, session }
@@ -1124,17 +1141,19 @@ export async function syncAthleteSchedule(
         ? appCopyAfterMoves(existingRows, appMoves)
         : existingRows;
       if (existingData) {
-        for (const row of existingData as Array<{ date: string; intensity?: string | null; sessions: SessionSummary[] }>) {
+        for (const row of existingData as Array<{ date: string; intensity?: string | null; plan_intensity?: string | null; sessions: SessionSummary[] }>) {
           // Preserve day-level intensity if set
           if (row.intensity) mobileDayIntensityMap.set(row.date, row.intensity);
+          if (row.plan_intensity) dayPlanMarkerMap.set(row.date, row.plan_intensity);
 
           const exMap = new Map<string, ExerciseSummary>();
           for (let sIdx = 0; sIdx < (row.sessions ?? []).length; sIdx++) {
             const session = row.sessions[sIdx];
 
             // Preserve session-level intensity and notes
-            const sessionMeta: { intensity?: string; notes?: string } = {};
+            const sessionMeta: { intensity?: string; notes?: string; planIntensity?: string | null } = {};
             if (session.intensity) sessionMeta.intensity = session.intensity;
+            if (session.planIntensity !== undefined) sessionMeta.planIntensity = session.planIntensity;
             if (session.notes) sessionMeta.notes = session.notes;
             if (sessionMeta.intensity || sessionMeta.notes) {
               mobileSessionMetaMap.set(`${row.date}-${sIdx}`, sessionMeta);
@@ -1339,29 +1358,32 @@ export async function syncAthleteSchedule(
     }
   }
 
-  // Apply preserved day-level and session-level intensities / notes from mobile.
-  // These are overwritten by the plan rebuild above, so re-apply them here.
-  if (mobileDayIntensityMap.size > 0 || mobileSessionMetaMap.size > 0) {
-    for (const row of rows) {
-      // Day intensity
-      const preservedDayIntensity = mobileDayIntensityMap.get(row.date);
-      if (preservedDayIntensity) row.intensity = preservedDayIntensity;
-
-      // Session intensity + notes
-      if (mobileSessionMetaMap.size > 0) {
-        row.sessions = row.sessions.map((session, sIdx) => {
-          const meta = mobileSessionMetaMap.get(`${row.date}-${sIdx}`);
-          if (!meta) return session;
-          return {
-            ...session,
-            ...(meta.intensity ? { intensity: meta.intensity } : {}),
-            ...(meta.notes ? { notes: meta.notes } : {}),
-          };
-        });
-      }
+  // The app copy's intensities and notes (kept by date and place) on top of the plan's: an intensity
+  // changed on the desktop since the last sync wins over the app's (mergedIntensity) — before, the
+  // app's always won, so desktop intensity changes never reached the athlete. Each session and day
+  // remembers the plan's value of this sync for the next one.
+  for (const row of rows) {
+    const planDay = row.intensity ?? null;
+    dayPlanIntensity.set(row.date, planDay);
+    const appDay = mobileDayIntensityMap.get(row.date);
+    if (appDay) {
+      // Without the column (or an older copy) the marker is unknown: the app's value stays, as before
+      const marker = hasPlanIntensityColumn ? (dayPlanMarkerMap.get(row.date) ?? undefined) : undefined;
+      row.intensity = (mergedIntensity(planDay, appDay, marker) ?? null) as typeof row.intensity;
     }
-    console.log(`[syncAthleteSchedule] preserved mobile intensities/notes for ${mobileDayIntensityMap.size} dates`);
+    row.sessions = row.sessions.map((session, sIdx) => {
+      const planValue = session.intensity ?? null;
+      const meta = mobileSessionMetaMap.get(`${row.date}-${sIdx}`);
+      const intensity = meta ? mergedIntensity(planValue, meta.intensity, meta.planIntensity) : planValue;
+      return {
+        ...session,
+        intensity: intensity ?? undefined,
+        planIntensity: planValue,
+        ...(meta?.notes ? { notes: meta.notes } : {}),
+      };
+    });
   }
+  console.log(`[syncAthleteSchedule] merged app intensities/notes for ${mobileDayIntensityMap.size} dates`);
 
   // ── Apply mobile session rearrangements ──────────────────────────────────────
   // Sessions dragged between days on mobile carry mobileRearranged: true.
@@ -1467,7 +1489,8 @@ export async function syncAthleteSchedule(
   // Upsert active training days (idempotent — handles retries and partial DELETE failures)
   const BATCH = 200;
   for (let i = 0; i < rows.length; i += BATCH) {
-    const batch = rows.slice(i, i + BATCH);
+    const batch = rows.slice(i, i + BATCH)
+      .map(r => hasPlanIntensityColumn ? { ...r, plan_intensity: dayPlanIntensity.get(r.date) ?? null } : r);
     const { error } = await supabase
       .from('athlete_schedule')
       .upsert(batch, { onConflict: 'athlete_connection_id,date' });
