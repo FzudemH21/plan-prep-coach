@@ -589,10 +589,9 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           // The new session starts without notes (none left over at its position)
           const sessionNotes = day.sessionNotes ? [...day.sessionNotes] : undefined;
           if (sessionNotes && sessionNotes.length >= sessions) sessionNotes[sessions - 1] = '';
-          // If the day was 'off', promote it to 'moderate' so the session
-          // is visible in the calendar (display logic hides 'off' days with
-          // no exercises).
-          const intensity = day.intensity === 'off' ? 'moderate' as IntensityLevel : day.intensity;
+          // A rest day ("0") gets a training intensity so the new session is visible in the
+          // calendar (display logic hides rest days with no exercises)
+          const intensity: IntensityLevel = isRestIntensity(day.intensity) ? '5' : day.intensity;
           return { ...day, sessions, sessionNames, ...(sessionNotes ? { sessionNotes } : {}), intensity, isTrainingDay: true };
         });
       }

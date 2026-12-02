@@ -2204,7 +2204,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
             const trainingDay = cm?.tdByDate.get(dateString);
             const numSessions = cachedData?.daySplitStates?.[dateString] ?? trainingDay?.sessions ?? 1;
 
-            let dayIntensity: IntensityLevel = 'moderate';
+            let dayIntensity: IntensityLevel = '5';
             if (cachedData?.dailyIntensity) {
               const storedDayIntensity = cm?.diByDate.get(dateString);
               if (storedDayIntensity?.intensity) {
@@ -2254,7 +2254,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       // Priority: editing state > live Supabase > program planned intensity > default.
       // Editing state wins so that intensity changes the coach makes on desktop are
       // reflected immediately, before the async Supabase sync completes.
-      let dayIntensityForSquare: IntensityLevel = 'moderate';
+      let dayIntensityForSquare: IntensityLevel = '5';
       if (selectedAssignmentId) {
         const liveDayIntensity = liveDiByDate.get(dateString);
         const liveTrainingDay = liveTdByDate.get(dateString);

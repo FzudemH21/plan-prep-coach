@@ -214,7 +214,7 @@ export function CalendarEventDialog({
     resetForm();
   };
 
-  const handleCreateParameter = (paramData: {
+  const handleCreateParameter = async (paramData: {
     name: string;
     unit?: string;
     category?: string;
@@ -226,7 +226,7 @@ export function CalendarEventDialog({
     interactions: unknown[];
     methods: unknown[];
   }) => {
-    const newParam = addParameter({
+    const newParam = await addParameter({
       name: paramData.name,
       unit: paramData.unit,
       category: paramData.category,

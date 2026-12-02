@@ -1135,7 +1135,7 @@ export default function CoachMobileAssignProgramPage() {
                       <Label className="text-xs text-muted-foreground">{t('coachMobile.assignProgram.comments')}</Label>
                       <Input
                         value={evt.comments || ''}
-                        onChange={e => setReviewedEvents(prev => prev.map((e, i) => i === idx ? { ...e, comments: e.target.value } : e))}
+                        onChange={e => { const comments = e.target.value; setReviewedEvents(prev => prev.map((ev, i) => i === idx ? { ...ev, comments } : ev)); }}
                         className="h-8 text-sm"
                         placeholder={t('coachMobile.assignProgram.notesPlaceholder')}
                       />
