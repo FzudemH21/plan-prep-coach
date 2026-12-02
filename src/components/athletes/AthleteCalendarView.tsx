@@ -37,6 +37,7 @@ import {
 } from '@/utils/dateShifting';
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { syncAthleteSchedule, patchScheduleEvents, AthleteFormulaData } from '@/utils/athleteScheduleSync';
+import { sessionLogLinkAfterMove, type SessionMove } from '@/utils/calendarSessionOps';
 import { epley1RM } from '@/hooks/useExerciseMetrics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -262,6 +263,9 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
   // before, the skipped sync was simply lost until the next edit).
   const resyncRequestedRef = useRef(false);
   const [resyncTick, setResyncTick] = useState(0);
+  // Sessions moved here and not yet synced: the next sync moves the app's copy first (what the app
+  // keeps of a session — intensity, notes, phone-added exercises — goes along, see appCopyAfterMoves)
+  const pendingAppMovesRef = useRef<SessionMove[]>([]);
   const finishSync = useCallback(() => {
     syncInProgressRef.current = false;
     if (resyncRequestedRef.current) {
@@ -1061,10 +1065,15 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     // The plan's days — reloaded from the athlete app after the sync (days it no longer has go)
     const syncedDates = editing.trainingDays.map(td => td.date);
     const ed = editing;
+    const appMoves = pendingAppMovesRef.current.slice();
     // The plan is saved first: when another coach had saved it meanwhile, this copy is refused
     // (their version is loaded) — and must not reach the athlete app either
     flushAssignmentPlan(assignment.id).then(saved => {
-      if (!saved) return;
+      if (!saved) {
+        // Their version replaced this one — its moves are gone with it
+        pendingAppMovesRef.current = pendingAppMovesRef.current.slice(appMoves.length);
+        return;
+      }
       return syncAthleteSchedule(
         connection.id,
         assignment,
@@ -1080,7 +1089,11 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         // Pass cached formula data so formula-computed params (e.g. Weight = Intensity * e1RM)
         // are re-evaluated on every auto-save rather than only at assign time.
         athleteFormulaDataRef.current ?? undefined,
-      ).then(() => refreshLiveScheduleRange(connection.id, syncedDates));
+        appMoves,
+      ).then(() => {
+        pendingAppMovesRef.current = pendingAppMovesRef.current.slice(appMoves.length);
+        return refreshLiveScheduleRange(connection.id, syncedDates);
+      });
     }).catch(e => {
       console.error('[autoSync] ✗ sync failed:', e);
       // Show a toast once per mount so the coach knows something is wrong
@@ -1447,6 +1460,49 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       if (updErr) console.warn('[unlinkSessionLogs] could not update log', u.id, updErr.message);
     }
     if (updates.length > 0) setSessionLogsVersion(v => v + 1);
+  }, [getConnectionForAthlete, athlete.id]);
+
+  /**
+   * A session moved to another day: its logs (started / finished workout — RPE, duration, sets) go
+   * with it. Before, they stayed on the old date and place, so the session that took that place
+   * showed them (two swapped sessions showed each other's RPE). See sessionLogLinkAfterMove.
+   */
+  const moveSessionLogs = useCallback(async (mv: SessionMove) => {
+    // Shown at once …
+    setSessionLogs(prev => {
+      let changed = false;
+      const next = new Map<string, CoachSessionLog>();
+      prev.forEach((log, id) => {
+        const link = sessionLogLinkAfterMove(id, mv);
+        if (!link) { next.set(id, log); return; }
+        changed = true;
+        if (link === 'unlink') return;
+        next.set(link.sessionId, { ...log, session_id: link.sessionId, date: link.date ?? log.date });
+      });
+      return changed ? next : prev;
+    });
+    // … and saved
+    const connection = getConnectionForAthlete(athlete.id);
+    if (!connection) return;
+    const { data, error } = await supabase
+      .from('athlete_session_logs')
+      .select('id, date, session_id')
+      .eq('athlete_connection_id', connection.id)
+      .or(`date.in.(${mv.sourceDate},${mv.destDate}),session_id.like.*-${mv.sourceDate}-*,session_id.like.*-${mv.destDate}-*`);
+    if (error || !data || data.length === 0) return;
+    const stamp = Date.now().toString(36);
+    const unlinks: Array<{ id: string; session_id: string }> = [];
+    const moves: Array<{ id: string; session_id: string; date?: string }> = [];
+    for (const row of data as Array<{ id: string; session_id: string | null }>) {
+      const link = row.session_id ? sessionLogLinkAfterMove(row.session_id, mv) : null;
+      if (link === 'unlink') unlinks.push({ id: row.id, session_id: `${row.session_id}~removed-${stamp}` });
+      else if (link) moves.push({ id: row.id, session_id: link.sessionId, ...(link.date ? { date: link.date } : {}) });
+    }
+    for (const { id, ...patch } of [...unlinks, ...moves]) {
+      const { error: updErr } = await supabase.from('athlete_session_logs').update(patch).eq('id', id);
+      if (updErr) console.warn('[moveSessionLogs] could not update log', id, updErr.message);
+    }
+    if (unlinks.length + moves.length > 0) setSessionLogsVersion(v => v + 1);
   }, [getConnectionForAthlete, athlete.id]);
 
   // Wrapper: clear day in editing state AND patch assignmentDataCache so non-selected
@@ -2460,9 +2516,23 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       return;
     }
     
+    // Everything of the session goes along — to the place the hook gives it (after the day's
+    // sessions): its logs (RPE, duration, sets) and the app's copy of it (with the next sync)
+    if ((editing.daySplitStates[sourceDayDate] || 0) > sourceSessionIndex) {
+      const move: SessionMove = {
+        sourceDate: sourceDayDate,
+        sourceIndex: sourceSessionIndex,
+        destDate: destDayDate,
+        destIndex: editing.daySplitStates[destDayDate] || 0,
+        sessionName: editing.trainingDays.find(td => td.date === sourceDayDate)?.sessionNames?.[sourceSessionIndex]
+          ?? `Session ${sourceSessionIndex + 1}`,
+      };
+      pendingAppMovesRef.current = [...pendingAppMovesRef.current, move];
+      void moveSessionLogs(move);
+    }
     // Use the hook's handler for moving sessions (which also toasts)
     editing.handleMoveSession(sourceDayDate, sourceSessionIndex, destDayDate);
-  }, [editing]);
+  }, [editing, moveSessionLogs]);
 
   const handleAssignProgram = useCallback(async (assignment: Omit<AthleteCalendarAssignment, 'id' | 'createdAt'>) => {
     // When an assignment is already active, merge program sessions into it instead of

@@ -3,6 +3,7 @@
  * The state helpers never change what they're given — the calendar's state is only ever replaced.
  */
 import type { SupersetMapping } from '@/types/microcycle-planning';
+import { dayIntensityFromSessions } from '@/utils/dayIntensity';
 
 /**
  * The supersets after a session of a day was removed (deleted or moved away): that session's
@@ -119,4 +120,68 @@ export function copySessionSettings(scope: string, from: { dayDate: string; sess
 /** Days cleared: their sessions' settings go (a new session there must not get them) */
 export function clearSessionSettings(scope: string, dayDates: string[], sessionCount = 12) {
   dayDates.forEach(d => { for (let i = 0; i < sessionCount; i++) removeSettings(scope, d, i); });
+}
+
+// ── Session logs follow their sessions ──
+// A log (started / finished workout) is linked to its session by "<plan>-<date>-<n>" (its session_id).
+
+export interface SessionMove {
+  sourceDate: string; sourceIndex: number; destDate: string; destIndex: number;
+  /** The moved session's name — the app copy is only moved while it still has that session there */
+  sessionName?: string;
+}
+
+/**
+ * Where a session log's link goes when a session is moved to another day (the move puts it at
+ * destIndex there): the moved session's logs go with it (to its new date), the source day's later
+ * sessions' logs move up one place, and a log still sitting at or after destIndex on the new day —
+ * left by a session removed earlier — is unlinked (the moved session takes that place).
+ * null: the link stays as it is.
+ */
+export function sessionLogLinkAfterMove(sessionId: string, mv: SessionMove): { sessionId: string; date?: string } | 'unlink' | null {
+  if (!sessionId || sessionId.includes('~removed-') || mv.sourceDate === mv.destDate) return null;
+  const m = /^(.+)-(\d{4}-\d{2}-\d{2})-(\d+)$/.exec(sessionId);
+  if (!m) return null;
+  const [, plan, date, idxStr] = m;
+  const idx = Number(idxStr);
+  if (date === mv.sourceDate && idx === mv.sourceIndex) return { sessionId: `${plan}-${mv.destDate}-${mv.destIndex}`, date: mv.destDate };
+  if (date === mv.sourceDate && idx > mv.sourceIndex) return { sessionId: `${plan}-${date}-${idx - 1}` };
+  if (date === mv.destDate && idx >= mv.destIndex) return 'unlink';
+  return null;
+}
+
+/**
+ * The athlete app's copy of the days after sessions were moved in the desktop calendar: each moved
+ * session goes to its new place with what the app holds of it (its intensity, notes, exercises added
+ * in the phone app). The plan sync keeps those values by date and place — without this they stayed
+ * on the old day and the session that took that place got them. Both days' intensities follow the
+ * sessions (same rule as moves in the phone apps). A move the copy doesn't match (its session isn't
+ * there, e.g. already moved) is left out.
+ */
+export function appCopyAfterMoves<S extends { name?: string; intensity?: string | null }>(
+  rows: Array<{ date: string; intensity?: string | null; sessions: S[] }>,
+  moves: SessionMove[],
+): Array<{ date: string; intensity?: string | null; sessions: S[] }> {
+  const byDate = new Map(rows.map(r => [r.date, { ...r, sessions: [...(r.sessions ?? [])] }]));
+  for (const mv of moves) {
+    if (mv.sourceDate === mv.destDate) continue;
+    const src = byDate.get(mv.sourceDate);
+    const session = src?.sessions[mv.sourceIndex];
+    if (!src || !session) continue;
+    if (mv.sessionName && session.name && session.name !== mv.sessionName) continue;
+    const srcDay = src.intensity ?? null;
+    let dst = byDate.get(mv.destDate);
+    if (!dst) { dst = { date: mv.destDate, intensity: null, sessions: [] }; byDate.set(mv.destDate, dst); }
+    const dstDay = dst.intensity ?? null;
+    const dstHadSessions = dst.sessions.length > 0;
+    src.sessions.splice(mv.sourceIndex, 1);
+    dst.sessions.splice(Math.min(mv.destIndex, dst.sessions.length), 0, { ...session, intensity: session.intensity ?? srcDay ?? undefined });
+    src.intensity = dayIntensityFromSessions(src.sessions.map(s => ({ intensity: s.intensity, dayFallback: srcDay })), srcDay);
+    dst.intensity = dayIntensityFromSessions([
+      ...dst.sessions.map(s => ({ intensity: s.intensity, dayFallback: dstDay })),
+      // The receiving day never gets easier
+      ...(dstHadSessions && dstDay ? [{ intensity: dstDay }] : []),
+    ], dstDay);
+  }
+  return [...byDate.values()];
 }

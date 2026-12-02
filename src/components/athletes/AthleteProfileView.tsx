@@ -904,6 +904,9 @@ export function AthleteProfileView({
 
         <TabsContent value="calendar" forceMount className="flex-1 mt-0 px-1 min-h-0 overflow-y-auto data-[state=inactive]:hidden">
           <AthleteCalendarView
+            // A fresh calendar for every athlete: nothing of the previous one (plan, app days loading
+            // in, sessions being saved) can show — or be saved — in this athlete's calendar
+            key={athlete.id}
             athlete={athlete}
             initialDate={calendarJumpDate}
             autoOpenSession={calendarAutoOpenSession}

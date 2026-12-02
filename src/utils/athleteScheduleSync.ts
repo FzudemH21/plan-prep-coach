@@ -18,6 +18,7 @@ import { isRestIntensity } from '@/utils/intensityScale';
 import { dataIdFor, resolveDataScope } from '@/lib/dataScope';
 import { athleteVisibleNotes } from '@/utils/athleteNotes';
 import { pinnedSessionSlot } from '@/utils/sessionIndexUtils';
+import { appCopyAfterMoves, type SessionMove } from '@/utils/calendarSessionOps';
 
 /** Percentage units — values like 80 represent 0.80 and must be ÷100 before formula evaluation */
 const PCT_UNITS = new Set(['%', '%1RM', '%BW', '%maxV', '%maxHR']);
@@ -309,6 +310,32 @@ export async function patchScheduleEvents(
   }
 }
 
+/** The athlete an app connection belongs to (athlete_connections.athlete_local_id) — asked once per connection */
+const connectionAthleteCache = new Map<string, string | null>();
+async function athleteOfConnection(connectionId: string): Promise<string | null> {
+  if (connectionAthleteCache.has(connectionId)) return connectionAthleteCache.get(connectionId) ?? null;
+  const { data, error } = await supabase
+    .from('athlete_connections')
+    .select('athlete_local_id')
+    .eq('id', connectionId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not check the athlete app connection: ${error.message}`);
+  const athleteId = ((data as { athlete_local_id?: string | null } | null)?.athlete_local_id) ?? null;
+  if (data) connectionAthleteCache.set(connectionId, athleteId);
+  return athleteId;
+}
+
+/**
+ * A plan only ever goes to the app of the athlete it is assigned to. Any other case (a calendar still
+ * holding the previous athlete's plan, a mix-up anywhere) is refused here — before anything is written.
+ */
+export async function assertPlanBelongsToConnection(connectionId: string, assignment: Pick<AthleteCalendarAssignment, 'athleteId'>): Promise<void> {
+  const athleteId = await athleteOfConnection(connectionId);
+  if (athleteId && assignment.athleteId && athleteId !== assignment.athleteId) {
+    throw new Error("This plan belongs to another athlete — it was not sent to this athlete's app.");
+  }
+}
+
 export async function syncAthleteSchedule(
   connectionId: string,
   assignment: AthleteCalendarAssignment,
@@ -322,8 +349,11 @@ export async function syncAthleteSchedule(
   sessionIntensities?: Record<string, string>,
   calendarEvents?: SyncCalendarEvent[],
   athleteFormulaData?: AthleteFormulaData,
+  /** Sessions moved in the desktop calendar since the last sync — the app copy follows them first */
+  appMoves?: SessionMove[],
 ): Promise<void> {
   if (!connectionId || trainingDays.length === 0) return;
+  await assertPlanBelongsToConnection(connectionId, assignment);
   const exercises = exercisesIn as ExerciseEntry[];
 
   console.log(`[syncAthleteSchedule] ▶ start | connectionId=${connectionId} | trainingDays=${trainingDays.length} | exercises=${exercises.length} | paramKeys=${Object.keys(paramValues ?? {}).length}`);
@@ -1086,9 +1116,13 @@ export async function syncAthleteSchedule(
       // allDates-scoped .in() query would miss them, leaving rearrangedSessions
       // empty and causing the locked-dates logic to skip the rearrangement.
       // Reuse the prefetched result that ran in parallel with buildExerciseDetailMap above.
-      const { data: existingData } = prefetchResult && typeof prefetchResult === 'object' && 'data' in prefetchResult
+      const { data: existingRows } = prefetchResult && typeof prefetchResult === 'object' && 'data' in prefetchResult
         ? (prefetchResult as { data: Array<{ date: string; intensity?: string | null; sessions: SessionSummary[] }> | null })
         : { data: null };
+      // What the app keeps of a session (kept by date and place below) follows sessions moved on the desktop
+      const existingData = existingRows && appMoves && appMoves.length > 0
+        ? appCopyAfterMoves(existingRows, appMoves)
+        : existingRows;
       if (existingData) {
         for (const row of existingData as Array<{ date: string; intensity?: string | null; sessions: SessionSummary[] }>) {
           // Preserve day-level intensity if set
