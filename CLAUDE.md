@@ -29,11 +29,11 @@ No prompt without this line. CLAUDE.md and FEATURES.md are the single source of 
 
 ## Infrastructure
 
-### Anthropic API
-- SDK installed: `@anthropic-ai/sdk`
-- Client wrapper: `src/lib/anthropic.ts`
-- Key stored in `.env` as `VITE_ANTHROPIC_API_KEY` (never commit)
-- `dangerouslyAllowBrowser: true` is set — acceptable for local coach tool, must be replaced with a backend proxy for SaaS
+### Anthropic API (via the `ai-proxy` edge function)
+- **The browser never holds an AI key.** Every AI request goes from `src/utils/anthropicApi.ts` to the Supabase edge function `supabase/functions/ai-proxy` (`${VITE_SUPABASE_URL}/functions/v1/ai-proxy`), which calls Anthropic server-side
+- Keys are **Supabase Edge Function secrets**, not `.env`: `ANTHROPIC_API_KEY` (Claude) and `MISTRAL_API_KEY` (speech-to-text for dictated anamnesis notes). Felix sets them himself in the Supabase dashboard and deploys the function himself — never ask for, handle or log a key
+- The proxy only accepts signed-in users (AI only for coach accounts once the `coach_accounts` SQL has run); athlete names are replaced by labels before a request is sent
+- A change to `ai-proxy/index.ts` only takes effect after Felix redeploys the function
 - AI model (every feature): `AI_MODEL = "claude-sonnet-5-5"` with `output_config.effort: "high"` (`AI_EFFORT`), both in `src/utils/anthropicApi.ts`. `max_tokens` is raised to at least 16000 (adaptive thinking counts toward it); `extractText` reads the reply by block type. Never hard-code model strings at call sites — use `AI_MODEL`
 
 ### Supabase
@@ -297,4 +297,3 @@ Pages like `AthleteDatabase` use a `h-full flex flex-col` root + `overflow-hidde
 - Automatic data flow from Meso → Micro → Session is critical
 - Date handling: always store dates as `yyyy-MM-dd` strings; parse with `T12:00:00` (noon local) for display to avoid UTC midnight → previous day offset in non-UTC timezones
 - PDF export must be structured and athlete-friendly
-- `dangerouslyAllowBrowser: true` must be replaced with a backend proxy for SaaS
