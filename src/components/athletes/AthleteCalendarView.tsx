@@ -38,6 +38,7 @@ import {
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { syncAthleteSchedule, patchScheduleEvents, AthleteFormulaData } from '@/utils/athleteScheduleSync';
 import { sessionLogLinkAfterMove, type SessionMove } from '@/utils/calendarSessionOps';
+import { findSessionLog } from '@/utils/sessionLogMatch';
 import { epley1RM } from '@/hooks/useExerciseMetrics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -470,7 +471,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     // Prefer the completed session log if it exists (athlete has logged this session)
     // session_id format = "${assignment.id}-${date}-${sessionIndex}" (matches athleteScheduleSync)
     const logKey = `${assignment.id}-${date}-${sessionIndex}`;
-    const completedLog = sessionLogs.get(logKey);
+    const completedLog = findSessionLog(sessionLogs, { id: logKey, name: sessionName }, date);
     if (completedLog) {
       setSelectedCompletedLog(completedLog);
       setCompletedSheetOpen(true);

@@ -27,6 +27,7 @@ import { ExerciseDistribution } from '@/types/microcycle-planning';
 import { AthletePerformanceParameter } from '@/types/athlete';
 import { CoachSessionLog } from './CompletedSessionSheet';
 import { isStaleUnfinished } from '@/utils/unfinishedSession';
+import { findSessionLog } from '@/utils/sessionLogMatch';
 
 export interface AthleteCalendarSession {
   id: string;
@@ -439,11 +440,8 @@ export function AthleteCalendarDayCell({
                 )}
               >
                 {day.sessions.map((session, idx) => {
-                  // Look up log by session.id (format: ${assignmentId}-${date}-${idx}).
-                  // The legacy positional fallback was removed: all current sessions use the
-                  // assignment-prefixed format, so the fallback caused stale "In Progress" state
-                  // when an old log (from a deleted assignment) shared the same date+index.
-                  const sessionLog = sessionLogs?.get(session.id);
+                  // The session's log: of this day, by id and name (see findSessionLog)
+                  const sessionLog = findSessionLog(sessionLogs, { id: session.id, name: session.sessionName }, day.dateString);
                   const isCompleted = !!sessionLog?.completed_at;
                   const isInProgress = !!sessionLog?.started_at && !sessionLog?.completed_at;
                   // Started > 4 h ago and not paused: nobody trains it any more — "Unfinished", the

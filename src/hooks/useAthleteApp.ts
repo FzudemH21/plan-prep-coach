@@ -2,6 +2,7 @@ import type { TestMeasureSpec } from '@/utils/parameterMeasures';
 import type { IntervalSpec } from '@/types/toolbox';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import { pickSessionLog } from '@/utils/sessionLogMatch';
 import { useAuth } from '@/hooks/useAuth';
 import type { AthleteProfileData } from '@/hooks/useAthleteConnections';
 import { dayIntensityFromSessions } from '@/utils/dayIntensity';
@@ -171,6 +172,8 @@ function mapScheduleRow(row: Record<string, unknown>): AthleteScheduleEntry {
 
 /** How far back the app loads the schedule and session logs (the Plan tab can page back this far) */
 export const SCHEDULE_PAST_DAYS = 182;
+
+const logRef = (l: SessionLog) => ({ date: l.date, sessionId: l.sessionId, sessionName: l.sessionName });
 
 /** The athlete's session logs in the schedule window (started, paused and completed workouts) */
 async function fetchSessionLogs(connectionId: string): Promise<SessionLog[]> {
@@ -391,15 +394,21 @@ export function useAthleteApp() {
 
   // Only return a log that has been completed — in-progress rows must not
   // hide the "Start Workout" button or be treated as finished in the athlete app.
+  // The session's log of this day — by id and name (see pickSessionLog: a plan sync can renumber
+  // sessions after they were moved and logged)
+  const sessionNameOf = useCallback((date: string, sessionId: string) =>
+    schedule.find(e => e.date === date)?.sessions.find(s => s.id === sessionId)?.name ?? null,
+  [schedule]);
   const getSessionLog = useCallback((date: string, sessionId: string): SessionLog | null =>
-    sessionLogs.find(l => l.date === date && l.sessionId === sessionId && !!l.completedAt) ?? null,
-  [sessionLogs]);
+    pickSessionLog(sessionLogs.filter(l => !!l.completedAt), logRef, { id: sessionId, name: sessionNameOf(date, sessionId) }, date) ?? null,
+  [sessionLogs, sessionNameOf]);
 
   /** A started workout of this session that isn't finished yet (paused, or left mid-workout) */
   const getUnfinishedLog = useCallback((date: string, sessionId: string): SessionLog | null => {
-    if (sessionLogs.some(l => l.date === date && l.sessionId === sessionId && !!l.completedAt)) return null;
-    return sessionLogs.find(l => l.date === date && l.sessionId === sessionId && !!l.startedAt && !l.completedAt) ?? null;
-  }, [sessionLogs]);
+    if (getSessionLog(date, sessionId)) return null;
+    return pickSessionLog(sessionLogs.filter(l => !!l.startedAt && !l.completedAt), logRef,
+      { id: sessionId, name: sessionNameOf(date, sessionId) }, date) ?? null;
+  }, [sessionLogs, sessionNameOf, getSessionLog]);
 
   const updateProfile = useCallback(async (patch: AthleteProfileData) => {
     if (!connection) return;

@@ -66,6 +66,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { usePersistentFlags } from '@/hooks/usePersistentState';
 import { SessionSlotInline } from './SessionSlotPicker';
+import { findSessionLog } from '@/utils/sessionLogMatch';
 
 interface TrainingDay {
   date: string;
@@ -575,8 +576,8 @@ export function MasterPlannerColumn({
   onCompletedSessionClick,
 }: MasterPlannerColumnProps) {
   /** Logged in the athlete app: completed (green) or started (amber) — same rule as the calendar */
-  const logStateOf = (sessionId: string) => {
-    const log = sessionLogs?.get(sessionId);
+  const logStateOf = (session: { id: string; sessionName: string }) => {
+    const log = findSessionLog(sessionLogs, { id: session.id, name: session.sessionName }, day.dateString);
     const completed = !!log?.completed_at;
     const inProgress = !!log?.started_at && !log?.completed_at;
     return { log, completed, inProgress };
@@ -1362,7 +1363,7 @@ export function MasterPlannerColumn({
 
   // Group exercises by section
   const renderSessionContent = (session: typeof day.sessions[0]) => {
-    const { log: sessionLog, completed: isCompleted, inProgress: isInProgress } = logStateOf(session.id);
+    const { log: sessionLog, completed: isCompleted, inProgress: isInProgress } = logStateOf(session);
     const sections = getSectionsForSession(session.sessionIndex);
     const sessionComment = getSessionComment(session.sessionIndex);
 
@@ -2449,7 +2450,7 @@ export function MasterPlannerColumn({
         {hasTraining ? (
           <div className="space-y-3">
             {day.sessions.map((session) => {
-              const { log, completed, inProgress } = logStateOf(session.id);
+              const { log, completed, inProgress } = logStateOf(session);
               const minutes = log?.duration_seconds ? Math.round(log.duration_seconds / 60) : null;
               const sRPE = log?.borg_rating && minutes ? log.borg_rating * minutes : null;
               return (

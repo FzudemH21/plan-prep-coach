@@ -44,6 +44,7 @@ import { TestDetailsDialog } from '@/components/athlete-app/TestDetailsDialog';
 import { useParametersDataV2 } from '@/hooks/useParametersDataV2';
 import { measureById, parseMeasureRef } from '@/utils/parameterMeasures';
 import { CalendarBusyError, isCalendarBusy, useCalendarWriteGate } from '@/components/athletes/AthleteEditGate';
+import { pickSessionLog } from '@/utils/sessionLogMatch';
 
 // ── Monitoring helpers ─────────────────────────────────────────────────────────
 
@@ -498,28 +499,30 @@ export default function CoachMobileAthleteProfilePage() {
   const { toast } = useToast();
 
   // ── Session logs for the visible week — keyed by "date|sessionId" ─────────
-  interface SessionLogSummary { durationSeconds: number | null; borgRating: number | null; completedAt: string | null; }
-  const [sessionLogs, setSessionLogs] = useState<Map<string, SessionLogSummary>>(new Map());
+  interface SessionLogSummary { date: string; sessionId: string | null; sessionName: string | null; durationSeconds: number | null; borgRating: number | null; completedAt: string | null; }
+  const [sessionLogs, setSessionLogs] = useState<SessionLogSummary[]>([]);
+  // The session's log of this day — by id and name (see pickSessionLog)
+  const logOf = (date: string, session: { id: string; name?: string | null }) =>
+    pickSessionLog(sessionLogs, l => l, session, date);
   useEffect(() => {
     if (!connection?.id) return;
     const weekEnd = addDays(weekMonday, 6);
     supabase
       .from('athlete_session_logs')
-      .select('date, session_id, completed_at, duration_seconds, borg_rating')
+      .select('date, session_id, session_name, completed_at, duration_seconds, borg_rating')
       .eq('athlete_connection_id', connection.id)
       .gte('date', weekMonday)
       .lte('date', weekEnd)
       .not('completed_at', 'is', null)
       .then(({ data }) => {
-        const m = new Map<string, SessionLogSummary>();
-        for (const r of (data ?? []) as Record<string, unknown>[]) {
-          m.set(`${r.date}|${r.session_id}`, {
-            durationSeconds: r.duration_seconds as number | null,
-            borgRating: r.borg_rating as number | null,
-            completedAt: r.completed_at as string | null,
-          });
-        }
-        setSessionLogs(m);
+        setSessionLogs(((data ?? []) as Record<string, unknown>[]).map(r => ({
+          date: r.date as string,
+          sessionId: (r.session_id as string | null) ?? null,
+          sessionName: (r.session_name as string | null) ?? null,
+          durationSeconds: r.duration_seconds as number | null,
+          borgRating: r.borg_rating as number | null,
+          completedAt: r.completed_at as string | null,
+        })));
       });
   }, [connection?.id, weekMonday]);
 
@@ -1756,7 +1759,7 @@ export default function CoachMobileAthleteProfilePage() {
                                       {...sessDrag.draggableProps}
                                       className={cn(sessSnap.isDragging && 'shadow-lg opacity-95')}
                                     >
-                                      <Card className={cn('overflow-hidden', isPast && 'opacity-60', sessionLogs.has(`${dateStr}|${s.id}`) && 'bg-green-50 border-green-200')}>
+                                      <Card className={cn('overflow-hidden', isPast && 'opacity-60', !!logOf(dateStr, s) && 'bg-green-50 border-green-200')}>
                                         <CardContent className="flex items-center gap-1.5 p-2.5">
                                           {/* Drag handle */}
                                           <div
@@ -1778,7 +1781,7 @@ export default function CoachMobileAthleteProfilePage() {
                                             })}
                                           >
                                             {(() => {
-                                              const log = sessionLogs.get(`${dateStr}|${s.id}`);
+                                              const log = logOf(dateStr, s);
                                               return log ? (
                                                 <div className="w-7 h-7 rounded-md bg-green-100 flex items-center justify-center shrink-0">
                                                   <Check className="h-3 w-3 text-green-600" />
@@ -1792,7 +1795,7 @@ export default function CoachMobileAthleteProfilePage() {
                                             <div className="flex-1 min-w-0">
                                               <p className="text-sm font-medium truncate">{s.name || 'Session'}</p>
                                               {(() => {
-                                                const log = sessionLogs.get(`${dateStr}|${s.id}`);
+                                                const log = logOf(dateStr, s);
                                                 if (log) {
                                                   const mins = log.durationSeconds !== null ? Math.round(log.durationSeconds / 60) : null;
                                                   const rpe = log.borgRating;
@@ -1812,7 +1815,7 @@ export default function CoachMobileAthleteProfilePage() {
                                                   </p>
                                                 );
                                               })()}
-                                              {s.intensity && !sessionLogs.has(`${dateStr}|${s.id}`) && (
+                                              {s.intensity && !logOf(dateStr, s) && (
                                                 <div className="mt-1">
                                                   <IntensityBadge intensity={s.intensity} />
                                                 </div>
