@@ -799,7 +799,6 @@
       "previousSection": "Previous section",
       "nextSection": "Next section",
       "endWorkoutEarly": "End session early",
-      "previousValuesHint": "Faded {{params}}: values from last time ({{date}})",
       "pauseWorkout": "Pause session",
       "pauseInsteadHint": "To stop for now and finish later, pause the session instead.",
       "pauseAndFinishLater": "Pause & finish later",

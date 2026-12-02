@@ -417,11 +417,6 @@ function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue,
   const doneArr = completedSets[exercise.id] ?? [];
   const allDone = doneArr.length >= setCount &&
     Array.from({ length: setCount }, (_, i) => i).every(i => doneArr.includes(i));
-  // Columns without a planned value that show last time's values as hints (e.g. Weight)
-  const hintColumns = previous
-    ? columns.filter(col => Array.from({ length: setCount }, (_, i) => i)
-      .some(i => !getPlannedValue(exercise, col, i) && previousValueFor(previous, col, i)))
-    : [];
 
   return (
     <div>
@@ -513,14 +508,6 @@ function SetTable({ exercise, setCount, loggedValues, completedSets, onLogValue,
       </table>
     </div>
       <SwipeHint show={layout.wide} />
-      {previous && hintColumns.length > 0 && (
-        <p className="text-xs text-muted-foreground mt-1.5">
-          {t('coachMobile.sessionLogging.previousValuesHint', {
-            params: hintColumns.join(', '),
-            date: new Date(`${previous.date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-          })}
-        </p>
-      )}
     </div>
   );
 }

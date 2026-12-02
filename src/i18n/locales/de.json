@@ -799,7 +799,6 @@
       "previousSection": "Vorheriger Abschnitt",
       "nextSection": "Nächster Abschnitt",
       "endWorkoutEarly": "Einheit vorzeitig beenden",
-      "previousValuesHint": "Blasse {{params}}-Werte: vom letzten Mal ({{date}})",
       "pauseWorkout": "Einheit pausieren",
       "pauseInsteadHint": "Um jetzt aufzuhören und später weiterzumachen, pausiere die Einheit stattdessen.",
       "pauseAndFinishLater": "Pausieren & später beenden",
