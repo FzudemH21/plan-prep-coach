@@ -306,7 +306,7 @@ export default function SessionLibraryPage() {
             },
           },
         },
-      }));
+      }) as LibParamValues);
     },
     []
   );

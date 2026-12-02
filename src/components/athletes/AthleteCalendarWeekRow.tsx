@@ -65,6 +65,7 @@ interface AthleteCalendarWeekRowProps {
   // Athlete context for baseline auto-fill
   athleteId?: string;
   athletePerformanceParameters?: AthletePerformanceParameter[];
+  athleteBiometrics?: import('@/types/athlete').AthleteBiometric[];
   // Parent-owned event callbacks forwarded to each DayCell
   onAddCalendarEvent?: (athleteId: string, event: Omit<import('@/hooks/useCalendarEvents').CalendarEvent, 'id'>) => void;
   onDeleteCalendarEvent?: (athleteId: string, eventId: string) => void;
@@ -98,6 +99,7 @@ export const AthleteCalendarWeekRow = React.memo(function AthleteCalendarWeekRow
   lastDragEndRef,
   athleteId,
   athletePerformanceParameters,
+  athleteBiometrics,
   onAddCalendarEvent,
   onDeleteCalendarEvent,
   sessionLogs,
@@ -187,6 +189,7 @@ export const AthleteCalendarWeekRow = React.memo(function AthleteCalendarWeekRow
             lastDragEndRef={lastDragEndRef}
             athleteId={athleteId}
             athletePerformanceParameters={athletePerformanceParameters}
+            athleteBiometrics={athleteBiometrics}
             onAddCalendarEvent={onAddCalendarEvent}
             onDeleteCalendarEvent={onDeleteCalendarEvent}
             sessionLogs={sessionLogs}

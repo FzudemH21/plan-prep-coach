@@ -212,12 +212,15 @@ export const WorkoutExerciseCard = React.memo(function WorkoutExerciseCard({
 
     type ParamEntry = {
       name: string;
-      type: string;
+      type: 'number' | 'text' | 'select';
       unit?: string;
+      options?: string[];
+      min?: number;
+      max?: number;
       isSetParameter: boolean;
       isRestParameter: boolean;
       isFrequencyParameter: boolean;
-      defaultValue?: unknown;
+      defaultValue?: string | number;
       showInGridByDefault: boolean;
       isCalculated: boolean;
     };
@@ -231,7 +234,7 @@ export const WorkoutExerciseCard = React.memo(function WorkoutExerciseCard({
         const toolboxEntry = toolboxParams?.find(tp => tp.parameterName === name);
         return {
           name,
-          type: isNumeric ? 'number' : 'text',
+          type: isNumeric ? 'number' as const : 'text' as const,
           unit: typeof exercise.parameters[`${name}_unit`] === 'string'
             ? String(exercise.parameters[`${name}_unit`])
             : undefined,
@@ -249,6 +252,8 @@ export const WorkoutExerciseCard = React.memo(function WorkoutExerciseCard({
       const defs = getParametersForMethod(exercise.methodId);
       params = (defs || []).map(d => ({
         ...d,
+        isSetParameter: !!d.isSetParameter,
+        isRestParameter: false,
         isFrequencyParameter: false,
         showInGridByDefault: true,
         isCalculated: false,

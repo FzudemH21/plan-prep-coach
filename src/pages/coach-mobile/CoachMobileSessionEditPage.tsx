@@ -1558,7 +1558,7 @@ export default function CoachMobileSessionEditPage() {
   /** Build a Supabase query filter that targets the row by (connection_id, date) when possible,
    *  falling back to the UUID. This is critical because loadSync/autoSync DELETEs and re-INSERTs
    *  rows (generating new UUIDs), so a stale UUID from the initial fetch will miss the row. */
-  function buildRowFilter(query: ReturnType<typeof supabase.from>) {
+  function buildRowFilter(query: unknown) {
     if (connectionId) {
       return (query as any).eq('athlete_connection_id', connectionId).eq('date', entry!.date);
     }

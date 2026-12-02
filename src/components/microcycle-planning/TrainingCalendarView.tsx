@@ -30,24 +30,8 @@ import { AthletePerformanceParameter, BiometricDefinition, AthleteBiometric } fr
 import { FocusedSessionContext } from '@/components/wizard/WizardAIAssistant';
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 
-// Local interface for internal use - compatible with WeekRow, TrainingDayCell etc.
-interface ExerciseDistribution {
-  id?: string;
-  exerciseId: string;
-  exerciseName: string;
-  methodId: string;
-  categoryName: string;
-  subCategory?: string;
-  dayDate: string;
-  sessionIndex: number;
-  order?: number;
-  sectionId?: string;
-  supersetId?: string;
-  notes?: string;
-  eachSide?: boolean;
-  /** Per-exercise parameter edits (session sheet / Master Planner) on top of the Periodization Table */
-  parameterOverrides?: Record<string, string | number>;
-}
+// The plan's exercise entries (same type as everywhere else)
+type ExerciseDistribution = CanonicalExerciseDistribution;
 
 interface TrainingCalendarViewProps {
   exerciseDistribution: ExerciseDistribution[];
@@ -346,7 +330,7 @@ export function TrainingCalendarView({
           // Load session intensity from localStorage
           const intensityKey = `sessionIntensity_${currentMesocycle.id}_${dateString}_${idx}`;
           const storedIntensity = localStorage.getItem(intensityKey);
-          const dayIntensity = trainingDay ? (dailyIntensityData?.find(di => di.date === dateString)?.intensity || '5') : 'moderate';
+          const dayIntensity = trainingDay ? (dailyIntensityData?.find(di => di.date === dateString)?.intensity || '5') : '5';
           const sessionIntensity = storedIntensity || dayIntensity;
           
           return {
@@ -435,7 +419,7 @@ export function TrainingCalendarView({
           
           const intensityKey = `sessionIntensity_${mesoIdForDate(dateString)}_${dateString}_${idx}`;
           const storedIntensity = localStorage.getItem(intensityKey);
-          const dayIntensity = trainingDay ? (dailyIntensityData?.find(di => di.date === dateString)?.intensity || '5') : 'moderate';
+          const dayIntensity = trainingDay ? (dailyIntensityData?.find(di => di.date === dateString)?.intensity || '5') : '5';
           const sessionIntensity = storedIntensity || dayIntensity;
           
           return {

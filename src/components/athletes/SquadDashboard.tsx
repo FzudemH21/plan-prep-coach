@@ -95,8 +95,8 @@ function FlagIcons({ summary }: { summary: AthleteSquadSummary }) {
   if (!summary.hasPainFlag && !summary.hasIllnessFlag) return null;
   return (
     <div className="flex items-center justify-center gap-1">
-      {summary.hasPainFlag    && <Zap         className="h-3.5 w-3.5 text-orange-500" title="Pain reported" />}
-      {summary.hasIllnessFlag && <Thermometer className="h-3.5 w-3.5 text-purple-500" title="Illness reported" />}
+      {summary.hasPainFlag    && <span title="Pain reported"><Zap className="h-3.5 w-3.5 text-orange-500" /></span>}
+      {summary.hasIllnessFlag && <span title="Illness reported"><Thermometer className="h-3.5 w-3.5 text-purple-500" /></span>}
     </div>
   );
 }

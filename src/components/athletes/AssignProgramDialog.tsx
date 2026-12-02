@@ -133,7 +133,7 @@ export function AssignProgramDialog({
       endDate: meso.endDate || new Date().toISOString(),
       weeks: meso.weeks || Math.ceil((meso.duration || 7) / 7),
       duration: meso.duration || 7,
-      intensity: meso.intensity || 'moderate',
+      intensity: meso.intensity || '5',
       sessionsPerWeek: meso.sessionsPerWeek || 3,
       sessionLength: meso.sessionLength || 60,
       trainingQualities: meso.trainingQualities || [],
@@ -142,7 +142,7 @@ export function AssignProgramDialog({
         id: micro.id || `micro-${index}-${mIndex}`,
         name: micro.name || `Week ${mIndex + 1}`,
         duration: micro.duration || 7,
-        intensity: micro.intensity || 'moderate',
+        intensity: micro.intensity || '5',
       })),
     }));
   }, [selectedProgram]);

@@ -1316,7 +1316,7 @@ const updateCellData = (
                   </TableHead>
                 {columnStructure.map((column, index) => {
                   const mesocycle = mesocycles.find(m => m.id === column.mesocycleId);
-                  let intensity = mesocycle?.intensity || 'moderate';
+                  let intensity = mesocycle?.intensity || '5';
                   let isLight = false;
                   let isGroup = false;
                   

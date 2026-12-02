@@ -110,7 +110,7 @@ function parseProgramMesocycles(program: TrainingProgram): AssignedMesocycle[] {
     endDate: m.endDate ?? new Date().toISOString(),
     weeks: m.weeks ?? Math.ceil((m.duration ?? 7) / 7),
     duration: m.duration ?? 7,
-    intensity: m.intensity ?? 'moderate',
+    intensity: m.intensity ?? '5',
     sessionsPerWeek: m.sessionsPerWeek ?? 3,
     sessionLength: m.sessionLength ?? 60,
     trainingQualities: m.trainingQualities ?? [],
@@ -119,7 +119,7 @@ function parseProgramMesocycles(program: TrainingProgram): AssignedMesocycle[] {
       id: mc.id ?? `micro-${i}-${mi}`,
       name: mc.name ?? `Week ${mi + 1}`,
       duration: mc.duration ?? 7,
-      intensity: mc.intensity ?? 'moderate',
+      intensity: mc.intensity ?? '5',
     })),
   }));
 }

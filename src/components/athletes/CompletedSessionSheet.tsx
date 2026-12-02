@@ -76,6 +76,11 @@ export interface CircuitExerciseLog {
 
 export type SetLogEntry = RegularExerciseLog | CircuitExerciseLog;
 
+/** A circuit's log (the other entries are regular exercises with sets) */
+function isCircuitLog(entry: SetLogEntry): entry is CircuitExerciseLog {
+  return !!entry.isCircuit;
+}
+
 export interface CoachSessionLog {
   id: string;
   date: string;
@@ -134,7 +139,7 @@ function StatCard({
 }
 
 function ExerciseLogCard({ entry }: { entry: SetLogEntry }) {
-  if (entry.isCircuit) {
+  if (isCircuitLog(entry)) {
     const skipped = entry.roundsCompleted === 0;
     const restRounds = entry.circuitRestBetweenRounds ? Number(entry.circuitRestBetweenRounds) : null;
     const restExercises = entry.circuitRestBetweenExercises ? Number(entry.circuitRestBetweenExercises) : null;

@@ -189,14 +189,11 @@ export function MethodSessionArchitecture({
 
   // ── derived: days in this mesocycle ─────────────────────────────────────────
   const mesocycleDays = useMemo(() => {
-    const start =
-      typeof mesocycle.startDate === 'string'
-        ? mesocycle.startDate.split('T')[0]
-        : format(mesocycle.startDate as Date, 'yyyy-MM-dd');
-    const end =
-      typeof mesocycle.endDate === 'string'
-        ? mesocycle.endDate.split('T')[0]
-        : format(mesocycle.endDate as Date, 'yyyy-MM-dd');
+    // Stored plans hold the dates as strings, the type says Date
+    const startRaw = mesocycle.startDate as Date | string;
+    const endRaw = mesocycle.endDate as Date | string;
+    const start = typeof startRaw === 'string' ? startRaw.split('T')[0] : format(startRaw, 'yyyy-MM-dd');
+    const end = typeof endRaw === 'string' ? endRaw.split('T')[0] : format(endRaw, 'yyyy-MM-dd');
     return trainingDays.filter(d => d?.date && d.date >= start && d.date <= end);
   }, [trainingDays, mesocycle]);
 
@@ -1062,14 +1059,10 @@ export function MethodSessionArchitecture({
                 </div>
                 <p className="text-sm text-center text-muted-foreground">
                   {(() => {
-                    const s =
-                      typeof mesocycle.startDate === 'string'
-                        ? mesocycle.startDate.split('T')[0]
-                        : format(mesocycle.startDate as Date, 'yyyy-MM-dd');
-                    const e =
-                      typeof mesocycle.endDate === 'string'
-                        ? mesocycle.endDate.split('T')[0]
-                        : format(mesocycle.endDate as Date, 'yyyy-MM-dd');
+                    const sRaw = mesocycle.startDate as Date | string;
+                    const eRaw = mesocycle.endDate as Date | string;
+                    const s = typeof sRaw === 'string' ? sRaw.split('T')[0] : format(sRaw, 'yyyy-MM-dd');
+                    const e = typeof eRaw === 'string' ? eRaw.split('T')[0] : format(eRaw, 'yyyy-MM-dd');
                     return `${format(parseDateStr(s), 'MMM d, yyyy')} – ${format(parseDateStr(e), 'MMM d, yyyy')}`;
                   })()}
                 </p>

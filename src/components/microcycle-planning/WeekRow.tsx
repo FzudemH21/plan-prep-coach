@@ -12,15 +12,7 @@ import {
 import { TrainingDayCell } from './TrainingDayCell';
 import { AthletePerformanceParameter, BiometricDefinition, AthleteBiometric } from '@/types/athlete';
 
-interface ExerciseDistribution {
-  exerciseId: string;
-  exerciseName: string;
-  methodId: string;
-  categoryName: string;
-  subCategory?: string;
-  dayDate: string;
-  sessionIndex: number;
-}
+type ExerciseDistribution = import('@/types/microcycle-planning').ExerciseDistribution;
 
 interface CalendarDay {
   date: Date;
@@ -101,8 +93,6 @@ export function WeekRow({
   onAddSession,
   selectedAthleteId,
   athletePerformanceParameters,
-  biometricDefinitions,
-  athleteBiometrics,
 }: WeekRowProps) {
   const [isWeekHovering, setIsWeekHovering] = useState(false);
   const weekStartDate = week[0]?.dateString;
@@ -187,8 +177,6 @@ export function WeekRow({
             onAddSession={onAddSession}
             selectedAthleteId={selectedAthleteId}
             athletePerformanceParameters={athletePerformanceParameters}
-            biometricDefinitions={biometricDefinitions}
-            athleteBiometrics={athleteBiometrics}
           />
         ))}
       </div>

@@ -429,7 +429,7 @@ export function WorkoutSessionSheet({
   useEffect(() => {
     if (!isOpen || !athleteConnectionId) { setHistoryCache(null); return; }
     setHistoryCache(null);
-    supabase
+    Promise.resolve(supabase
       .from('athlete_session_logs')
       .select('date, session_name, sets_logged')
       .eq('athlete_connection_id', athleteConnectionId)
@@ -451,7 +451,7 @@ export function WorkoutSessionSheet({
           }
         }
         setHistoryCache(cache);
-      })
+      }))
       .catch(() => setHistoryCache(new Map()));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, athleteConnectionId]);
@@ -1469,7 +1469,7 @@ export function WorkoutSessionSheet({
             exercises: [...existing.exercises, ...liveSection.exercises],
           });
         } else {
-          sectionMap.set(liveSection.id, liveSection);
+          sectionMap.set(liveSection.id, liveSection as (typeof withOverrides)[number]);
         }
       });
 
@@ -1560,9 +1560,9 @@ export function WorkoutSessionSheet({
     if (useExternalIntensityOnly && liveScheduleEntry?.rowIntensity) {
       return liveScheduleEntry.rowIntensity as IntensityLevel;
     }
-    if (!dailyIntensityData) return 'moderate' as IntensityLevel;
+    if (!dailyIntensityData) return '5' as IntensityLevel;
     const dayIntensity = dailyIntensityData.find(di => di.date === dayDate);
-    return dayIntensity?.intensity || 'moderate' as IntensityLevel;
+    return dayIntensity?.intensity || '5' as IntensityLevel;
   }, [dailyIntensityData, dayDate, useExternalIntensityOnly, liveScheduleEntry]);
 
   // Load session metadata, intensity, and supersets from localStorage
@@ -1605,7 +1605,7 @@ export function WorkoutSessionSheet({
         const liveSessionIntensity = liveScheduleEntry?.sessions[sessionIndex]?.intensity;
         const resolvedIntensity = editedSessionIntensity
           ?? ((liveSessionIntensity != null && liveSessionIntensity !== '') ? liveSessionIntensity : null)
-          ?? (currentIntensity || 'moderate');
+          ?? (currentIntensity || '5');
         setSessionIntensity(resolvedIntensity as IntensityLevel);
       } else {
         // In Training Wizard context: try localStorage first, then fall back to day intensity
@@ -1615,7 +1615,7 @@ export function WorkoutSessionSheet({
           setSessionIntensity(storedIntensity as IntensityLevel);
         } else {
           // Always initialize from day intensity
-          setSessionIntensity(currentIntensity || 'moderate');
+          setSessionIntensity(currentIntensity || '5');
         }
       }
 

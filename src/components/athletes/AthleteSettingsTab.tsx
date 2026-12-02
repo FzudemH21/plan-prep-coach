@@ -145,7 +145,7 @@ function AppAccountCard({ athlete }: { athlete: Athlete }) {
       const conn = await createConnection(
         athlete.id,
         `${athlete.firstName} ${athlete.lastName}`.trim(),
-        athlete.email ?? undefined,
+        (athlete as { email?: string }).email ?? undefined,
         profileData,
       );
       setInviteCode(conn.inviteCode);

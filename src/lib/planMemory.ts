@@ -74,7 +74,7 @@ export function extractPlanSummary(
   const methodsFromMacro: string[] = macro?.selectedMethods ?? [];
   const methodsFromManual: string[] =
     (macro?.manuallyAddedMethods ?? []).map(
-      (m: { name?: string; method?: string }) => m.name ?? m.method ?? '',
+      (m: { methodId?: string; name?: string; method?: string }) => m.methodId ?? m.name ?? m.method ?? '',
     ).filter(Boolean);
   const methods_used = [...new Set([...methodsFromMacro, ...methodsFromManual])];
 

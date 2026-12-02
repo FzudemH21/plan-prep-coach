@@ -25,15 +25,7 @@ import { useCalendarEvents, CalendarEvent } from '@/hooks/useCalendarEvents';
 import { useParametersDataV2 } from '@/hooks/useParametersDataV2';
 import { AthletePerformanceParameter } from '@/types/athlete';
 
-interface ExerciseDistribution {
-  exerciseId: string;
-  exerciseName: string;
-  methodId: string;
-  categoryName: string;
-  subCategory?: string;
-  dayDate: string;
-  sessionIndex: number;
-}
+type ExerciseDistribution = import('@/types/microcycle-planning').ExerciseDistribution;
 
 interface TrainingDay {
   date: string;

@@ -3,7 +3,8 @@ import { parseMeasuredNumber } from '@/utils/latestParameterValue';
 import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { addDays, format, startOfWeek, endOfWeek, addWeeks, subWeeks, eachDayOfInterval, isSameMonth, isWithinInterval } from 'date-fns';
 import { parseDateStr } from '@/utils/dateUtils';
-import { useCalendarGrid, groupDaysIntoWeeks } from '@/hooks/useCalendarGrid';
+import { useCalendarGrid, groupDaysIntoWeeks, type CalendarViewMode as ViewMode } from '@/hooks/useCalendarGrid';
+import type { SessionSection } from '@/types/microcycle-planning';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -2662,10 +2663,10 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
             ? shiftDailyIntensityDates(sourceDailyIntensity, normalizedOriginalStart, normalizedNewStart)
             : [];
             
-          const shiftedSections = program.sessionSections
+          const shiftedSections: SessionSection[] = program.sessionSections
             ? Array.isArray(program.sessionSections)
               ? shiftSessionSectionDates(program.sessionSections, normalizedOriginalStart, normalizedNewStart)
-              : program.sessionSections
+              : program.sessionSections as unknown as SessionSection[]
             : [];
             
           const shiftedSupersets = program.supersets
@@ -2856,7 +2857,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
               intensity: td.intensity,
               mesocycleId: td.mesocycleId,
               microcycleId: td.microcycleId,
-            }));
+            })) as typeof filteredDailyIntensity;
           }
 
           // CLAMP: off-intensity days must have 0 sessions.
@@ -3074,7 +3075,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                 newAssignment,
                 dataToSave.trainingDays,
                 dataToSave.exerciseDistribution,
-                program.name ?? program.wizardData?.planName ?? 'Training Plan',
+                program.name ?? (program as { wizardData?: { planName?: string } }).wizardData?.planName ?? 'Training Plan',
                 dataToSave.parameterValues || {},
                 dataToSave.sessionSections,
                 toolboxData?.entries,

@@ -530,7 +530,7 @@ export function DocumentsSection() {
                 });
               }
               if (ragFailed.length > 0) {
-                const reasons = ragFailed.map((r) => !r.success ? (r.message ?? r.reason) : '').filter(Boolean).join('; ');
+                const reasons = ragFailed.map((r) => 'reason' in r ? (r.message ?? r.reason) : '').filter(Boolean).join('; ');
                 console.error('[RAG] Ingestion failed:', reasons);
                 toast({
                   title: 'Indexing failed',

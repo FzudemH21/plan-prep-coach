@@ -93,7 +93,7 @@ export default function AthleteDatabase() {
       if (pd.birthday !== undefined && pd.birthday !== athlete.birthday)
         patch.birthday = pd.birthday ?? null;
       if (pd.sex !== undefined && pd.sex !== athlete.sex)
-        patch.sex = pd.sex ?? null;
+        patch.sex = (pd.sex ?? null) as Athlete['sex'];
       const pdSport = pd.sports?.[0] ?? null;
       if (pdSport !== athlete.sport) patch.sport = pdSport;
       if (pd.team !== undefined && pd.team !== athlete.team)
@@ -101,7 +101,7 @@ export default function AthleteDatabase() {
       if (pd.occupation !== undefined && pd.occupation !== athlete.occupation)
         patch.occupation = pd.occupation ?? null;
       if (pd.dailyActivityLevel !== undefined && pd.dailyActivityLevel !== athlete.dailyActivityLevel)
-        patch.dailyActivityLevel = pd.dailyActivityLevel ?? null;
+        patch.dailyActivityLevel = (pd.dailyActivityLevel ?? null) as Athlete['dailyActivityLevel'];
 
       if (Object.keys(patch).length > 0) {
         // Call updateAthlete directly — bypass handleUpdateAthlete to avoid

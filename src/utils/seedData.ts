@@ -640,7 +640,7 @@ export function loadDemoPlan2026(): unknown {
       pdb = { parameters: [], interactions: [], parameterMethods: [], lastUpdated: now };
     }
     if (!pdb.parameters.find((p) => p.id === D2_PARAM_ID)) {
-      pdb.parameters.push({ id: D2_PARAM_ID, name: '100m Sprint Zeit', unit: 's', category: 'speed', createdAt: now });
+      (pdb.parameters as Record<string, unknown>[]).push({ id: D2_PARAM_ID, name: '100m Sprint Zeit', unit: 's', category: 'speed', createdAt: now });
       pdb.lastUpdated = now;
       localStorage.setItem('parameters-database-v2', JSON.stringify(pdb));
     }
@@ -661,7 +661,7 @@ export function loadDemoPlan2026(): unknown {
     if (existing) {
       athleteId = existing.id;
     } else if (!adb.athletes.find((a) => a.id === D2_ATHLETE_ID)) {
-      adb.athletes.unshift({
+      (adb.athletes as Record<string, unknown>[]).unshift({
         id: D2_ATHLETE_ID,
         firstName: 'Alex',
         middleName: null,

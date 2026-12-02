@@ -43,7 +43,7 @@ export interface AthleteFormulaData {
 interface TrainingDay {
   date: string;
   intensity: string;
-  sessions: number;
+  sessions?: number;
   sessionNames?: string[];
   /** Each session's notes as saved in the plan (athlete calendar) */
   sessionNotes?: string[];
@@ -139,7 +139,8 @@ export interface SessionSummary {
   originalDate?: string;
 }
 
-interface ExerciseEntry {
+/** What a caller hands over per exercise (the plan's ExerciseDistribution fits it) */
+interface ExerciseEntryInput {
   id: string;
   exerciseId: string;
   /** The method's periodization session chosen by the coach (0-based) — see ExerciseDistribution */
@@ -154,8 +155,9 @@ interface ExerciseEntry {
   sectionId?: string;
   notes?: string;
   isCircuit?: boolean;
-  [key: string]: unknown;
 }
+/** Inside the sync: the entry with all its other fields (plan values, overrides, circuit data …) */
+type ExerciseEntry = ExerciseEntryInput & { [key: string]: unknown };
 
 interface SessionSectionEntry {
   id: string;
@@ -311,7 +313,7 @@ export async function syncAthleteSchedule(
   connectionId: string,
   assignment: AthleteCalendarAssignment,
   trainingDays: TrainingDay[],
-  exercises: ExerciseEntry[],
+  exercisesIn: ExerciseEntryInput[],
   programName: string,
   paramValues?: ParamValues,
   sessionSections?: SessionSectionEntry[],
@@ -322,6 +324,7 @@ export async function syncAthleteSchedule(
   athleteFormulaData?: AthleteFormulaData,
 ): Promise<void> {
   if (!connectionId || trainingDays.length === 0) return;
+  const exercises = exercisesIn as ExerciseEntry[];
 
   console.log(`[syncAthleteSchedule] ▶ start | connectionId=${connectionId} | trainingDays=${trainingDays.length} | exercises=${exercises.length} | paramKeys=${Object.keys(paramValues ?? {}).length}`);
 
@@ -897,10 +900,10 @@ export async function syncAthleteSchedule(
   // reached the athlete app as an empty session on every rest day
   const daysWithExercises = new Set(exercises.map(ex => ex.dayDate));
   const rows = trainingDays
-    .filter(td => td.isTrainingDay && td.sessions > 0)
+    .filter(td => td.isTrainingDay && (td.sessions ?? 0) > 0)
     .filter(td => !(isRestIntensity(td.intensity) && !daysWithExercises.has(td.date)))
     .map(td => {
-      const sessionCount = td.sessions;
+      const sessionCount = td.sessions ?? 0;
       const sessions: SessionSummary[] = Array.from({ length: sessionCount }, (_, i) => {
         const exercisesForSession: ExerciseSummary[] = exercises
           .filter(ex => ex.dayDate === td.date && ex.sessionIndex === i)
@@ -968,7 +971,7 @@ export async function syncAthleteSchedule(
               restParamName,
               // Interval timer in the athlete app (e.g. HIIT) — undefined for other methods / circuits
               interval: ex.isCircuit ? undefined : intervalForMethod(ex.methodId),
-              eachSide: ex.eachSide ?? false,
+              eachSide: (ex.eachSide as boolean | undefined) ?? false,
               planSignature: fingerprint(planned.planSource, String(ex.notes ?? '')),
             };
           });

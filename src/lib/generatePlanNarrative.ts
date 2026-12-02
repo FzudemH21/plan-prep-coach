@@ -108,7 +108,7 @@ function buildPrompt(program: TrainingProgram, mesos: RawMeso[], opts: Narrative
   const methods = [
     ...(macro?.selectedMethods ?? []),
     ...((macro?.manuallyAddedMethods ?? []).map(
-      (m: { name?: string; method?: string }) => m.name ?? m.method ?? ""
+      (m: { methodId?: string; name?: string; method?: string }) => m.methodId ?? m.name ?? m.method ?? ""
     )),
   ].filter(Boolean).join(", ");
 

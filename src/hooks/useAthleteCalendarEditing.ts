@@ -190,7 +190,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
 
           // Use stored day intensity if available, otherwise fall back to meso/micro intensity
           const storedIntensity = intensityLookup.get(dateString);
-          const intensity: IntensityLevel = storedIntensity || (meso.intensity || micro.intensity || 'moderate') as IntensityLevel;
+          const intensity: IntensityLevel = storedIntensity || (meso.intensity || micro.intensity || '5') as IntensityLevel;
 
           days.push({
             date: dateString,
@@ -383,8 +383,8 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
               sessions: count as number,
               sessionNames: Array.from({ length: count as number }, (_, i) => `Session ${i + 1}`),
               isTrainingDay: true,
-              intensity: 'moderate' as IntensityLevel,
-            });
+              intensity: '5' as IntensityLevel,
+            } as TrainingDay);
           }
         }
         const days = extraDays.length > 0 ? [...rawDays, ...extraDays] : rawDays;
@@ -602,8 +602,8 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         sessions: 1,
         sessionNames: ['Session 1'],
         isTrainingDay: true,
-        intensity: 'moderate' as IntensityLevel,
-      }];
+        intensity: '5' as IntensityLevel,
+      } as TrainingDay];
     });
 
     // Mirror the intensity reset in dailyIntensityData so the display
@@ -611,7 +611,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     setDailyIntensityData(prev =>
       prev.map(di =>
         di.date === dayDate && isRestIntensity(di.intensity)
-          ? { ...di, intensity: 'moderate' as IntensityLevel }
+          ? { ...di, intensity: '5' as IntensityLevel }
           : di
       )
     );
@@ -845,7 +845,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       const sourceDay = trainingDays.find(d => d.date === sourceDayDate);
       const sourceDayIntensity = dailyIntensityData.find(d => d.date === sourceDayDate)?.intensity || 
         sourceDay?.intensity || 
-        'moderate';
+        '5';
 
       // Preserve the session's original intensity (or fall back to source day intensity)
       const movedIntensity = newIntensities[sourceKey] || sourceDayIntensity;
@@ -1096,7 +1096,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
 
     // FIX: Use merge logic to ensure target day exists (for pasting outside range)
     const targetDateObj = new Date(targetDate);
-    const intensity = copiedSession.sourceIntensity || ('moderate' as IntensityLevel);
+    const intensity = copiedSession.sourceIntensity || '5' as IntensityLevel;
 
     setTrainingDays(prev => {
       const updated = [...prev];
@@ -1478,7 +1478,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
     }
 
     const targetDateObj = new Date(targetDate + 'T12:00:00');
-    const intensity = copiedDay.intensity || ('moderate' as IntensityLevel);
+    const intensity = copiedDay.intensity || '5' as IntensityLevel;
     // Names and notes of the copied sessions — at their new positions after the day's own sessions
     const copiedNameAt = (pastedIdx: number) => copiedDay.sessionNames?.[pastedIdx - sessionOffset];
     const copiedNoteAt = (pastedIdx: number) => copiedDay.sessionNotes?.[pastedIdx - sessionOffset] ?? '';
@@ -1751,7 +1751,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       // FIX: Copy intensity from source training day, not target
       const existingDay = trainingDays.find(d => d.date === targetDayDate);
       const sourceTrainingDay = copiedWeek.trainingDays.find(td => td.date === sourceDayDate);
-      const copiedIntensity = sourceTrainingDay?.intensity || ('moderate' as IntensityLevel);
+      const copiedIntensity = sourceTrainingDay?.intensity || '5' as IntensityLevel;
 
       // The day's own sessions keep their names; the pasted ones bring theirs (and their notes)
       const newNames = [...(existingDay?.sessionNames || [])].slice(0, sessionOffset);
@@ -1795,7 +1795,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
             dayOfWeek: update.dayOfWeek ?? new Date(date + 'T12:00:00').getDay(),
             dayName: update.dayName ?? format(new Date(date + 'T12:00:00'), 'EEEE'),
             isTrainingDay: true,
-            intensity: update.intensity ?? ('moderate' as IntensityLevel),
+            intensity: update.intensity ?? '5' as IntensityLevel,
             sessions: update.sessions ?? 1,
             sessionNames: update.sessionNames ?? ['Session 1'],
             ...(update.sessionNotes ? { sessionNotes: update.sessionNotes } : {}),
@@ -2261,7 +2261,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
           // Find the day's current intensity
           const dayIntensity = dailyIntensityData.find(d => d.date === dayDate)?.intensity
             || trainingDays.find(d => d.date === dayDate)?.intensity
-            || ('moderate' as IntensityLevel);
+            || '5' as IntensityLevel;
 
           // Ensure each session has an intensity entry (if missing)
           for (let sessionIdx = 0; sessionIdx < sessionCount; sessionIdx++) {
@@ -2504,7 +2504,7 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
         isTestDay: false,
         isEventDay: false,
         isTrainingDay: daySessions > 0,
-        intensity: 'moderate' as IntensityLevel,
+        intensity: '5' as IntensityLevel,
         sessions: daySessions,
         sessionNames: [],
       };

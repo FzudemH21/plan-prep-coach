@@ -1,5 +1,6 @@
 // Intensity is now the Borg CR10 scale (0–10). Re-exported from central utility.
-export type { BorgLevel as Intensity } from "@/utils/intensityScale";
+import type { BorgLevel } from "@/utils/intensityScale";
+export type Intensity = BorgLevel;
 
 export interface Microcycle {
   id: string;

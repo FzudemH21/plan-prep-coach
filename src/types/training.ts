@@ -2,7 +2,8 @@ export type DisplayMode = "step-by-step" | "macro" | "meso" | "micro";
 
 // IntensityLevel is now the Borg CR10 scale (0–10).
 // Legacy string values ("off", "easy" etc.) are migrated on load via migrateLegacyIntensity().
-export type { BorgLevel as IntensityLevel } from "@/utils/intensityScale";
+import type { BorgLevel } from "@/utils/intensityScale";
+export type IntensityLevel = BorgLevel;
 
 export interface AthleteInfo {
   id: string;

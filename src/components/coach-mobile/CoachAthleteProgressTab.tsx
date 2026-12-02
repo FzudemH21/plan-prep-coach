@@ -812,9 +812,9 @@ export function CoachAthleteProgressTab({ athleteId, connectionId }: Props) {
         <MetricDetail
           item={selectedBio}
           onBack={() => setSelectedBioId(null)}
-          onAddValue={async (value, date, note) =>
-            addBiometricValue(selectedBioObj.id, value, new Date(date + 'T12:00:00').toISOString(), note || undefined)
-          }
+          onAddValue={async (value, date, note) => {
+            await addBiometricValue(selectedBioObj.id, value, new Date(date + 'T12:00:00').toISOString(), note || undefined);
+          }}
         />
       )}
 
