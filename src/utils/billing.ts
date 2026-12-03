@@ -1,0 +1,305 @@
+/**
+ * Billing (2026-12-03): what a client gets and pays — the organization's price list, packages per
+ * client (line items, the period the app access covers, the invoices to send) and the app access
+ * that follows from them.
+ *
+ * Invoices themselves are written in the invoicing tool (e.g. Lexware); the app only knows what is
+ * due, its number and whether it has been paid. Amounts are gross (incl. VAT), in cents.
+ *
+ * Access rule (the same in the database function app_access, supabase/migrations/20261203_billing.sql):
+ * - no package with a period, or before the first one starts → open (as before)
+ * - the coach's choice "Always on" / "Paused" wins
+ * - otherwise paused GRACE_DAYS after the last started period ended, or GRACE_DAYS after an issued
+ *   invoice's due date when it is still unpaid
+ */
+import { addDays, addMonths, differenceInCalendarMonths, format, parseISO } from 'date-fns';
+
+export const GRACE_DAYS = 14;
+/** Payment term suggested when an invoice is marked as sent */
+export const PAYMENT_TERM_DAYS = 14;
+/** An invoice shows under "To invoice" this many days before its date */
+export const INVOICE_LEAD_DAYS = 7;
+export const DEFAULT_TAX_RATE = 19;
+
+export interface PriceItem {
+  id: string;
+  name: string;
+  /** e.g. "session", "month", "plan" */
+  unit: string;
+  /** Gross per unit, cents */
+  price: number;
+  taxRate: number;
+  archived?: boolean;
+}
+
+export interface PackageItem {
+  id: string;
+  priceItemId?: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  /** Gross per unit, cents */
+  price: number;
+  taxRate: number;
+}
+
+export interface PackageInvoice {
+  id: string;
+  label: string;
+  /** Gross, cents */
+  amount: number;
+  /** When it should be sent (yyyy-MM-dd) */
+  issueOn: string;
+  /** Number from the invoicing tool — set when sent */
+  number?: string;
+  issuedAt?: string;
+  dueDate?: string;
+  paidAt?: string;
+}
+
+export interface BillingPackage {
+  id: string;
+  title: string;
+  /** The period the app access covers (yyyy-MM-dd) */
+  accessFrom: string;
+  accessUntil: string;
+  items: PackageItem[];
+  invoices: PackageInvoice[];
+  note?: string;
+  createdAt: string;
+  deletedAt?: string;
+}
+
+export type AccessMode = 'auto' | 'on' | 'paused';
+
+export interface ClientBilling {
+  packages: BillingPackage[];
+  accessMode?: AccessMode;
+}
+
+export interface BillingData {
+  prices: PriceItem[];
+  clients: Record<string, ClientBilling>;
+}
+
+export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export const todayStr = () => format(new Date(), 'yyyy-MM-dd');
+const d = (s: string) => parseISO(`${s}T12:00:00`);
+export const plusDays = (s: string, n: number) => format(addDays(d(s), n), 'yyyy-MM-dd');
+export const formatDate = (s: string | undefined) => (s ? format(d(s), 'd MMM yyyy') : '');
+
+const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+export const formatMoney = (cents: number) => euro.format(cents / 100);
+
+/** "12,50" / "12.5" → 1250 (null when not a number) */
+export function parseMoney(text: string): number | null {
+  const clean = text.trim().replace(/\s|€/g, '');
+  if (!clean) return null;
+  // "1.234,56" → "1234.56"; "1234,5" → "1234.5"
+  const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
+  const value = Number(normalized);
+  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
+}
+
+export const moneyInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+
+export const itemTotal = (item: PackageItem) => Math.round(item.quantity * item.price);
+export const packageTotal = (pkg: Pick<BillingPackage, 'items'>) => pkg.items.reduce((sum, i) => sum + itemTotal(i), 0);
+
+/** The VAT contained in the package's gross total */
+export function packageVat(pkg: Pick<BillingPackage, 'items'>): number {
+  return pkg.items.reduce((sum, i) => {
+    const gross = itemTotal(i);
+    return sum + (gross - Math.round(gross / (1 + i.taxRate / 100)));
+  }, 0);
+}
+
+/** Months of a period, e.g. 1 Jan – 31 Mar → 3 (at least 1) */
+export function monthsOf(from: string, until: string): number {
+  if (!from || !until || until < from) return 1;
+  const a = d(from), b = d(until);
+  const full = differenceInCalendarMonths(b, a);
+  return Math.max(1, full + (b.getDate() >= a.getDate() ? 1 : 0));
+}
+
+/** The invoices for a total: one, or one per month of the period (the cents left over on the first) */
+export function buildInvoices(total: number, mode: 'single' | 'monthly', from: string, until: string): PackageInvoice[] {
+  const start = from || todayStr();
+  if (mode === 'single') {
+    return [{ id: newId('inv'), label: 'Invoice', amount: total, issueOn: start }];
+  }
+  const n = monthsOf(start, until);
+  const base = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) => ({
+    id: newId('inv'),
+    label: `Instalment ${i + 1} of ${n}`,
+    amount: base + (i === 0 ? total - base * n : 0),
+    issueOn: format(addMonths(d(start), i), 'yyyy-MM-dd'),
+  }));
+}
+
+export type InvoiceStatus = 'planned' | 'to-invoice' | 'open' | 'overdue' | 'paid';
+
+export function invoiceStatus(inv: PackageInvoice, today = todayStr()): InvoiceStatus {
+  if (inv.paidAt) return 'paid';
+  if (inv.number || inv.issuedAt) return inv.dueDate && inv.dueDate < today ? 'overdue' : 'open';
+  return inv.issueOn <= plusDays(today, INVOICE_LEAD_DAYS) ? 'to-invoice' : 'planned';
+}
+
+export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
+  planned: 'Planned',
+  'to-invoice': 'To invoice',
+  open: 'Sent',
+  overdue: 'Overdue',
+  paid: 'Paid',
+};
+
+export const livePackages = (client: ClientBilling | undefined) =>
+  (client?.packages ?? []).filter(p => !p.deletedAt);
+
+/** The package covering today, else the next one starting, else the last one */
+export function currentPackage(client: ClientBilling | undefined, today = todayStr()): BillingPackage | null {
+  const pkgs = livePackages(client).slice().sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
+  return pkgs.find(p => p.accessFrom <= today && today <= p.accessUntil)
+    ?? pkgs.find(p => p.accessFrom > today)
+    ?? pkgs[pkgs.length - 1]
+    ?? null;
+}
+
+export type AccessState =
+  /** Not tied to a package (none yet, or before the first one starts) */
+  | { state: 'open' }
+  | { state: 'on' }
+  | { state: 'active'; until: string }
+  /** Period ended or an invoice is overdue — paused on `pausesOn` */
+  | { state: 'grace'; reason: 'ended' | 'unpaid'; until: string; pausesOn: string }
+  | { state: 'paused'; reason: 'ended' | 'unpaid' | 'coach'; since?: string };
+
+/** The client's app access today (mirrors the database function app_access) */
+export function accessState(client: ClientBilling | undefined, today = todayStr()): AccessState {
+  const mode = client?.accessMode ?? 'auto';
+  if (mode === 'on') return { state: 'on' };
+  if (mode === 'paused') return { state: 'paused', reason: 'coach' };
+  const pkgs = livePackages(client).filter(p => p.accessFrom && p.accessUntil);
+  if (pkgs.length === 0) return { state: 'open' };
+  const firstFrom = pkgs.reduce((m, p) => (p.accessFrom < m ? p.accessFrom : m), pkgs[0].accessFrom);
+  if (today < firstFrom) return { state: 'open' };
+  const coverUntil = pkgs.filter(p => p.accessFrom <= today)
+    .reduce((m, p) => (p.accessUntil > m ? p.accessUntil : m), '');
+
+  // Unpaid: the earliest due date of an issued, unpaid invoice that has passed
+  const dues = pkgs.flatMap(p => p.invoices)
+    .filter(i => (i.number || i.issuedAt) && !i.paidAt && i.dueDate && i.dueDate < today)
+    .map(i => i.dueDate as string)
+    .sort();
+  const endedPause = plusDays(coverUntil, GRACE_DAYS);
+  const unpaidPause = dues.length ? plusDays(dues[0], GRACE_DAYS) : null;
+
+  if (today > endedPause) return { state: 'paused', reason: 'ended', since: plusDays(endedPause, 1) };
+  if (unpaidPause && today > unpaidPause) return { state: 'paused', reason: 'unpaid', since: plusDays(unpaidPause, 1) };
+  if (unpaidPause) return { state: 'grace', reason: 'unpaid', until: coverUntil, pausesOn: plusDays(unpaidPause, 1) };
+  if (today > coverUntil) return { state: 'grace', reason: 'ended', until: coverUntil, pausesOn: plusDays(endedPause, 1) };
+  return { state: 'active', until: coverUntil };
+}
+
+/** Short text for the coach, e.g. "Active until 31 Mar 2027" */
+export function accessLabel(a: AccessState): string {
+  switch (a.state) {
+    case 'open': return 'Not tied to a package';
+    case 'on': return 'Always on';
+    case 'active': return `Active until ${formatDate(a.until)}`;
+    case 'grace': return a.reason === 'unpaid'
+      ? `Invoice overdue · pauses on ${formatDate(a.pausesOn)}`
+      : `Period ended · pauses on ${formatDate(a.pausesOn)}`;
+    case 'paused': return a.reason === 'coach' ? 'Paused by you'
+      : a.reason === 'unpaid' ? 'Paused · invoice overdue' : 'Paused · period ended';
+  }
+}
+
+/** Badge colours for an access state */
+export function accessBadgeClass(a: AccessState): string {
+  switch (a.state) {
+    case 'active': case 'on': return 'bg-emerald-100 text-emerald-800 border-transparent';
+    case 'grace': return 'bg-amber-100 text-amber-800 border-transparent';
+    case 'paused': return 'bg-red-100 text-red-800 border-transparent';
+    default: return 'bg-muted text-muted-foreground border-transparent';
+  }
+}
+
+/** "RE-001 · sent 3 Jan · due 17 Jan" / "planned for 1 Feb" */
+export function invoiceDetail(inv: PackageInvoice): string {
+  if (inv.paidAt) return [inv.number, `paid ${formatDate(inv.paidAt)}`].filter(Boolean).join(' · ');
+  if (inv.number || inv.issuedAt) {
+    return [inv.number, inv.issuedAt && `sent ${formatDate(inv.issuedAt)}`, inv.dueDate && `due ${formatDate(inv.dueDate)}`]
+      .filter(Boolean).join(' · ');
+  }
+  return `to send on ${formatDate(inv.issueOn)}`;
+}
+
+/** The line items as text, for typing an invoice into the invoicing tool */
+export function packageAsText(pkg: BillingPackage, athleteName: string): string {
+  const lines = pkg.items.map(i =>
+    `${i.quantity} × ${i.name}${i.unit ? ` (${i.unit})` : ''} à ${formatMoney(i.price)} = ${formatMoney(itemTotal(i))}`);
+  return [
+    `${athleteName} · ${pkg.title}`,
+    `Period: ${formatDate(pkg.accessFrom)} – ${formatDate(pkg.accessUntil)}`,
+    ...lines,
+    `Total ${formatMoney(packageTotal(pkg))} (incl. ${formatMoney(packageVat(pkg))} VAT)`,
+  ].join('\n');
+}
+
+// ── Stored format ────────────────────────────────────────────────────────────
+
+const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
+const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const optStr = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+export function normalizePrices(raw: unknown): PriceItem[] {
+  return arr(raw).map(obj).filter(p => typeof p.id === 'string').map(p => ({
+    id: p.id as string,
+    name: str(p.name),
+    unit: str(p.unit),
+    price: num(p.price),
+    taxRate: num(p.taxRate, DEFAULT_TAX_RATE),
+    ...(p.archived === true ? { archived: true } : {}),
+  }));
+}
+
+export function normalizeClient(raw: unknown): ClientBilling {
+  const c = obj(raw);
+  const mode = c.accessMode === 'on' || c.accessMode === 'paused' ? c.accessMode : undefined;
+  return {
+    packages: arr(c.packages).map(obj).filter(p => typeof p.id === 'string').map(p => ({
+      id: p.id as string,
+      title: str(p.title),
+      accessFrom: str(p.accessFrom),
+      accessUntil: str(p.accessUntil),
+      items: arr(p.items).map(obj).map(i => ({
+        id: str(i.id) || newId('item'),
+        ...(optStr(i.priceItemId) ? { priceItemId: i.priceItemId as string } : {}),
+        name: str(i.name),
+        quantity: num(i.quantity, 1),
+        unit: str(i.unit),
+        price: num(i.price),
+        taxRate: num(i.taxRate, DEFAULT_TAX_RATE),
+      })),
+      invoices: arr(p.invoices).map(obj).map(i => ({
+        id: str(i.id) || newId('inv'),
+        label: str(i.label, 'Invoice'),
+        amount: num(i.amount),
+        issueOn: str(i.issueOn),
+        ...(optStr(i.number) ? { number: i.number as string } : {}),
+        ...(optStr(i.issuedAt) ? { issuedAt: i.issuedAt as string } : {}),
+        ...(optStr(i.dueDate) ? { dueDate: i.dueDate as string } : {}),
+        ...(optStr(i.paidAt) ? { paidAt: i.paidAt as string } : {}),
+      })),
+      ...(optStr(p.note) ? { note: p.note as string } : {}),
+      createdAt: str(p.createdAt),
+      ...(optStr(p.deletedAt) ? { deletedAt: p.deletedAt as string } : {}),
+    })),
+    ...(mode ? { accessMode: mode } : {}),
+  };
+}

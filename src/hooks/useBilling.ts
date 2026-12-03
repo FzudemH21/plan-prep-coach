@@ -1,0 +1,93 @@
+/**
+ * useBilling — the organization's price list and every client's packages (utils/billing.ts).
+ *
+ * Stored in Supabase, coach_records, store "billing": one row "_prices" (the price list) and one row
+ * "_a:<athlete>" per client (packages, access setting). The "_" keeps these rows out of "Recent
+ * changes". Members of the organization reach it with the rules of supabase/migrations/20261203_billing.sql:
+ * the price list everyone, a client's row whoever reaches the athlete.
+ */
+import { useCallback } from 'react';
+import { createRecordStore, useRecordStore } from '@/lib/recordStore';
+import { joinMap } from '@/lib/recordSplit';
+import {
+  normalizeClient, normalizePrices,
+  type AccessMode, type BillingData, type BillingPackage, type ClientBilling, type PriceItem,
+} from '@/utils/billing';
+
+const PRICES_ID = '_prices';
+const CLIENT_PREFIX = '_a:';
+
+function normalize(raw: unknown): BillingData {
+  const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const clients: Record<string, ClientBilling> = {};
+  const rawClients = r.clients && typeof r.clients === 'object' ? r.clients as Record<string, unknown> : {};
+  Object.entries(rawClients).forEach(([athleteId, c]) => { clients[athleteId] = normalizeClient(c); });
+  return { prices: normalizePrices(r.prices), clients };
+}
+
+export const billingStore = createRecordStore<BillingData>({
+  table: 'coach_records',
+  store: 'billing',
+  label: 'billing data',
+  // Client data: the organization's for members; empty until the first price or package
+  area: 'athletes',
+  sharedMayBeEmpty: true,
+  defaultValue: () => ({ prices: [], clients: {} }),
+  migrate: normalize,
+  split: data => {
+    const records: Record<string, unknown> = { [PRICES_ID]: { items: data.prices } };
+    Object.entries(data.clients).forEach(([athleteId, c]) => { records[CLIENT_PREFIX + athleteId] = c; });
+    return records;
+  },
+  join: records => normalize({
+    prices: (records[PRICES_ID] as { items?: unknown } | undefined)?.items,
+    clients: joinMap(records, CLIENT_PREFIX),
+  }),
+  // The app never removes a client's billing (packages are only marked as deleted)
+  guardedPrefix: id => id.startsWith(CLIENT_PREFIX) || id === PRICES_ID,
+  maxRemovalsPerSave: 0,
+  cacheKey: 'coach_records_billing_sb_cache',
+});
+
+/** Applies a change to the newest loaded data and saves it (nothing when not loaded yet) */
+async function update(change: (data: BillingData) => BillingData): Promise<void> {
+  const state = billingStore.getState();
+  if (state.status !== 'loaded') throw new Error('Billing data is still loading — nothing was saved');
+  await billingStore.save(change(state.data));
+}
+
+export function useBilling() {
+  const [data, , isLoading] = useRecordStore(billingStore);
+
+  const savePrices = useCallback((prices: PriceItem[]) => update(d => ({ ...d, prices })), []);
+
+  const updateClient = useCallback((athleteId: string, change: (c: ClientBilling) => ClientBilling) =>
+    update(d => ({
+      ...d,
+      clients: { ...d.clients, [athleteId]: change(d.clients[athleteId] ?? { packages: [] }) },
+    })), []);
+
+  const savePackage = useCallback((athleteId: string, pkg: BillingPackage) =>
+    updateClient(athleteId, c => ({
+      ...c,
+      packages: c.packages.some(p => p.id === pkg.id)
+        ? c.packages.map(p => (p.id === pkg.id ? pkg : p))
+        : [...c.packages, pkg],
+    })), [updateClient]);
+
+  /** Marked as deleted — kept in the data */
+  const deletePackage = useCallback((athleteId: string, packageId: string) =>
+    updateClient(athleteId, c => ({
+      ...c,
+      packages: c.packages.map(p => (p.id === packageId ? { ...p, deletedAt: new Date().toISOString() } : p)),
+    })), [updateClient]);
+
+  const setAccessMode = useCallback((athleteId: string, mode: AccessMode) =>
+    updateClient(athleteId, c => {
+      const next: ClientBilling = { ...c };
+      if (mode === 'auto') delete next.accessMode; else next.accessMode = mode;
+      return next;
+    }), [updateClient]);
+
+  return { data, isLoading, savePrices, savePackage, deletePackage, setAccessMode };
+}

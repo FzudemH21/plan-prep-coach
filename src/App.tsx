@@ -38,6 +38,7 @@ import NotFound from "./pages/NotFound";
 import OnboardingPage from "./pages/OnboardingPage";
 import CoachProfilePage from "./pages/CoachProfilePage";
 import CoachMessagesPage from "./pages/CoachMessagesPage";
+import BillingPage from "./pages/BillingPage";
 import SessionLibraryPage from "./pages/SessionLibraryPage";
 import PrintPreviewPage from "./pages/dev/PrintPreviewPage";
 import LoginPage from "./pages/LoginPage";
@@ -212,6 +213,7 @@ function AppRoutes() {
                   <Route path="/templates/program-templates" element={<ProgramTemplatesPage />} />
                   <Route path="/coach-profile" element={<CoachProfilePage />} />
                   <Route path="/messages" element={<CoachMessagesPage />} />
+                  <Route path="/billing" element={<BillingPage />} />
                   <Route path="/analytics" element={<div className="text-center py-12">Analytics coming soon...</div>} />
                   {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                   <Route path="*" element={<NotFound />} />

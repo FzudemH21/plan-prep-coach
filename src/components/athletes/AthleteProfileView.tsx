@@ -32,7 +32,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { Plus, Save, Trash2, X, Calendar, User, Mic, MicOff, Clock, Files, TrendingUp, Settings, BarChart2, Activity, MessageCircle, Send, Loader2, Paperclip, ImageIcon, Film, FileText, AlertTriangle, ClipboardList } from 'lucide-react';
+import { Plus, Save, Trash2, X, Calendar, User, Mic, MicOff, Clock, Files, TrendingUp, Settings, BarChart2, Activity, MessageCircle, Send, Loader2, Paperclip, ImageIcon, Film, FileText, AlertTriangle, ClipboardList, Receipt } from 'lucide-react';
 import { useSpeechInput } from '@/hooks/useSpeechInput';
 import {
   Athlete,
@@ -50,6 +50,7 @@ import {
 } from '@/types/athlete';
 import { AthleteCalendarView } from './AthleteCalendarView';
 import { AthleteDocumentsTab } from './AthleteDocumentsTab';
+import { AthleteServicesTab } from './AthleteServicesTab';
 import { AthletePerformanceTab } from './AthletePerformanceTab';
 import { AthleteSettingsTab } from './AthleteSettingsTab';
 import { AthleteAnalysisTab } from './AthleteAnalysisTab';
@@ -394,6 +395,10 @@ export function AthleteProfileView({
           <TabsTrigger value="documents" className="gap-2">
             <Files className="h-4 w-4" />
             Documents
+          </TabsTrigger>
+          <TabsTrigger value="services" className="gap-2">
+            <Receipt className="h-4 w-4" />
+            Services
           </TabsTrigger>
           <TabsTrigger value="analysis" className="gap-2">
             <BarChart2 className="h-4 w-4" />
@@ -917,6 +922,10 @@ export function AthleteProfileView({
 
         <TabsContent value="documents" className="flex-1 mt-0 min-h-0 overflow-y-auto">
             <AthleteDocumentsTab athleteId={athlete.id} />
+        </TabsContent>
+
+        <TabsContent value="services" className="flex-1 mt-0 min-h-0 overflow-y-auto">
+          <AthleteServicesTab athlete={athlete} />
         </TabsContent>
 
         <TabsContent value="anamnesis" className="flex-1 mt-0 min-h-0 flex flex-col p-1 pr-4">

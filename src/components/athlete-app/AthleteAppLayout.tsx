@@ -280,6 +280,25 @@ export function AthleteAppLayout() {
         </div>
       </div>
 
+      {/* App access from the coach's billing: paused → upcoming days hidden (history stays);
+          period ended → a note until it pauses */}
+      {connection?.appAccess.state === 'paused' && (
+        <div className="shrink-0 mx-3 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 flex gap-2.5">
+          <Lock className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-amber-900">{t('athlete.access.pausedTitle')}</p>
+            <p className="text-xs text-amber-800 leading-relaxed">{t('athlete.access.pausedDesc')}</p>
+          </div>
+        </div>
+      )}
+      {connection?.appAccess.state === 'grace' && connection.appAccess.reason === 'ended' && connection.appAccess.until && (
+        <div className="shrink-0 mx-3 mt-3 rounded-lg border bg-muted/50 px-3 py-2.5">
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {t('athlete.access.endedNote', { date: format(parseISO(`${connection.appAccess.until}T12:00:00`), 'dd.MM.yyyy') })}
+          </p>
+        </div>
+      )}
+
       {/* Page content — relative so absolute-positioned pages (e.g. AthleteSessionPage) can fill this area exactly */}
       <div className="flex-1 min-h-0 overflow-y-auto relative">
         <Outlet context={{ todayCheckin, openCheckin: () => setCheckinOpen(true) }} />

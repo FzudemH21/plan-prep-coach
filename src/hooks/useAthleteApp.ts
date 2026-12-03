@@ -24,7 +24,36 @@ export interface AthleteConnection {
   /** True when the coach has archived the athlete — athlete app shows a soft-block screen. */
   isSuspended: boolean;
   profileData: AthleteProfileData;
+  /** App access from the client's packages (billing) — open when not tied to a package */
+  appAccess: AppAccess;
 }
+
+/** The app access from the coach's billing (database function app_access; utils/billing.ts) */
+export interface AppAccess {
+  state: 'open' | 'on' | 'active' | 'grace' | 'paused';
+  reason?: 'ended' | 'unpaid' | 'coach';
+  until?: string;
+  pausesOn?: string;
+}
+
+const OPEN_ACCESS: AppAccess = { state: 'open' };
+
+/** Any failure (function not added yet, network) → open: nobody loses access by mistake */
+async function fetchAppAccess(connectionId: string): Promise<AppAccess> {
+  try {
+    const { data, error } = await supabase.rpc('app_access', { p_connection: connectionId });
+    if (error || !data || typeof data !== 'object') return OPEN_ACCESS;
+    const a = data as Partial<AppAccess>;
+    const states: AppAccess['state'][] = ['open', 'on', 'active', 'grace', 'paused'];
+    if (!a.state || !states.includes(a.state)) return OPEN_ACCESS;
+    return { state: a.state, reason: a.reason, until: a.until, pausesOn: a.pausesOn };
+  } catch {
+    return OPEN_ACCESS;
+  }
+}
+
+const localDateStr = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export interface CircuitExerciseSummary {
   id: string;
@@ -219,6 +248,8 @@ export function useAthleteApp() {
 
   // Stores the active connection id so stable callbacks can access the latest value without stale closures.
   const connectionIdRef = useRef<string | null>(null);
+  // Access paused (billing): upcoming days are not shown — past days and logs stay
+  const accessRef = useRef<AppAccess>(OPEN_ACCESS);
 
   // Stable schedule-fetch function — reads connection id from ref so it never goes stale.
   // Called on initial load, Supabase Realtime events, and tab-visibility changes.
@@ -238,7 +269,9 @@ export function useAthleteApp() {
       .lte('date', localStr(toLocal))
       .order('date', { ascending: true });
     console.log(`[useAthleteApp] ✓ schedule refreshed: ${(schedData || []).length} rows`);
-    setSchedule((schedData || []).map(mapScheduleRow));
+    const rows = (schedData || []).map(mapScheduleRow);
+    const today = localDateStr(new Date());
+    setSchedule(accessRef.current.state === 'paused' ? rows.filter(r => r.date < today) : rows);
   }, []); // stable — reads from ref; setSchedule is a stable React dispatcher
 
   useEffect(() => {
@@ -293,7 +326,9 @@ export function useAthleteApp() {
           chatEnabled: ((connData.profile_data as AthleteProfileData)?.chatEnabled) ?? true,
           isSuspended: (connData.is_suspended as boolean) ?? false,
           profileData: (connData.profile_data as AthleteProfileData) ?? {},
+          appAccess: await fetchAppAccess(connData.id),
         };
+        accessRef.current = conn.appAccess;
         setConnection(conn);
 
         // Cache coach branding for the splash screen so it shows instantly on next open
@@ -356,6 +391,12 @@ export function useAthleteApp() {
         .maybeSingle();
       if (!data || cancelled) return;
       const profileData = (data.profile_data as AthleteProfileData) ?? {};
+      const appAccess = await fetchAppAccess(connId);
+      if (cancelled) return;
+      const wasPaused = accessRef.current.state === 'paused';
+      accessRef.current = appAccess;
+      // Paused or resumed meanwhile: the days shown change
+      if (wasPaused !== (appAccess.state === 'paused')) void refetchSchedule();
       setConnection(prev => prev && prev.id === connId ? {
         ...prev,
         weeksAhead: data.weeks_ahead ?? 4,
@@ -364,6 +405,7 @@ export function useAthleteApp() {
         chatEnabled: profileData.chatEnabled ?? true,
         isSuspended: (data.is_suspended as boolean) ?? false,
         profileData,
+        appAccess,
       } : prev);
     };
 

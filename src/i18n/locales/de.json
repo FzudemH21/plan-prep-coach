@@ -35,6 +35,7 @@
     "sessionLibrary": "Einheitenbibliothek",
     "exerciseLibraries": "Übungsbibliotheken",
     "chat": "Chat",
+    "billing": "Abrechnung",
     "analytics": "Analytik",
     "signOut": "Abmelden"
   },
@@ -361,7 +362,12 @@
       "title": "Konto entfernt",
       "desc": "Dein Athleten-Konto ist keinem Coach mehr zugeordnet. Bitte kontaktiere deinen Coach für eine neue Einladung."
     },
-    "signOut": "Abmelden"
+    "signOut": "Abmelden",
+    "access": {
+      "pausedTitle": "Dein Plan ist pausiert",
+      "pausedDesc": "Kommende Einheiten sind gerade ausgeblendet. Dein Verlauf bleibt sichtbar — bitte wende dich an deinen Coach.",
+      "endedNote": "Dein Planzeitraum ist am {{date}} abgelaufen. Sprich mit deinem Coach, um weiterzumachen."
+    }
   },
   "coachMobile": {
     "nav": {
@@ -941,11 +947,19 @@
       "until": "bis {{date}}"
     },
     "showAll": "Alle anzeigen ({{count}})",
-    "backup": { "title": "Backup & Wiederherstellen", "text": "Lade ein Backup aller Daten herunter oder hole gelöschte Programme zurück.", "open": "Öffnen" },
+    "backup": {
+      "title": "Backup & Wiederherstellen",
+      "text": "Lade ein Backup aller Daten herunter oder hole gelöschte Programme zurück.",
+      "open": "Öffnen"
+    },
     "activity": {
       "title": "Letzte Änderungen",
       "empty": "Noch keine Änderungen.",
-      "kinds": { "create": "Erstellt", "change": "Geändert", "restore": "Wiederhergestellt" }
+      "kinds": {
+        "create": "Erstellt",
+        "change": "Geändert",
+        "restore": "Wiederhergestellt"
+      }
     },
     "deletionLog": {
       "title": "Gelöschte Einträge",

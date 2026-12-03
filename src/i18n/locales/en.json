@@ -35,6 +35,7 @@
     "sessionLibrary": "Session Library",
     "exerciseLibraries": "Exercise Libraries",
     "chat": "Chat",
+    "billing": "Billing",
     "analytics": "Analytics",
     "signOut": "Sign out"
   },
@@ -361,7 +362,12 @@
       "title": "Account removed",
       "desc": "Your athlete account is no longer linked to a coach. Please contact your coach to receive a new invite."
     },
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "access": {
+      "pausedTitle": "Your plan is paused",
+      "pausedDesc": "Upcoming sessions are hidden for now. Your history stays available — please contact your coach.",
+      "endedNote": "Your plan period ended on {{date}}. Talk to your coach to continue."
+    }
   },
   "coachMobile": {
     "nav": {
@@ -941,11 +947,19 @@
       "until": "until {{date}}"
     },
     "showAll": "Show all ({{count}})",
-    "backup": { "title": "Backup & restore", "text": "Download a backup of all data, or bring back deleted programs.", "open": "Open" },
+    "backup": {
+      "title": "Backup & restore",
+      "text": "Download a backup of all data, or bring back deleted programs.",
+      "open": "Open"
+    },
     "activity": {
       "title": "Recent changes",
       "empty": "No changes yet.",
-      "kinds": { "create": "Created", "change": "Changed", "restore": "Restored" }
+      "kinds": {
+        "create": "Created",
+        "change": "Changed",
+        "restore": "Restored"
+      }
     },
     "deletionLog": {
       "title": "Deleted items",

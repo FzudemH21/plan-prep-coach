@@ -24,6 +24,7 @@ import {
   Library,
   LogOut,
   MessageCircle,
+  Receipt,
   Smartphone,
 } from "lucide-react";
 import { useAthleteConnections } from "@/hooks/useAthleteConnections";
@@ -310,6 +311,19 @@ export function NavigationSidebar({ open, onOpenChange }: NavigationSidebarProps
                 {totalUnread > 9 ? '9+' : totalUnread}
               </span>
             )}
+          </Button>
+
+          {/* Billing - standalone */}
+          <Button
+            variant="ghost"
+            className={cn(
+              "w-full justify-start h-10",
+              isActive("/billing") && "bg-accent text-accent-foreground font-medium"
+            )}
+            onClick={() => handleNavigate("/billing")}
+          >
+            <Receipt className="h-4 w-4 mr-2" />
+            {t('nav.billing')}
           </Button>
 
           {/* Analytics - standalone */}

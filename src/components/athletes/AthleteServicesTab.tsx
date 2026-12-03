@@ -1,0 +1,214 @@
+/**
+ * Services tab of an athlete: the client's packages (what they get, the period the app access
+ * covers, the invoices) and their app access. Data: hooks/useBilling.
+ */
+import { useMemo, useState } from 'react';
+import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import { useBilling } from '@/hooks/useBilling';
+import { PackageDialog } from '@/components/billing/PackageDialog';
+import { InvoiceLine } from '@/components/billing/InvoiceActions';
+import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
+import {
+  accessBadgeClass, accessLabel, accessState, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
+  packageVat, todayStr, type AccessMode, type BillingPackage, type PackageInvoice,
+} from '@/utils/billing';
+
+function PackageCard({ pkg, athleteName, onEdit, onDelete, onInvoiceChange }: {
+  pkg: BillingPackage;
+  athleteName: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  onInvoiceChange: (inv: PackageInvoice) => void;
+}) {
+  const { toast } = useToast();
+  const today = todayStr();
+  const phase = pkg.accessUntil < today ? 'Ended' : pkg.accessFrom > today ? 'Upcoming' : 'Current';
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(packageAsText(pkg, athleteName));
+      toast({ title: 'Line items copied' });
+    } catch {
+      toast({ title: 'Could not copy', variant: 'destructive' });
+    }
+  };
+
+  return (
+    <Card>
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold truncate">{pkg.title}</h3>
+              <Badge variant="outline" className={cn('font-normal', phase === 'Current' ? 'border-primary/40 text-primary' : 'text-muted-foreground')}>
+                {phase}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">App access {formatDate(pkg.accessFrom)} – {formatDate(pkg.accessUntil)}</p>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Package actions">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onEdit}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
+              <DropdownMenuItem onClick={copy}><Copy className="h-4 w-4 mr-2" />Copy line items</DropdownMenuItem>
+              <DropdownMenuItem onClick={onDelete} className="text-destructive"><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <div className="space-y-1">
+          {pkg.items.map(i => (
+            <div key={i.id} className="flex justify-between gap-3 text-sm">
+              <span className="min-w-0 truncate">
+                <span className="tabular-nums text-muted-foreground">{i.quantity} ×</span> {i.name}
+                {i.unit && <span className="text-muted-foreground"> · {formatMoney(i.price)} / {i.unit}</span>}
+              </span>
+              <span className="tabular-nums shrink-0">{formatMoney(itemTotal(i))}</span>
+            </div>
+          ))}
+          <div className="flex justify-between gap-3 text-sm pt-1 border-t">
+            <span className="font-medium">Total</span>
+            <span className="text-right">
+              <span className="font-semibold tabular-nums">{formatMoney(packageTotal(pkg))}</span>
+              <span className="text-xs text-muted-foreground tabular-nums"> · incl. {formatMoney(packageVat(pkg))} VAT</span>
+            </span>
+          </div>
+        </div>
+
+        {pkg.invoices.length > 0 && (
+          <div className="rounded-md bg-muted/40 px-3 py-1 divide-y">
+            {pkg.invoices.map(inv => <InvoiceLine key={inv.id} invoice={inv} onChange={onInvoiceChange} />)}
+          </div>
+        )}
+
+        {pkg.note && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{pkg.note}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
+  const { data, isLoading, savePackage, deletePackage, setAccessMode } = useBilling();
+  const { toast } = useToast();
+  const client = data.clients[athlete.id];
+  const athleteName = getAthleteDisplayName(athlete);
+  const [editing, setEditing] = useState<BillingPackage | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState<BillingPackage | null>(null);
+
+  const today = todayStr();
+  const access = accessState(client);
+  const { current, earlier } = useMemo(() => {
+    const pkgs = livePackages(client).slice().sort((a, b) => b.accessFrom.localeCompare(a.accessFrom));
+    return { current: pkgs.filter(p => p.accessUntil >= today), earlier: pkgs.filter(p => p.accessUntil < today) };
+  }, [client, today]);
+
+  const failed = (err: unknown) => toast({
+    title: 'Not saved', description: err instanceof Error ? err.message : undefined, variant: 'destructive',
+  });
+
+  const changeInvoice = (pkg: BillingPackage, inv: PackageInvoice) =>
+    savePackage(athlete.id, { ...pkg, invoices: pkg.invoices.map(i => (i.id === inv.id ? inv : i)) }).catch(failed);
+
+  const card = (pkg: BillingPackage) => (
+    <PackageCard
+      key={pkg.id}
+      pkg={pkg}
+      athleteName={athleteName}
+      onEdit={() => { setEditing(pkg); setDialogOpen(true); }}
+      onDelete={() => setDeleting(pkg)}
+      onInvoiceChange={inv => changeInvoice(pkg, inv)}
+    />
+  );
+
+  if (isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
+
+  return (
+    <div className="space-y-4 p-1 pr-4 max-w-3xl">
+      <Card>
+        <CardContent className="p-4 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">App access</div>
+            <Badge variant="outline" className={cn('mt-1 font-normal', accessBadgeClass(access))}>{accessLabel(access)}</Badge>
+          </div>
+          <Select
+            value={client?.accessMode ?? 'auto'}
+            onValueChange={v => setAccessMode(athlete.id, v as AccessMode).catch(failed)}
+          >
+            <SelectTrigger className="w-48 h-9"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">Follows packages</SelectItem>
+              <SelectItem value="on">Always on</SelectItem>
+              <SelectItem value="paused">Paused</SelectItem>
+            </SelectContent>
+          </Select>
+        </CardContent>
+      </Card>
+
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-semibold">Packages</h2>
+        <Button size="sm" className="gap-1.5" onClick={() => { setEditing(null); setDialogOpen(true); }}>
+          <Plus className="h-4 w-4" />New package
+        </Button>
+      </div>
+
+      {current.length === 0 && earlier.length === 0 && (
+        <p className="text-sm text-muted-foreground py-6 text-center">No packages yet.</p>
+      )}
+      {current.map(card)}
+
+      {earlier.length > 0 && (
+        <Collapsible defaultOpen={current.length === 0}>
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="sm" className="text-muted-foreground">Earlier packages ({earlier.length})</Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-4 pt-2">{earlier.map(card)}</CollapsibleContent>
+        </Collapsible>
+      )}
+
+      <PackageDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        initial={editing}
+        prices={data.prices}
+        onSave={pkg => savePackage(athlete.id, pkg).catch(err => { failed(err); throw err; })}
+      />
+
+      <AlertDialog open={!!deleting} onOpenChange={o => { if (!o) setDeleting(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{deleting?.title}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The package and its invoice list are removed from the app. Invoices in your invoicing tool are not affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (deleting) deletePackage(athlete.id, deleting.id).catch(failed); setDeleting(null); }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
