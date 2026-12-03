@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useAthleteApp, AthleteScheduleEntry, AthleteCalendarEvent, SessionLog } from '@/hooks/useAthleteApp';
 import { useAthleteTestResults, type TestResultRow } from '@/hooks/useAthleteTestResults';
 import { TestResultDialog, type TestResultTarget } from '@/components/athlete-app/TestResultDialog';
+import { groupSideTests, isTestDone, testLastText, testResultText, type GroupedTest } from '@/utils/sideTests';
 import { TestDetailsDialog } from '@/components/athlete-app/TestDetailsDialog';
 import { cn } from '@/lib/utils';
 import { eventRangeLabel } from '@/utils/eventRange';
@@ -161,14 +162,14 @@ function RestDayCard({ coachNote }: { coachNote?: string | null }) {
 function TestCard({
   ev,
   lastValue,
-  result,
+  resultText,
   onEnterResult,
   onShowDetails,
 }: {
-  ev: AthleteCalendarEvent;
+  ev: GroupedTest<AthleteCalendarEvent>;
   lastValue: string | null;
-  /** Result already entered for this test (null = none yet) */
-  result: TestResultRow | null;
+  /** Result already entered for this test, e.g. "5 cm" or "Left 5 cm · Right 6 cm" (null = none yet) */
+  resultText: string | null;
   onEnterResult?: (ev: AthleteCalendarEvent) => void;
   onShowDetails: (ev: AthleteCalendarEvent) => void;
 }) {
@@ -204,11 +205,11 @@ function TestCard({
           Test details
         </button>
       )}
-      {result ? (
+      {resultText ? (
         <div className="mt-2.5 flex items-center gap-2">
           <span className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-green-700 font-medium">
             <Check className="h-4 w-4 shrink-0" />
-            <span className="truncate">Result: {result.value}{ev.unit ? ` ${ev.unit}` : ''}</span>
+            <span className="truncate">Result: {resultText}</span>
           </span>
           {onEnterResult && (
             <button
@@ -272,20 +273,21 @@ function TodaySchedule({
   onShowTestDetails: (ev: AthleteCalendarEvent) => void;
 }) {
   const hasSessions = (entry?.sessions.length ?? 0) > 0;
-  const tests  = (entry?.events ?? []).filter(e => e.type === 'test');
+  // A test done on both sides is one test (Left / Right) — see groupSideTests
+  const tests  = groupSideTests((entry?.events ?? []).filter(e => e.type === 'test'));
   const events = (entry?.events ?? []).filter(e => e.type === 'event');
   // Coach note on a rest day: first event with notes (events are shown as cards too)
   const coachNote = !hasSessions && tests.length === 0 ? (events.find(e => e.notes)?.notes ?? null) : null;
 
   const [testsOpen, setTestsOpen] = useState(false);
-  const testsDone = tests.filter(ev => resultFor(ev.parameterId, today) !== null).length;
+  const testsDone = tests.filter(ev => isTestDone(ev, resultFor, today)).length;
 
   const testCards = tests.map(ev => (
     <TestCard
       key={ev.id}
       ev={ev}
-      lastValue={lastValueLabelFor(ev.parameterId, ev.unit)}
-      result={resultFor(ev.parameterId, today)}
+      lastValue={testLastText(ev, lastValueLabelFor)}
+      resultText={testResultText(ev, resultFor, today)}
       onEnterResult={onEnterTestResult}
       onShowDetails={onShowTestDetails}
     />
@@ -478,9 +480,13 @@ export default function AthleteTodayPage() {
     <>
       <TestResultDialog
         target={testTarget}
-        existing={testTarget ? resultFor(testTarget.ev.parameterId, testTarget.date) : null}
+        existing={testTarget && !testTarget.ev.sides ? resultFor(testTarget.ev.parameterId, testTarget.date) : null}
+        existingSides={testTarget?.ev.sides ? {
+          L: resultFor(testTarget.ev.sides.L.parameterId, testTarget.date),
+          R: resultFor(testTarget.ev.sides.R.parameterId, testTarget.date),
+        } : undefined}
         connectionId={connection?.id}
-        lastValueLabel={testTarget ? lastValueLabelFor(testTarget.ev.parameterId, testTarget.ev.unit) : null}
+        lastValueLabel={testTarget ? testLastText(testTarget.ev, lastValueLabelFor) : null}
         submitTestResult={submitTestResult}
         updateTestResult={updateTestResult}
         onSaved={markSaved}
@@ -488,7 +494,7 @@ export default function AthleteTodayPage() {
       />
       <TestDetailsDialog
         event={detailsEvent}
-        lastValueLabel={detailsEvent ? lastValueLabelFor(detailsEvent.parameterId, detailsEvent.unit) : null}
+        lastValueLabel={detailsEvent ? testLastText(detailsEvent, lastValueLabelFor) : null}
         onClose={() => setDetailsEvent(null)}
       />
 

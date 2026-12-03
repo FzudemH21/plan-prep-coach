@@ -12,6 +12,7 @@ import { Paperclip, X } from 'lucide-react';
 import type { AthleteCalendarEvent } from '@/hooks/useAthleteApp';
 import { MAX_ATTACHMENT_BYTES, uploadTestAttachments } from '@/utils/athleteUploads';
 import type { TestResultRow } from '@/hooks/useAthleteTestResults';
+import type { GroupedTest } from '@/utils/sideTests';
 
 const todayStr = () => {
   const d = new Date();
@@ -19,7 +20,8 @@ const todayStr = () => {
 };
 
 export interface TestResultTarget {
-  ev: AthleteCalendarEvent;
+  /** A test done on both sides comes as one (ev.sides): one field per side */
+  ev: GroupedTest<AthleteCalendarEvent>;
   /** yyyy-MM-dd the test is scheduled on */
   date: string;
 }
@@ -27,6 +29,7 @@ export interface TestResultTarget {
 export function TestResultDialog({
   target,
   existing,
+  existingSides,
   connectionId,
   lastValueLabel,
   submitTestResult,
@@ -37,6 +40,8 @@ export function TestResultDialog({
   target: TestResultTarget | null;
   /** The result already entered for this test — the dialog then edits it */
   existing: TestResultRow | null;
+  /** A test on both sides: the results already entered per side */
+  existingSides?: { L: TestResultRow | null; R: TestResultRow | null };
   connectionId: string | undefined;
   lastValueLabel: string | null;
   submitTestResult: (parameterId: string, value: string, recordedAt: string, note?: string, attachments?: string[], scheduledFor?: string) => Promise<{ id: string | null; attachmentsSaved: boolean }>;
@@ -45,6 +50,9 @@ export function TestResultDialog({
   onClose: () => void;
 }) {
   const [value, setValue] = useState('');
+  // A test on both sides: one value per side (value is not used then)
+  const [valueL, setValueL] = useState('');
+  const [valueR, setValueR] = useState('');
   const [note, setNote] = useState('');
   // Date the test was done — the scheduled day by default, changeable if entered late / done another day
   const [date, setDate] = useState('');
@@ -56,19 +64,43 @@ export function TestResultDialog({
 
   // Fresh form for every test opened (pre-filled when editing)
   useEffect(() => {
+    const first = existing ?? existingSides?.L ?? existingSides?.R ?? null;
     setValue(existing?.value ?? '');
-    setNote(existing?.note ?? '');
-    setDate(existing ? existing.recordedAt.slice(0, 10) : target?.date ?? '');
+    setValueL(existingSides?.L?.value ?? '');
+    setValueR(existingSides?.R?.value ?? '');
+    setNote(first?.note ?? '');
+    setDate(first ? first.recordedAt.slice(0, 10) : target?.date ?? '');
     setFiles([]);
     setFileError(null);
     setSaveError(null);
     setSaved(false);
-  }, [target?.ev.id, target?.date, existing?.id]);
+  }, [target?.ev.id, target?.date, existing?.id, existingSides?.L?.id, existingSides?.R?.id]);
 
   const ev = target?.ev;
+  const sides = ev?.sides;
+  const hasValue = sides ? !!(valueL.trim() || valueR.trim()) : !!value.trim();
+  const editing = sides ? !!(existingSides?.L || existingSides?.R) : !!existing;
+
+  /** Saves one value: changes the result already entered, else adds one */
+  const saveOne = async (
+    parameterId: string, val: string, prior: TestResultRow | null, recordedAt: string, uploaded: string[],
+  ): Promise<{ row: TestResultRow; attachmentsSaved: boolean }> => {
+    const noteText = note.trim() || undefined;
+    if (prior) {
+      const attachments = uploaded.length > 0 ? [...prior.attachments, ...uploaded] : undefined;
+      await updateTestResult(prior.id, { value: val, recordedAt, note: noteText, attachments });
+      return { row: { ...prior, value: val, recordedAt, note: noteText ?? null, attachments: attachments ?? prior.attachments }, attachmentsSaved: true };
+    }
+    const { id, attachmentsSaved } = await submitTestResult(parameterId, val, recordedAt, noteText, uploaded, target!.date);
+    return {
+      row: { id: id ?? `local-${Date.now()}-${parameterId}`, parameterId, value: val, recordedAt, note: noteText ?? null,
+        attachments: attachmentsSaved ? uploaded : [], scheduledFor: target!.date },
+      attachmentsSaved,
+    };
+  };
 
   const handleSave = async () => {
-    if (!target || !value.trim() || !target.ev.parameterId) return;
+    if (!target || !hasValue || !target.ev.parameterId) return;
     const parameterId = target.ev.parameterId;
     const resultDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : target.date;
     setSaving(true);
@@ -80,6 +112,26 @@ export function TestResultDialog({
       let failed: string[] = [];
       if (files.length > 0 && connectionId) {
         ({ paths: uploaded, failed } = await uploadTestAttachments(connectionId, parameterId, files));
+      }
+
+      if (sides) {
+        // Each side its own result (same date, note and attachments)
+        let attachmentsLost = false;
+        for (const [side, val] of [['L', valueL.trim()], ['R', valueR.trim()]] as const) {
+          const sideEv = sides[side];
+          if (!val || !sideEv.parameterId) continue;
+          const { row, attachmentsSaved } = await saveOne(sideEv.parameterId, val, existingSides?.[side] ?? null, recordedAt, uploaded);
+          if (uploaded.length > 0 && !attachmentsSaved) attachmentsLost = true;
+          onSaved(row);
+        }
+        if (attachmentsLost) failed = files.map(f => f.name);
+        setSaved(true);
+        if (failed.length > 0) {
+          setFileError(`Result saved, but ${failed.length === 1 ? 'this file' : 'these files'} couldn't be attached: ${failed.join(', ')}`);
+        } else {
+          setTimeout(onClose, 1200);
+        }
+        return;
       }
 
       let row: TestResultRow;
@@ -116,11 +168,53 @@ export function TestResultDialog({
     }
   };
 
+  /** The input matches the measure: a scale, own levels, pass / fail — or a number */
+  const renderInput = (val: string, setVal: (v: string) => void, autoFocus: boolean) => (
+    ev?.measure?.kind === 'scale' ? (
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-6 gap-1.5">
+          {Array.from({ length: (ev.measure.scaleMax ?? 10) - (ev.measure.scaleMin ?? 0) + 1 }, (_, i) => String((ev.measure?.scaleMin ?? 0) + i)).map(n => (
+            <button key={n} type="button" onClick={() => setVal(n)}
+              className={cn('h-11 rounded-lg border text-base font-medium tabular-nums active:scale-95',
+                val === n ? 'bg-primary text-primary-foreground border-primary' : 'bg-background border-input')}>
+              {n}
+            </button>
+          ))}
+        </div>
+        {(ev.measure.scaleMinLabel || ev.measure.scaleMaxLabel) && (
+          <p className="text-xs text-muted-foreground">
+            {ev.measure.scaleMin ?? 0} = {ev.measure.scaleMinLabel || '—'} · {ev.measure.scaleMax ?? 10} = {ev.measure.scaleMaxLabel || '—'}
+          </p>
+        )}
+      </div>
+    ) : ev?.measure?.kind === 'levels' || ev?.measure?.kind === 'passFail' ? (
+      <div className="space-y-1.5">
+        {(ev.measure.kind === 'levels' ? (ev.measure.levels ?? []) : ['Passed', 'Not passed']).map(level => (
+          <button key={level} type="button" onClick={() => setVal(level)}
+            className={cn('w-full min-h-[44px] rounded-lg border px-3 text-left text-sm font-medium active:scale-[0.98]',
+              val === level ? 'bg-primary text-primary-foreground border-primary' : 'bg-background border-input')}>
+            {level}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <Input
+        type="number"
+        inputMode="decimal"
+        placeholder="Enter value…"
+        value={val}
+        onChange={e => setVal(e.target.value)}
+        className="text-base h-11"
+        autoFocus={autoFocus}
+      />
+    )
+  );
+
   return (
     <Dialog open={!!target} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="w-[calc(100vw-32px)] max-w-[400px] rounded-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-base">{existing ? `Edit result · ${ev?.title ?? ''}` : ev?.title ?? 'Enter result'}</DialogTitle>
+          <DialogTitle className="text-base">{editing ? `Edit result · ${ev?.title ?? ''}` : ev?.title ?? 'Enter result'}</DialogTitle>
           {(ev?.targetValue || lastValueLabel) && (
             <DialogDescription className="space-y-0.5">
               {ev?.targetValue && (
@@ -132,50 +226,26 @@ export function TestResultDialog({
         </DialogHeader>
 
         <div className="space-y-4 mt-1">
-          <div>
-            <label className="text-sm font-medium mb-1.5 block">
-              Result{ev?.measure?.side ? ` · ${ev.measure.side === 'L' ? 'left side' : 'right side'}` : ''}{ev?.unit ? ` (${ev.unit})` : ''}
-            </label>
-            {/* The input matches the measure: a scale, own levels, pass / fail — or a number */}
-            {ev?.measure?.kind === 'scale' ? (
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-6 gap-1.5">
-                  {Array.from({ length: (ev.measure.scaleMax ?? 10) - (ev.measure.scaleMin ?? 0) + 1 }, (_, i) => String((ev.measure?.scaleMin ?? 0) + i)).map(n => (
-                    <button key={n} type="button" onClick={() => setValue(n)}
-                      className={cn('h-11 rounded-lg border text-base font-medium tabular-nums active:scale-95',
-                        value === n ? 'bg-primary text-primary-foreground border-primary' : 'bg-background border-input')}>
-                      {n}
-                    </button>
-                  ))}
+          {sides ? (
+            // One field per side
+            <div className="space-y-3">
+              {([['L', 'Left', valueL, setValueL], ['R', 'Right', valueR, setValueR]] as const).map(([side, label, val, setVal]) => (
+                <div key={side}>
+                  <label className="text-sm font-medium mb-1.5 block">
+                    {label}{ev?.unit ? ` (${ev.unit})` : ''}
+                  </label>
+                  {renderInput(val, setVal, side === 'L')}
                 </div>
-                {(ev.measure.scaleMinLabel || ev.measure.scaleMaxLabel) && (
-                  <p className="text-xs text-muted-foreground">
-                    {ev.measure.scaleMin ?? 0} = {ev.measure.scaleMinLabel || '—'} · {ev.measure.scaleMax ?? 10} = {ev.measure.scaleMaxLabel || '—'}
-                  </p>
-                )}
-              </div>
-            ) : ev?.measure?.kind === 'levels' || ev?.measure?.kind === 'passFail' ? (
-              <div className="space-y-1.5">
-                {(ev.measure.kind === 'levels' ? (ev.measure.levels ?? []) : ['Passed', 'Not passed']).map(level => (
-                  <button key={level} type="button" onClick={() => setValue(level)}
-                    className={cn('w-full min-h-[44px] rounded-lg border px-3 text-left text-sm font-medium active:scale-[0.98]',
-                      value === level ? 'bg-primary text-primary-foreground border-primary' : 'bg-background border-input')}>
-                    {level}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Input
-                type="number"
-                inputMode="decimal"
-                placeholder="Enter value…"
-                value={value}
-                onChange={e => setValue(e.target.value)}
-                className="text-base h-11"
-                autoFocus
-              />
-            )}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">
+                Result{ev?.measure?.side ? ` · ${ev.measure.side === 'L' ? 'left side' : 'right side'}` : ''}{ev?.unit ? ` (${ev.unit})` : ''}
+              </label>
+              {renderInput(value, setValue, true)}
+            </div>
+          )}
 
           <div>
             <label htmlFor="test-result-date" className="text-sm font-medium mb-1.5 block text-muted-foreground">
@@ -249,10 +319,10 @@ export function TestResultDialog({
 
           <Button
             className="w-full h-11"
-            disabled={!value.trim() || saving || saved}
+            disabled={!hasValue || saving || saved}
             onClick={handleSave}
           >
-            {saved ? '✓ Saved' : saving ? 'Saving…' : existing ? 'Save changes' : 'Save result'}
+            {saved ? '✓ Saved' : saving ? 'Saving…' : editing ? 'Save changes' : sides ? 'Save results' : 'Save result'}
           </Button>
           {saveError && <p className="text-xs text-destructive">{saveError}</p>}
         </div>

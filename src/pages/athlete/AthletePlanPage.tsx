@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Dumbbell, ChevronRight, ChevronLeft, ChevronDown, Activity, CalendarDays, CheckCircle2, GripVertical, ClipboardCheck, BedDouble, Check, Info, Pencil, Pause } from 'lucide-react';
 import { TestDetailsDialog } from '@/components/athlete-app/TestDetailsDialog';
 import { TestResultDialog, type TestResultTarget } from '@/components/athlete-app/TestResultDialog';
+import { groupSideTests, isTestDone, testLastText, testResultText, type GroupedTest } from '@/utils/sideTests';
 import { useAthleteTestResults, type TestResultRow } from '@/hooks/useAthleteTestResults';
 import { Card, CardContent } from '@/components/ui/card';
 import { DragDropContext, Droppable, Draggable, DropResult, DraggableProvidedDragHandleProps } from '@hello-pangea/dnd';
@@ -196,12 +197,11 @@ function DaySection({
   const { weekday, dateLabel } = formatDayHeader(dateStr);
   const hasSessions = (entry?.sessions.length ?? 0) > 0;
 
-  const dayTests = (entry?.events ?? []).filter(ev => ev.type === 'test');
+  // A test done on both sides is one test (Left / Right) — see groupSideTests
+  const dayTests = groupSideTests((entry?.events ?? []).filter(ev => ev.type === 'test'));
   const dayEvents = (entry?.events ?? []).filter(ev => ev.type !== 'test');
   const [testsOpen, setTestsOpen] = useState(false);
-  const testsWithResult = dayTests.filter(ev =>
-    resultFor(ev.parameterId, dateStr) !== null
-  ).length;
+  const testsWithResult = dayTests.filter(ev => isTestDone(ev, resultFor, dateStr)).length;
   const testWord = dayTests.length === 1 ? 'a test' : `${dayTests.length} tests`;
   const testsLabel = isToday
     ? `You have ${testWord} today!`
@@ -209,7 +209,7 @@ function DaySection({
       ? `${dayTests.length === 1 ? '1 test' : `${dayTests.length} tests`} on this day`
       : dayTests.length === 1 ? '1 scheduled test' : `${dayTests.length} scheduled tests`;
 
-  const renderEventCard = (ev: AthleteCalendarEvent) => (
+  const renderEventCard = (ev: GroupedTest<AthleteCalendarEvent>) => (
     <div
       key={ev.id}
       className={cn(
@@ -235,7 +235,7 @@ function DaySection({
             </p>
           )}
           {ev.type === 'test' && (() => {
-            const last = lastValueLabelFor(ev.parameterId, ev.unit);
+            const last = testLastText(ev, lastValueLabelFor);
             return last ? (
               <p className="text-amber-700 mt-0.5">
                 <span className="font-medium">Last:</span> {last}
@@ -259,14 +259,14 @@ function DaySection({
       )}
       {/* Enter result / locked result */}
       {ev.type === 'test' && ev.parameterId && (() => {
-        const result = resultFor(ev.parameterId, dateStr);
-        if (result) {
+        const resultText = testResultText(ev, resultFor, dateStr);
+        if (resultText) {
           // Done — the result with a way to change it
           return (
           <div className="mt-2 flex items-center gap-2">
             <span className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-green-700 font-medium">
               <Check className="h-4 w-4 shrink-0" />
-              <span className="truncate">Result: {result.value}{ev.unit ? ` ${ev.unit}` : ''}</span>
+              <span className="truncate">Result: {resultText}</span>
             </span>
             <button
               onClick={() => onEnterTestResult(ev, dateStr)}
@@ -582,16 +582,20 @@ export default function AthletePlanPage() {
       {/* Test details: instructions + video from the coach */}
       <TestDetailsDialog
         event={detailsEvent}
-        lastValueLabel={detailsEvent ? lastValueLabelFor(detailsEvent.parameterId, detailsEvent.unit) : null}
+        lastValueLabel={detailsEvent ? testLastText(detailsEvent, lastValueLabelFor) : null}
         onClose={() => setDetailsEvent(null)}
       />
 
       {/* Test result entry */}
       <TestResultDialog
         target={testTarget}
-        existing={testTarget ? resultFor(testTarget.ev.parameterId, testTarget.date) : null}
+        existing={testTarget && !testTarget.ev.sides ? resultFor(testTarget.ev.parameterId, testTarget.date) : null}
+        existingSides={testTarget?.ev.sides ? {
+          L: resultFor(testTarget.ev.sides.L.parameterId, testTarget.date),
+          R: resultFor(testTarget.ev.sides.R.parameterId, testTarget.date),
+        } : undefined}
         connectionId={connection?.id}
-        lastValueLabel={testTarget ? lastValueLabelFor(testTarget.ev.parameterId, testTarget.ev.unit) : null}
+        lastValueLabel={testTarget ? testLastText(testTarget.ev, lastValueLabelFor) : null}
         submitTestResult={submitTestResult}
         updateTestResult={updateTestResult}
         onSaved={markSaved}
