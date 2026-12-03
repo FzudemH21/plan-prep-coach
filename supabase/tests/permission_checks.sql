@@ -197,9 +197,12 @@ begin
                            uid::text, v_conns::text[], v_conns::text[], v_org,
                            coalesce((v_mr->>'health')::boolean, false), v_coach::text, coalesce((v_mr->>'health')::boolean, false)) into n;
           elsif t = 'public.coach_records' and v_asg then
-            execute format('select count(*) from %s where coach_user_id is distinct from %L and (coach_user_id is distinct from %L
+            -- (libraries are shared within the organization: also the library rows of other members' own accounts)
+            execute format('select count(*) from %s where coach_user_id is distinct from %L
+                            and (store not in (''exercises'', ''methods'', ''parameters'', ''templates'', ''workouts'') or org_id is distinct from %L)
+                            and (coach_user_id is distinct from %L
                             or (store in (''calendar_events'', ''athlete_documents'') and not (substr(id, 3) = any(%L::text[])))
-                            or (store in (''athlete_views'', ''billing'') and id <> ''_prices'' and not (substr(id, 4) = any(%L::text[]))))', t, uid, v_coach, v_assigned, v_assigned) into n;
+                            or (store in (''athlete_views'', ''billing'') and id <> ''_prices'' and not (substr(id, 4) = any(%L::text[]))))', t, uid, v_org, v_coach, v_assigned, v_assigned) into n;
           elsif t = 'public.coach_records' then
             execute format('select count(*) from %s where coach_user_id is distinct from %L and (coach_user_id is distinct from %L
                             or (store in (''calendar_events'', ''athlete_documents'') and not %L::boolean))', t, uid, v_coach, v_sh_ath) into n;
