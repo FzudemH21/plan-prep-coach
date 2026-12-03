@@ -198,7 +198,8 @@ begin
                            coalesce((v_mr->>'health')::boolean, false), v_coach::text, coalesce((v_mr->>'health')::boolean, false)) into n;
           elsif t = 'public.coach_records' and v_asg then
             execute format('select count(*) from %s where coach_user_id is distinct from %L and (coach_user_id is distinct from %L
-                            or (store in (''calendar_events'', ''athlete_documents'') and not (substr(id, 3) = any(%L::text[]))))', t, uid, v_coach, v_assigned) into n;
+                            or (store in (''calendar_events'', ''athlete_documents'') and not (substr(id, 3) = any(%L::text[])))
+                            or (store in (''athlete_views'', ''billing'') and id <> ''_prices'' and not (substr(id, 4) = any(%L::text[]))))', t, uid, v_coach, v_assigned, v_assigned) into n;
           elsif t = 'public.coach_records' then
             execute format('select count(*) from %s where coach_user_id is distinct from %L and (coach_user_id is distinct from %L
                             or (store in (''calendar_events'', ''athlete_documents'') and not %L::boolean))', t, uid, v_coach, v_sh_ath) into n;
@@ -340,6 +341,11 @@ begin
           ('public.program_records', 'change programs', case when v_own_prog then (case when v_mr->>'programs' = 'edit' then 'edit' else 'own' end)
                                                              when v_sh_prog then coalesce(v_mr->>'programs', 'view') else 'never' end,
              'updated_at', format('program_records where coach_user_id = %L', v_coach)),
+          -- Billing (2026-12-03): price list and the billing of its athletes
+          ('public.coach_records', 'change billing (price list, its clients)', case when v_asg then 'edit' else 'never' end,
+             'updated_at', format('coach_records where coach_user_id = %L and store = ''billing''', v_coach)),
+          ('public.coach_records', 'change billing of athletes not assigned to it', 'never',
+             'updated_at', format('coach_records where coach_user_id = %L and store = ''billing'' and id <> ''_prices'' and not (substr(id, 4) = any(%L::text[]))', v_coach, v_assigned)),
           -- Athletes not assigned to it: out of reach
           ('public.athlete_records', 'change athletes not assigned to it', case when v_asg then 'never' when v_sh_ath then coalesce(v_mr->>'athletes', 'view') else 'never' end,
              'updated_at', format('athlete_records where coach_user_id = %L and left(id, 1) <> ''_'' and not (id = any(%L::text[]))', v_coach, v_assigned)),
