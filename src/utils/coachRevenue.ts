@@ -16,17 +16,26 @@ import {
   itemTotal, livePackages, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
 } from '@/utils/billing';
 
+/** One service a coach delivered in the period */
+export interface ServiceShare {
+  name: string;
+  /** Appointments of it (a shared one counts as its share, e.g. 0.5); 0 for package services */
+  appointments: number;
+  /** For whom */
+  athleteIds: string[];
+  /** Cents (not rounded) */
+  value: number;
+}
+
 export interface CoachRevenue {
   /** null: not assigned to a coach */
   id: string | null;
   /** The name stored with the entries (for coaches no longer in the organization) */
   name?: string;
-  /** Appointments delivered (a shared one counts as its share, e.g. 0.5) */
-  appointments: number;
   /** Cents (not rounded) */
-  appointmentValue: number;
-  servicesValue: number;
   total: number;
+  /** Most valuable first */
+  services: ServiceShare[];
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -48,17 +57,21 @@ export function revenueByCoach(
   /** The coaches assigned to an athlete (when an appointment or package line names none) */
   coachesOf: (athleteId: string) => TeamMember[] = () => [],
 ): CoachRevenue[] {
-  const rows = new Map<string, CoachRevenue>();
-  const add = (team: TeamMember[], value: number, kind: 'appointment' | 'service') => {
+  const rows = new Map<string, CoachRevenue & { byService: Map<string, ServiceShare> }>();
+  const add = (team: TeamMember[], value: number, service: string, athleteId: string, isAppointment: boolean) => {
     const members = team.length > 0 ? team : [null];
     members.forEach(m => {
       const key = m?.id ?? '';
-      const row = rows.get(key) ?? { id: m?.id ?? null, appointments: 0, appointmentValue: 0, servicesValue: 0, total: 0 };
+      const row = rows.get(key) ?? { id: m?.id ?? null, total: 0, services: [], byService: new Map<string, ServiceShare>() };
       if (m?.name && !row.name) row.name = m.name;
       const share = value / members.length;
-      if (kind === 'appointment') { row.appointments += 1 / members.length; row.appointmentValue += share; }
-      else row.servicesValue += share;
       row.total += share;
+      const name = service.trim() || 'Service';
+      const line = row.byService.get(name.toLowerCase()) ?? { name, appointments: 0, athleteIds: [], value: 0 };
+      line.value += share;
+      if (isAppointment) line.appointments += 1 / members.length;
+      if (!line.athleteIds.includes(athleteId)) line.athleteIds.push(athleteId);
+      row.byService.set(name.toLowerCase(), line);
       rows.set(key, row);
     });
   };
@@ -73,7 +86,7 @@ export function revenueByCoach(
       const line = cov.lineOf.get(a.id);
       const pkg = packages.find(p => p.id === cov.coveredBy.get(a.id));
       const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentPrice(prices, a) ?? 0;
-      add(a.team.length > 0 ? a.team : coachesOf(athleteId), price, 'appointment');
+      add(a.team.length > 0 ? a.team : coachesOf(athleteId), price, a.serviceName, athleteId, true);
     });
   });
 
@@ -87,11 +100,12 @@ export function revenueByCoach(
     const factor = packageFactor(pkg);
     pkg.items.filter(i => !isAppointmentLine(i, prices)).forEach(item => {
       const team = item.team?.length ? item.team : coachesOf(athleteId);
-      add(team, (itemTotal(item) * factor * inPeriod) / days, 'service');
+      add(team, (itemTotal(item) * factor * inPeriod) / days, item.name, athleteId, false);
     });
   }));
 
   return [...rows.values()]
-    .filter(r => r.total > 0 || r.appointments > 0)
+    .map(({ byService, ...r }) => ({ ...r, services: [...byService.values()].sort((a, b) => b.value - a.value) }))
+    .filter(r => r.total > 0 || r.services.some(sv => sv.appointments > 0))
     .sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : b.total - a.total));
 }
