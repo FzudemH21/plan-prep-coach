@@ -218,7 +218,7 @@ export default function BillingPage() {
         <TabsContent value="coaches" className="flex-1 min-h-0 overflow-y-auto mt-4">
           {failed && <div className="mb-4"><BillingLoadFailed /></div>}
           {failed && !ready ? null : !ready ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-            <CoachRevenueOverview data={data} appointments={appointments} />
+            <CoachRevenueOverview data={data} appointments={appointments} onOpenClient={openServices} />
           )}
         </TabsContent>
 

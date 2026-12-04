@@ -7,8 +7,7 @@
  * - A package's other services (training plan, …): the line's total spread evenly over the days of
  *   the package period; the days inside the period count. Split equally between its coaches.
  * - A package discount lowers every line of that package by the same share.
- * - No coach set on the appointment or line: the athlete's assigned coaches; none either → "not
- *   assigned" (id null).
+ * - No coach set on the appointment or line: "not assigned" (id null) — to be set there.
  */
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { appointmentPrice, coverage, isCharged, type Appointment } from '@/utils/appointments';
@@ -54,8 +53,6 @@ export function revenueByCoach(
   appointments: Appointment[],
   from: string,
   to: string,
-  /** The coaches assigned to an athlete (when an appointment or package line names none) */
-  coachesOf: (athleteId: string) => TeamMember[] = () => [],
 ): CoachRevenue[] {
   const rows = new Map<string, CoachRevenue & { byService: Map<string, ServiceShare> }>();
   const add = (team: TeamMember[], value: number, service: string, athleteId: string, isAppointment: boolean) => {
@@ -86,7 +83,7 @@ export function revenueByCoach(
       const line = cov.lineOf.get(a.id);
       const pkg = packages.find(p => p.id === cov.coveredBy.get(a.id));
       const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentPrice(prices, a) ?? 0;
-      add(a.team.length > 0 ? a.team : coachesOf(athleteId), price, a.serviceName, athleteId, true);
+      add(a.team, price, a.serviceName, athleteId, true);
     });
   });
 
@@ -99,8 +96,7 @@ export function revenueByCoach(
     if (inPeriod === 0) return;
     const factor = packageFactor(pkg);
     pkg.items.filter(i => !isAppointmentLine(i, prices)).forEach(item => {
-      const team = item.team?.length ? item.team : coachesOf(athleteId);
-      add(team, (itemTotal(item) * factor * inPeriod) / days, item.name, athleteId, false);
+      add(item.team ?? [], (itemTotal(item) * factor * inPeriod) / days, item.name, athleteId, false);
     });
   }));
 
