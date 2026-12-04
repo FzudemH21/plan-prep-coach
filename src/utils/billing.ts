@@ -179,16 +179,40 @@ export function monthsOf(from: string, until: string): number {
 }
 
 /** The invoices for a total: one, or one per month of the period (the cents left over on the first) */
-export function buildInvoices(total: number, mode: 'single' | 'monthly', from: string, until: string): PackageInvoice[] {
+/** An invoice's name from the package's invoice number: "RE-001" / "RE-001 Instalment 2" */
+export function invoiceLabel(name: string, index: number, count: number): string {
+  const base = name.trim();
+  if (count <= 1) return base || 'Invoice';
+  return `${base ? `${base} ` : ''}Instalment ${index + 1}`;
+}
+
+/** A name the app gave (from the invoice number, or the older "Invoice" / "Instalment 1 of 3") — not typed by hand */
+export function isAutoInvoiceLabel(label: string, name: string): boolean {
+  const l = label.trim(), base = name.trim();
+  if (!l || l === 'Invoice' || (base && l === base)) return true;
+  const rest = base && l.startsWith(`${base} `) ? l.slice(base.length + 1) : l;
+  return /^Instalment \d+( of \d+)?$/.test(rest);
+}
+
+/** The invoices' names follow the invoice number (renamed by hand, sent: left as they are) */
+export function relabelInvoices(invoices: PackageInvoice[], oldName: string, newName: string): PackageInvoice[] {
+  return invoices.map((inv, i) => {
+    if (inv.number || inv.issuedAt || inv.paidAt || !isAutoInvoiceLabel(inv.label, oldName)) return inv;
+    const label = invoiceLabel(newName, i, invoices.length);
+    return label === inv.label ? inv : { ...inv, label };
+  });
+}
+
+export function buildInvoices(total: number, mode: 'single' | 'monthly', from: string, until: string, name = ''): PackageInvoice[] {
   const start = from || todayStr();
   if (mode === 'single') {
-    return [{ id: newId('inv'), label: 'Invoice', amount: total, issueOn: start }];
+    return [{ id: newId('inv'), label: invoiceLabel(name, 0, 1), amount: total, issueOn: start }];
   }
   const n = monthsOf(start, until);
   const base = Math.floor(total / n);
   return Array.from({ length: n }, (_, i) => ({
     id: newId('inv'),
-    label: `Instalment ${i + 1} of ${n}`,
+    label: invoiceLabel(name, i, n),
     amount: base + (i === 0 ? total - base * n : 0),
     issueOn: format(addMonths(d(start), i), 'yyyy-MM-dd'),
   }));

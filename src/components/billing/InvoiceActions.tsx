@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import {
-  INVOICE_STATUS_LABEL, PAYMENT_TERM_DAYS, formatMoney, invoiceDetail, invoiceStatus, plusDays, todayStr,
+  INVOICE_STATUS_LABEL, PAYMENT_TERM_DAYS, formatMoney, invoiceDetail, invoiceStatus, isAutoInvoiceLabel, plusDays, todayStr,
   type InvoiceStatus, type PackageInvoice,
 } from '@/utils/billing';
 
@@ -37,7 +37,8 @@ function InvoiceEditor({ invoice, mode, onSave, onClose }: {
   onClose: () => void;
 }) {
   const today = todayStr();
-  const [number, setNumber] = useState(invoice.number ?? '');
+  // The invoice's name is its number unless it is a generic one
+  const [number, setNumber] = useState(invoice.number ?? (isAutoInvoiceLabel(invoice.label, '') ? '' : invoice.label));
   const [issuedAt, setIssuedAt] = useState(invoice.issuedAt ?? today);
   const [dueDate, setDueDate] = useState(invoice.dueDate ?? plusDays(invoice.issuedAt ?? today, PAYMENT_TERM_DAYS));
   const [paidAt, setPaidAt] = useState(invoice.paidAt ?? (mode === 'pay' ? today : ''));

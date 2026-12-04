@@ -23,7 +23,7 @@ import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { useToast } from '@/hooks/use-toast';
 import { addMonths, format, parseISO } from 'date-fns';
 import {
-  buildInvoices, discountAmount, formatMoney, moneyInput, newId, packageTotal, packageVat, parseMoney, teamFromIds, todayStr,
+  buildInvoices, discountAmount, formatMoney, invoiceLabel, moneyInput, newId, packageTotal, packageVat, parseMoney, relabelInvoices, teamFromIds, todayStr,
   usualTaxRate, type BillingPackage, type PackageDiscount, type PackageInvoice, type PackageItem, type PriceItem,
 } from '@/utils/billing';
 
@@ -44,7 +44,7 @@ function followsTotal(pkg: BillingPackage, mode: PayMode): boolean {
   if (pkg.invoices.every(i => i.amount === 0)) return true;
   const built = buildInvoices(packageTotal(pkg), mode, pkg.accessFrom, pkg.accessUntil);
   return built.length === pkg.invoices.length && built.every((b, n) =>
-    b.amount === pkg.invoices[n].amount && b.issueOn === pkg.invoices[n].issueOn && b.label === pkg.invoices[n].label);
+    b.amount === pkg.invoices[n].amount && b.issueOn === pkg.invoices[n].issueOn);
 }
 
 /** A money input that keeps what is typed until it leaves the field */
@@ -140,7 +140,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     setUntil(initial?.accessUntil ?? '');
     setItems(initial?.items ?? []);
     setDiscount(initial?.discount);
-    setInvoices(initial?.invoices ?? []);
+    // Names the app gave follow the invoice number (also older ones like "Invoice")
+    setInvoices(relabelInvoices(initial?.invoices ?? [], initial?.title ?? '', initial?.title ?? ''));
     const mode: PayMode = (initial?.invoices.length ?? 0) > 1 ? 'monthly' : 'single';
     setPayMode(mode);
     setCustomSchedule(!!initial && !followsTotal(initial, mode));
@@ -157,8 +158,14 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   // The invoices follow total, period and payment until changed by hand or one has been sent
   useEffect(() => {
     if (!open || customSchedule || anySent) return;
-    setInvoices(buildInvoices(total, payMode, from, until));
-  }, [open, customSchedule, anySent, total, payMode, from, until]);
+    setInvoices(buildInvoices(total, payMode, from, until, title));
+  }, [open, customSchedule, anySent, total, payMode, from, until, title]);
+
+  /** The invoice number: the invoices' names follow it */
+  const changeTitle = (next: string) => {
+    setInvoices(prev => relabelInvoices(prev, title, next));
+    setTitle(next);
+  };
 
   const invoiceSum = invoices.reduce((s, i) => s + i.amount, 0);
   const activePrices = useMemo(() => prices.filter(p => !p.archived), [prices]);
@@ -187,20 +194,20 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     setInvoices(prev => {
       const last = prev[prev.length - 1];
       const issueOn = last?.issueOn ? format(addMonths(parseISO(`${last.issueOn}T12:00:00`), 1), 'yyyy-MM-dd') : (from || todayStr());
-      const added: PackageInvoice = { id: newId('inv'), label: `Instalment ${prev.length + 1}`, amount: 0, issueOn };
+      const added: PackageInvoice = { id: newId('inv'), label: invoiceLabel(title, prev.length, prev.length + 1), amount: 0, issueOn };
       const remaining = total - prev.reduce((sum, i) => sum + i.amount, 0);
-      if (remaining > 0) return [...prev, { ...added, amount: remaining }];
+      if (remaining > 0) return relabelInvoices([...prev, { ...added, amount: remaining }], title, title);
       const pool = Math.max(0, total - prev.filter(isSent).reduce((sum, i) => sum + i.amount, 0));
       const unsent = prev.filter(i => !isSent(i)).length + 1;
       const base = Math.floor(pool / unsent);
       let first = true;
       const share = () => { const amount = base + (first ? pool - base * unsent : 0); first = false; return amount; };
-      return [...prev.map(i => (isSent(i) ? i : { ...i, amount: share() })), { ...added, amount: share() }];
+      return relabelInvoices([...prev.map(i => (isSent(i) ? i : { ...i, amount: share() })), { ...added, amount: share() }], title, title);
     });
   };
   const removeInvoice = (id: string) => {
     setCustomSchedule(true);
-    setInvoices(prev => prev.filter(i => i.id !== id));
+    setInvoices(prev => relabelInvoices(prev.filter(i => i.id !== id), title, title));
   };
   const patchInvoice = (id: string, patch: Partial<PackageInvoice>) => {
     setCustomSchedule(true);
@@ -261,8 +268,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
         <div className="space-y-5">
           <div className="grid grid-cols-[1fr_auto_auto] gap-3 items-end">
             <div className="space-y-1.5">
-              <Label>Title</Label>
-              <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Training plan Q1 2027" autoFocus={!initial} />
+              <Label>Invoice number</Label>
+              <Input value={title} onChange={e => changeTitle(e.target.value)} placeholder="e.g. RE-2026-001" autoFocus={!initial} />
             </div>
             <div className="space-y-1.5">
               <Label>App access from</Label>
