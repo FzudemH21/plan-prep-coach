@@ -92,7 +92,7 @@ export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
                           <div key={sv.name} className={cn(cols, 'py-1.5 text-sm items-center tabular-nums')}>
                             <div className="min-w-0">
                               <div className="truncate">
-                                {sv.appointments > 0 && <span className="text-muted-foreground">{count.format(sv.appointments)} × </span>}
+                                {sv.count > 0 && <span className="text-muted-foreground">{count.format(sv.count)} × </span>}
                                 {sv.name}
                               </div>
                               <div className="text-xs text-muted-foreground truncate">
