@@ -58,8 +58,10 @@ async function update(change: (data: BillingData) => BillingData): Promise<void>
 
 export function useBilling() {
   const [data, , isLoading] = useRecordStore(billingStore);
+  // Loading failed: never shown as "nothing there" (saving is blocked until it loads)
+  const failed = !isLoading && billingStore.getState().status === 'failed';
   // Something to show: loaded, or the browser's copy from the last visit while it loads
-  const ready = !isLoading || data.prices.length > 0 || Object.keys(data.clients).length > 0;
+  const ready = (!isLoading && !failed) || data.prices.length > 0 || Object.keys(data.clients).length > 0;
 
   const savePrices = useCallback((prices: PriceItem[]) => update(d => ({ ...d, prices })), []);
 
@@ -91,7 +93,7 @@ export function useBilling() {
       return next;
     }), [updateClient]);
 
-  return { data, isLoading, ready, savePrices, savePackage, deletePackage, setAccessMode };
+  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode };
 }
 
 /** Loads the billing data in the background (app layout) — the Services tab and Billing page then open at once */

@@ -15,6 +15,7 @@ import { useRecordStore } from '@/lib/recordStore';
 import { athleteStore } from '@/hooks/useAthletes';
 import { InvoiceActions, InvoiceStatusBadge } from '@/components/billing/InvoiceActions';
 import { PriceListEditor } from '@/components/billing/PriceListEditor';
+import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
 import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
 import { useAppointments } from '@/hooks/useAppointments';
 import { appointmentPrice, coverage, type Appointment } from '@/utils/appointments';
@@ -62,7 +63,7 @@ function Section({ title, count, children, empty }: { title: string; count: numb
 export default function BillingPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { data, ready, savePrices, savePackage } = useBilling();
+  const { data, ready, failed, savePrices, savePackage } = useBilling();
   const [athleteData, , athletesLoading] = useRecordStore(athleteStore);
   const { appointments, saveAppointment } = useAppointments();
   const today = todayStr();
@@ -154,7 +155,8 @@ export default function BillingPage() {
         </TabsList>
 
         <TabsContent value="overview" className="flex-1 min-h-0 overflow-y-auto mt-4">
-          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+          {failed && <div className="mb-4"><BillingLoadFailed /></div>}
+          {failed && !ready ? null : loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
             <div className="space-y-4 max-w-4xl pr-2">
               <Section title="To invoice" count={toInvoice.length + uncovered.length} empty="Nothing to invoice right now.">
                 {toInvoice.map(e => invoiceRow(e, false))}
@@ -228,7 +230,8 @@ export default function BillingPage() {
         </TabsContent>
 
         <TabsContent value="prices" className="flex-1 min-h-0 overflow-y-auto mt-4">
-          {!ready ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+          {failed && <div className="mb-4"><BillingLoadFailed /></div>}
+          {failed && !ready ? null : !ready ? <p className="text-sm text-muted-foreground">Loading…</p> : (
             <PriceListEditor prices={data.prices} onSave={savePrices} />
           )}
         </TabsContent>

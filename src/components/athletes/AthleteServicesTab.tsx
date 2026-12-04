@@ -19,6 +19,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { useBilling } from '@/hooks/useBilling';
 import { PackageDialog } from '@/components/billing/PackageDialog';
+import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
 import { InvoiceLine } from '@/components/billing/InvoiceActions';
 import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
 import { useAppointments } from '@/hooks/useAppointments';
@@ -135,7 +136,7 @@ function UpcomingRow({ appointment: a, covered }: { appointment: Appointment; co
 }
 
 export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
-  const { data, ready, savePackage, deletePackage, setAccessMode } = useBilling();
+  const { data, ready, failed: loadFailed, savePackage, deletePackage, setAccessMode } = useBilling();
   const { appointments, saveAppointment } = useAppointments(athlete.id);
   const { toast } = useToast();
   const client = data.clients[athlete.id];
@@ -177,10 +178,12 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
     />
   );
 
+  if (loadFailed && !ready) return <div className="p-1 pr-4"><BillingLoadFailed /></div>;
   if (!ready) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
   return (
     <div className="space-y-4 p-1 pr-4 max-w-3xl">
+      {loadFailed && <BillingLoadFailed />}
       <Card>
         <CardContent className="p-4 flex items-center justify-between gap-4">
           <div className="min-w-0">
