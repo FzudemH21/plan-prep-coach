@@ -16,6 +16,7 @@ import { useEmbeddingUpgrade } from "@/hooks/useEmbeddingUpgrade";
 import { useMyAthletes } from '@/hooks/useMyAthletes';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCoachPhoneView } from '@/hooks/useCoachPhoneView';
+import { useBillingPreload } from '@/hooks/useBilling';
 
 interface AppLayoutProps {
   children?: React.ReactNode;
@@ -32,6 +33,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   useLiveRefresh();
   // On a phone: the mobile coach app (unless the coach chose the desktop version on this phone)
   useCoachPhoneView();
+  // Billing data in the background — the athlete's Services tab opens without waiting
+  useBillingPreload();
 
   const { connections } = useAthleteConnections();
   // Several coaches: chat badges only for this coach's athletes (hooks/useMyAthletes)

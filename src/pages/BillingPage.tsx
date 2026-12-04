@@ -59,7 +59,7 @@ function Section({ title, count, children, empty }: { title: string; count: numb
 export default function BillingPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { data, isLoading, savePrices, savePackage } = useBilling();
+  const { data, ready, savePrices, savePackage } = useBilling();
   const [athleteData, , athletesLoading] = useRecordStore(athleteStore);
   const today = todayStr();
 
@@ -120,7 +120,7 @@ export default function BillingPage() {
     </div>
   );
 
-  const loading = isLoading || athletesLoading;
+  const loading = !ready || athletesLoading;
 
   return (
     <div className="h-full flex flex-col">
@@ -193,7 +193,7 @@ export default function BillingPage() {
         </TabsContent>
 
         <TabsContent value="prices" className="flex-1 min-h-0 overflow-y-auto mt-4">
-          {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+          {!ready ? <p className="text-sm text-muted-foreground">Loading…</p> : (
             <PriceListEditor prices={data.prices} onSave={savePrices} />
           )}
         </TabsContent>

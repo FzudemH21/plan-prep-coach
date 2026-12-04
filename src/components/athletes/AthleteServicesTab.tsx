@@ -104,7 +104,7 @@ function PackageCard({ pkg, athleteName, onEdit, onDelete, onInvoiceChange }: {
 }
 
 export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
-  const { data, isLoading, savePackage, deletePackage, setAccessMode } = useBilling();
+  const { data, ready, savePackage, deletePackage, setAccessMode } = useBilling();
   const { toast } = useToast();
   const client = data.clients[athlete.id];
   const athleteName = getAthleteDisplayName(athlete);
@@ -137,7 +137,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
     />
   );
 
-  if (isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
+  if (!ready) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
   return (
     <div className="space-y-4 p-1 pr-4 max-w-3xl">

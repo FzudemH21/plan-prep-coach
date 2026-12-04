@@ -427,6 +427,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
     if (state.status === 'loaded') return Promise.resolve();
     if (loadPromise) return loadPromise;
     setState({ status: 'loading' });
+    const startedAt = performance.now();
     loadPromise = (async () => {
       try {
         if (!(await loadRows(userId))) {
@@ -434,6 +435,8 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
           if (!config.legacyTable) throw new Error(`the ${config.label} table is missing`);
           await loadLegacy(userId);
         }
+        const ms = Math.round(performance.now() - startedAt);
+        if (ms > 3000) console.warn(`[recordStore] ${name} took ${ms} ms to load`);
       } catch (err) {
         console.error(`[recordStore] ${name} load failed:`, err);
         if (state.userId === userId) setState({ status: 'failed' });
