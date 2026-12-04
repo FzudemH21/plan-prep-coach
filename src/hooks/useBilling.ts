@@ -35,7 +35,8 @@ export const billingStore = createRecordStore<BillingData>({
   defaultValue: () => ({ prices: [], clients: {} }),
   migrate: normalize,
   split: data => {
-    const records: Record<string, unknown> = { [PRICES_ID]: { items: data.prices } };
+    // No price list yet: no record — a copy that never saw the price list can't write an empty one
+    const records: Record<string, unknown> = data.prices.length > 0 ? { [PRICES_ID]: { items: data.prices } } : {};
     Object.entries(data.clients).forEach(([athleteId, c]) => { records[CLIENT_PREFIX + athleteId] = c; });
     return records;
   },
@@ -43,14 +44,18 @@ export const billingStore = createRecordStore<BillingData>({
     prices: (records[PRICES_ID] as { items?: unknown } | undefined)?.items,
     clients: joinMap(records, CLIENT_PREFIX),
   }),
-  // The app never removes a client's billing (packages are only marked as deleted)
-  guardedPrefix: id => id.startsWith(CLIENT_PREFIX) || id === PRICES_ID,
+  // The app never removes a client's billing (packages are only marked as deleted). Removing every
+  // price marks the price list row as deleted (its last version is kept).
+  guardedPrefix: id => id.startsWith(CLIENT_PREFIX),
   maxRemovalsPerSave: 0,
   cacheKey: 'coach_records_billing_sb_cache',
 });
 
-/** Applies a change to the newest loaded data and saves it (nothing when not loaded yet) */
+/** Applies a change to the newest stored data and saves it (nothing when not loaded yet) */
 async function update(change: (data: BillingData) => BillingData): Promise<void> {
+  if (billingStore.getState().status !== 'loaded') throw new Error('Billing data is still loading — nothing was saved');
+  // First take over what others saved meanwhile (another coach, another device or tab)
+  await billingStore.refresh().catch(() => false);
   const state = billingStore.getState();
   if (state.status !== 'loaded') throw new Error('Billing data is still loading — nothing was saved');
   await billingStore.save(change(state.data));

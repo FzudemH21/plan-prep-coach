@@ -173,6 +173,8 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
   let stored = new Map<string, string>();
   /** Record id → when it was last stored (updated_at, ms) — what a refresh compares against */
   let versions = new Map<string, number>();
+  /** Records a save wrote (or tried to) that aren't stored yet — the only local changes a refresh keeps */
+  let unstored = new Set<string>();
   /** Counts saves: a refresh that overlapped a save is dropped */
   let saveSeq = 0;
   /** Loaded from the organization's account (no old-storage copy, never default data) */
@@ -231,6 +233,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
     if (state.userId !== userId) return;
     if (entry.deleted) stored.delete(entry.id); else stored.set(entry.id, entry.json);
     versions.set(entry.id, timeOf(at));
+    if (!queued.has(entry.id)) unstored.delete(entry.id);
   };
 
   // Per record: the version waiting to be written (only the newest is written, one at a time)
@@ -273,6 +276,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
 
   /** Write many records: in batches when they are many, one by one otherwise. Per record: true = stored */
   const writeAll = (userId: string, entries: Pending[]): Promise<boolean[]> => {
+    entries.forEach(e => unstored.add(e.id));
     const busy = entries.filter(e => running.has(e.id) || queued.has(e.id));
     const free = entries.filter(e => !running.has(e.id) && !queued.has(e.id));
     if (free.length < BATCH_FROM) return Promise.all(entries.map(e => queueWrite(userId, e)));
@@ -362,6 +366,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
     const known = new Set<string>();
     stored = new Map();
     versions = new Map();
+    unstored = new Set();
     rows.forEach(r => {
       known.add(r.id);
       versions.set(r.id, timeOf(r.updated_at));
@@ -420,6 +425,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
       state = fresh(userId);
       stored = new Map();
       versions = new Map();
+      unstored = new Set();
       loadPromise = null;
     }
     sharedMode = !!options?.shared;
@@ -544,9 +550,11 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
     }
     if (busy()) return false;
 
-    // 3. Take them over — except records with a local change that isn't stored yet
+    // 3. Take them over — except records with a local change that isn't stored yet. A record this
+    // copy never had (e.g. created on another device after loading) is not a local change: the
+    // stored version wins, so the next save can't overwrite it with an empty default.
     const current = config.split(state.data);
-    const unsaved = (id: string) => (id in current ? stored.get(id) !== JSON.stringify(current[id]) : stored.has(id));
+    const unsaved = (id: string) => unstored.has(id);
     const records: Record<string, unknown> = { ...current };
     let touched = false;
     fetched.forEach(r => {
@@ -582,7 +590,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
     subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     ensureLoaded,
     // Logged out: forget the data, also the browser copy
-    reset: () => { clearCache(); cached = null; state = fresh(null); stored = new Map(); versions = new Map(); loadPromise = null; listeners.forEach(fn => fn()); },
+    reset: () => { clearCache(); cached = null; state = fresh(null); stored = new Map(); versions = new Map(); unstored = new Set(); loadPromise = null; listeners.forEach(fn => fn()); },
     save,
     savedIds: () => new Set(stored.keys()),
   };
