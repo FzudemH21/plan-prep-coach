@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { BORG_LEVELS, getBorgBg, getBorgFg, getBorgLabelFull, migrateLegacyIntensity } from '@/utils/intensityScale';
-import { Dumbbell, Trophy, Calendar, Plus, MoreVertical, Trash2, CalendarPlus, Copy, ClipboardPaste, Settings, GripVertical, CheckCircle2, PlayCircle, Library, CheckCheck } from 'lucide-react';
+import { Dumbbell, Trophy, Calendar, Plus, MoreVertical, Trash2, CalendarPlus, Copy, ClipboardPaste, Settings, GripVertical, CheckCircle2, PlayCircle, Library, CheckCheck, Clock } from 'lucide-react';
 import { IntensityLevel } from '@/types/training';
 import {
   DropdownMenu,
@@ -28,6 +28,8 @@ import { AthletePerformanceParameter } from '@/types/athlete';
 import { CoachSessionLog } from './CompletedSessionSheet';
 import { isStaleUnfinished } from '@/utils/unfinishedSession';
 import { findSessionLog } from '@/utils/sessionLogMatch';
+import { AppointmentChip } from '@/components/appointments/AppointmentChip';
+import type { Appointment } from '@/utils/appointments';
 
 export interface AthleteCalendarSession {
   id: string;
@@ -51,6 +53,8 @@ export interface AthleteCalendarDay {
   // Pre-fetched from parent's useCalendarEvents instance so new events added
   // during the session are visible immediately without a page reload
   calendarEvents?: import('@/hooks/useCalendarEvents').CalendarEvent[];
+  /** Appointments of the day (personal training, physiotherapy, …) */
+  appointments?: Appointment[];
 }
 
 interface CopiedDayInfo {
@@ -99,6 +103,9 @@ interface AthleteCalendarDayCellProps {
   onCompletedSessionClick?: (log: CoachSessionLog) => void;
   /** A started, unfinished session — the coach can close or reset it */
   onUnfinishedSessionClick?: (log: CoachSessionLog) => void;
+  /** Appointments: add one (optionally for a session of the day), open one */
+  onAddAppointment?: (dayDate: string, sessionName?: string) => void;
+  onAppointmentClick?: (appointment: Appointment) => void;
 }
 
 export function AthleteCalendarDayCell({
@@ -126,6 +133,8 @@ export function AthleteCalendarDayCell({
   sessionLogs,
   onCompletedSessionClick,
   onUnfinishedSessionClick,
+  onAddAppointment,
+  onAppointmentClick,
 }: AthleteCalendarDayCellProps) {
   const [testEventDialogOpen, setTestEventDialogOpen] = useState(false);
   const [intensityPopoverOpen, setIntensityPopoverOpen] = useState(false);
@@ -147,6 +156,12 @@ export function AthleteCalendarDayCell({
   const isEventDay = calendarEventItems.length > 0;
   const isTodayDate = isToday(day.date);
   const isSpecialDay = isTestDay || isEventDay;
+
+  // Appointments linked to a session of this day show in its card, the others above the sessions
+  const appointments = day.appointments ?? [];
+  const sessionNames = new Set(day.sessions.map(s => s.sessionName));
+  const looseAppointments = appointments.filter(a => !a.sessionName || !sessionNames.has(a.sessionName));
+  const appointmentsOf = (sessionName: string) => appointments.filter(a => a.sessionName === sessionName);
 
   return (
     <>
@@ -351,6 +366,17 @@ export function AthleteCalendarDayCell({
                     Add from session library
                   </DropdownMenuItem>
                 )}
+                {onAddAppointment && (
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddAppointment(day.dateString);
+                    }}
+                  >
+                    <Clock className="mr-2 h-4 w-4" />
+                    Add appointment
+                  </DropdownMenuItem>
+                )}
 
                 {(onDayClick || onAddSession) && <DropdownMenuSeparator />}
 
@@ -426,6 +452,15 @@ export function AthleteCalendarDayCell({
             </DropdownMenu>
           </div>
         </div>
+
+        {/* Appointments not linked to a session */}
+        {looseAppointments.length > 0 && (
+          <div className="space-y-1 mb-2">
+            {looseAppointments.map(a => (
+              <AppointmentChip key={a.id} appointment={a} onClick={() => onAppointmentClick?.(a)} />
+            ))}
+          </div>
+        )}
 
         {/* Training Content */}
         {hasTraining ? (
@@ -557,6 +592,17 @@ export function AthleteCalendarDayCell({
                                       Copy session
                                     </DropdownMenuItem>
                                   )}
+                                  {onAddAppointment && (
+                                    <DropdownMenuItem
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onAddAppointment(day.dateString, session.sessionName);
+                                      }}
+                                    >
+                                      <Clock className="mr-2 h-4 w-4" />
+                                      Add appointment
+                                    </DropdownMenuItem>
+                                  )}
                                   {onDeleteSession && (!isLocked || isStale) && (
                                     <DropdownMenuItem
                                       onClick={(e) => {
@@ -613,6 +659,10 @@ export function AthleteCalendarDayCell({
                               )}
                             </div>
                           )}
+
+                          {appointmentsOf(session.sessionName).map(a => (
+                            <AppointmentChip key={a.id} appointment={a} compact onClick={() => onAppointmentClick?.(a)} />
+                          ))}
                         </div>
                       );
                     }}
@@ -699,6 +749,12 @@ export function AthleteCalendarDayCell({
                           <DropdownMenuItem onClick={() => onAddSessionFromLibrary(day.date)}>
                             <Library className="mr-2 h-4 w-4" />
                             Add from session library
+                          </DropdownMenuItem>
+                        )}
+                        {onAddAppointment && (
+                          <DropdownMenuItem onClick={() => onAddAppointment(day.dateString)}>
+                            <Clock className="mr-2 h-4 w-4" />
+                            Add appointment
                           </DropdownMenuItem>
                         )}
                       </DropdownMenuContent>

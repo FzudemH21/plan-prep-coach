@@ -73,6 +73,8 @@ interface AthleteCalendarWeekRowProps {
   sessionLogs?: Map<string, CoachSessionLog>;
   onCompletedSessionClick?: (log: CoachSessionLog) => void;
   onUnfinishedSessionClick?: (log: CoachSessionLog) => void;
+  onAddAppointment?: (dayDate: string, sessionName?: string) => void;
+  onAppointmentClick?: (appointment: import('@/utils/appointments').Appointment) => void;
 }
 
 export const AthleteCalendarWeekRow = React.memo(function AthleteCalendarWeekRow({
@@ -105,6 +107,8 @@ export const AthleteCalendarWeekRow = React.memo(function AthleteCalendarWeekRow
   sessionLogs,
   onCompletedSessionClick,
   onUnfinishedSessionClick,
+  onAddAppointment,
+  onAppointmentClick,
 }: AthleteCalendarWeekRowProps) {
   const weekStartDate = format(week[0].date, 'yyyy-MM-dd');
   const hasExercisesInWeek = week.some(day => day.sessions.length > 0);
@@ -195,6 +199,8 @@ export const AthleteCalendarWeekRow = React.memo(function AthleteCalendarWeekRow
             sessionLogs={sessionLogs}
             onCompletedSessionClick={onCompletedSessionClick}
             onUnfinishedSessionClick={onUnfinishedSessionClick}
+            onAddAppointment={onAddAppointment}
+            onAppointmentClick={onAppointmentClick}
           />
         ))}
       </div>

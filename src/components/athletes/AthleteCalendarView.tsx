@@ -83,6 +83,9 @@ import { UnfinishedSessionDialog } from '@/components/workout/UnfinishedSessionD
 import { useDataScope } from '@/hooks/useDataScope';
 import { useMyAthletes } from '@/hooks/useMyAthletes';
 import { assignmentTestsEvents, enrichEventsForSync } from '@/utils/assignmentEvents';
+import { useAppointments } from '@/hooks/useAppointments';
+import { AppointmentDialog } from '@/components/appointments/AppointmentDialog';
+import type { Appointment } from '@/utils/appointments';
 
 interface AthleteCalendarViewProps {
   athlete: Athlete;
@@ -2387,8 +2390,29 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     });
   }, [calendarDateRange, viewMode, assignments, assignmentDataCache, selectedAssignmentId, editing.exerciseDistribution, editing.daySplitStates, editing.trainingDays, editing.dailyIntensityData, editing.sessionIntensities, getEventsForDate, athlete.id, liveScheduleMap, programIntensityMap, showsDesktopSessions, trailingEmptyDesktopSessions]);
 
+  // Appointments (personal training, physiotherapy, …) of the athlete, per day
+  const { appointments, saveAppointments } = useAppointments(athlete.id);
+  const [appointmentDialog, setAppointmentDialog] = useState<
+    { open: boolean; initial: Appointment | null; date?: string; sessionName?: string }
+  >({ open: false, initial: null });
+  const daysWithAppointments = useMemo(() => {
+    if (appointments.length === 0) return calendarDays;
+    const byDate = new Map<string, Appointment[]>();
+    appointments.forEach(a => byDate.set(a.date, [...(byDate.get(a.date) ?? []), a]));
+    byDate.forEach(list => list.sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? '')));
+    return calendarDays.map(d => (byDate.has(d.dateString) ? { ...d, appointments: byDate.get(d.dateString) } : d));
+  }, [calendarDays, appointments]);
+  const sessionNamesOn = useCallback(
+    (date: string) => calendarDays.find(d => d.dateString === date)?.sessions.map(s => s.sessionName) ?? [],
+    [calendarDays],
+  );
+  const handleAddAppointment = useCallback((date: string, sessionName?: string) =>
+    setAppointmentDialog({ open: true, initial: null, date, sessionName }), []);
+  const handleAppointmentClick = useCallback((a: Appointment) =>
+    setAppointmentDialog({ open: true, initial: a }), []);
+
   // Group days into weeks
-  const weeks = useMemo(() => groupDaysIntoWeeks(calendarDays), [calendarDays]);
+  const weeks = useMemo(() => groupDaysIntoWeeks(daysWithAppointments), [daysWithAppointments]);
 
   // Calculate date range display
   const dateRangeDisplay = useMemo(() => {
@@ -2531,9 +2555,19 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
       pendingAppMovesRef.current = [...pendingAppMovesRef.current, move];
       void moveSessionLogs(move);
     }
+    // Appointments linked to the session move along with it
+    const movedName = calendarDays.find(d => d.dateString === sourceDayDate)?.sessions
+      .find(s => s.sessionIndex === sourceSessionIndex)?.sessionName;
+    const linked = movedName
+      ? appointments.filter(a => a.date === sourceDayDate && a.sessionName === movedName && a.status === 'planned')
+      : [];
+    if (linked.length > 0) {
+      saveAppointments(linked.map(a => ({ ...a, date: destDayDate }))).catch(err =>
+        toast({ title: 'Appointment not moved', description: err instanceof Error ? err.message : undefined, variant: 'destructive' }));
+    }
     // Use the hook's handler for moving sessions (which also toasts)
     editing.handleMoveSession(sourceDayDate, sourceSessionIndex, destDayDate);
-  }, [editing, moveSessionLogs]);
+  }, [editing, moveSessionLogs, calendarDays, appointments, saveAppointments, toast]);
 
   const handleAssignProgram = useCallback(async (assignment: Omit<AthleteCalendarAssignment, 'id' | 'createdAt'>) => {
     // When an assignment is already active, merge program sessions into it instead of
@@ -3616,6 +3650,8 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                       sessionLogs={sessionLogs}
                       onCompletedSessionClick={handleCompletedSessionClick}
                       onUnfinishedSessionClick={(log) => setUnfinishedLogId(log.id)}
+                      onAddAppointment={handleAddAppointment}
+                      onAppointmentClick={handleAppointmentClick}
                     />
                   ))}
                 </div>
@@ -3706,6 +3742,16 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AppointmentDialog
+        open={appointmentDialog.open}
+        onOpenChange={open => setAppointmentDialog(d => ({ ...d, open }))}
+        athleteId={athlete.id}
+        initial={appointmentDialog.initial}
+        defaultDate={appointmentDialog.date}
+        defaultSessionName={appointmentDialog.sessionName}
+        sessionNamesOn={sessionNamesOn}
+      />
 
       <AssignProgramDialog
         open={showAssignDialog}

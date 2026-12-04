@@ -13,6 +13,9 @@ import { IntensityBadge } from '@/components/athlete-app/IntensityBadge';
 import { cn } from '@/lib/utils';
 import { eventRangeLabel } from '@/utils/eventRange';
 import { athleteVisibleNotes } from '@/utils/athleteNotes';
+import { useMyAppointments } from '@/hooks/useMyAppointments';
+import { AppointmentCard } from '@/components/athlete-app/AppointmentCard';
+import type { Appointment } from '@/utils/appointments';
 
 /** Session date to return to (the plan shows that week again after the session view) */
 const RETURN_WEEK_KEY = 'athletePlan.returnToDate';
@@ -177,9 +180,12 @@ function DaySection({
   resultFor,
   lastValueLabelFor,
   onShowTestDetails,
+  appointments,
 }: {
   dateStr: string;
   entry: AthleteScheduleEntry | null;
+  /** The day's appointments (personal training, physiotherapy, …) */
+  appointments: Appointment[];
   isToday: boolean;
   getSessionLog: (date: string, sessionId: string) => SessionLog | null;
   getUnfinishedLog: (date: string, sessionId: string) => SessionLog | null;
@@ -318,6 +324,13 @@ function DaySection({
       {/* Intensity badge */}
       {entry?.intensity && <IntensityBadge intensity={entry.intensity} />}
 
+      {/* Appointments (time and place) */}
+      {appointments.length > 0 && (
+        <div className="space-y-1.5">
+          {appointments.map(a => <AppointmentCard key={a.id} appointment={a} dimmed={isPast} />)}
+        </div>
+      )}
+
       {/* Events (competitions, vacation, ...) */}
       {dayEvents.length > 0 && (
         <div className="space-y-1.5">
@@ -396,7 +409,7 @@ function DaySection({
                   </Draggable>
                 );
               })
-            ) : (
+            ) : appointments.length > 0 ? null : (
               <div className={cn(
                 'flex items-center gap-1.5 text-xs py-1',
                 isPast ? 'text-muted-foreground/40' : 'text-slate-400'
@@ -417,6 +430,7 @@ function DaySection({
 
 export default function AthletePlanPage() {
   const { connection, schedule, loading, error, getSessionLog, getUnfinishedLog, moveSession, submitTestResult, updateTestResult } = useAthleteApp();
+  const { on: appointmentsOn } = useMyAppointments(connection);
 
   const _now = new Date();
   const today = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
@@ -572,6 +586,7 @@ export default function AthletePlanPage() {
                   resultFor={resultFor}
                   lastValueLabelFor={lastValueLabelFor}
                   onShowTestDetails={setDetailsEvent}
+                  appointments={appointmentsOn(dateStr)}
                 />
               </div>
             ))}

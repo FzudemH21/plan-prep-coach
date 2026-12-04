@@ -1,6 +1,7 @@
 /**
  * Services tab of an athlete: the client's packages (what they get, the period the app access
- * covers, the invoices) and their app access. Data: hooks/useBilling.
+ * covers, the invoices, how many appointments are used), their app access, and appointments no
+ * package covers. Data: hooks/useBilling, hooks/useAppointments.
  */
 import { useMemo, useState } from 'react';
 import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -19,15 +20,22 @@ import { cn } from '@/lib/utils';
 import { useBilling } from '@/hooks/useBilling';
 import { PackageDialog } from '@/components/billing/PackageDialog';
 import { InvoiceLine } from '@/components/billing/InvoiceActions';
+import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
+import { useAppointments } from '@/hooks/useAppointments';
+import {
+  appointmentPrice, coverage, lineKey, timeRange,
+  type Appointment, type Coverage,
+} from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
   accessBadgeClass, accessLabel, accessState, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
   packageVat, todayStr, type AccessMode, type BillingPackage, type PackageInvoice,
 } from '@/utils/billing';
 
-function PackageCard({ pkg, athleteName, onEdit, onDelete, onInvoiceChange }: {
+function PackageCard({ pkg, athleteName, usage, onEdit, onDelete, onInvoiceChange }: {
   pkg: BillingPackage;
   athleteName: string;
+  usage: Coverage['usage'];
   onEdit: () => void;
   onDelete: () => void;
   onInvoiceChange: (inv: PackageInvoice) => void;
@@ -73,15 +81,24 @@ function PackageCard({ pkg, athleteName, onEdit, onDelete, onInvoiceChange }: {
         </div>
 
         <div className="space-y-1">
-          {pkg.items.map(i => (
-            <div key={i.id} className="flex justify-between gap-3 text-sm">
-              <span className="min-w-0 truncate">
-                <span className="tabular-nums text-muted-foreground">{i.quantity} ×</span> {i.name}
-                {i.unit && <span className="text-muted-foreground"> · {formatMoney(i.price)} / {i.unit}</span>}
-              </span>
-              <span className="tabular-nums shrink-0">{formatMoney(itemTotal(i))}</span>
-            </div>
-          ))}
+          {pkg.items.map(i => {
+            const u = usage.get(lineKey(pkg.id, i.id));
+            const counted = u && (u.used > 0 || u.planned > 0);
+            return (
+              <div key={i.id} className="flex justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate">
+                  <span className="tabular-nums text-muted-foreground">{i.quantity} ×</span> {i.name}
+                  {i.unit && <span className="text-muted-foreground"> · {formatMoney(i.price)} / {i.unit}</span>}
+                  {counted && (
+                    <span className={cn('ml-2 text-xs tabular-nums', u.used >= u.quantity ? 'text-amber-700' : 'text-primary')}>
+                      {u.used} of {u.quantity} used{u.planned > 0 ? ` · ${u.planned} planned` : ''}
+                    </span>
+                  )}
+                </span>
+                <span className="tabular-nums shrink-0">{formatMoney(itemTotal(i))}</span>
+              </div>
+            );
+          })}
           <div className="flex justify-between gap-3 text-sm pt-1 border-t">
             <span className="font-medium">Total</span>
             <span className="text-right">
@@ -103,8 +120,23 @@ function PackageCard({ pkg, athleteName, onEdit, onDelete, onInvoiceChange }: {
   );
 }
 
+function UpcomingRow({ appointment: a, covered }: { appointment: Appointment; covered: boolean }) {
+  return (
+    <div className="flex items-center gap-3 py-2 text-sm">
+      <span className="tabular-nums w-24 shrink-0">{formatDate(a.date)}</span>
+      <span className="tabular-nums w-24 shrink-0 text-muted-foreground">{timeRange(a) || '—'}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {a.serviceName}
+        {a.deliveredByName && <span className="text-muted-foreground"> · {a.deliveredByName}</span>}
+      </span>
+      {!covered && <Badge variant="outline" className="font-normal text-amber-700 border-amber-500/40">Not in a package</Badge>}
+    </div>
+  );
+}
+
 export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
   const { data, ready, savePackage, deletePackage, setAccessMode } = useBilling();
+  const { appointments, saveAppointment } = useAppointments(athlete.id);
   const { toast } = useToast();
   const client = data.clients[athlete.id];
   const athleteName = getAthleteDisplayName(athlete);
@@ -119,6 +151,13 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
     return { current: pkgs.filter(p => p.accessUntil >= today), earlier: pkgs.filter(p => p.accessUntil < today) };
   }, [client, today]);
 
+  const cov = useMemo(() => coverage(livePackages(client), appointments), [client, appointments]);
+  const upcoming = useMemo(
+    () => appointments.filter(a => a.date >= today && a.status === 'planned')
+      .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? ''))).slice(0, 5),
+    [appointments, today],
+  );
+
   const failed = (err: unknown) => toast({
     title: 'Not saved', description: err instanceof Error ? err.message : undefined, variant: 'destructive',
   });
@@ -131,6 +170,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
       key={pkg.id}
       pkg={pkg}
       athleteName={athleteName}
+      usage={cov.usage}
       onEdit={() => { setEditing(pkg); setDialogOpen(true); }}
       onDelete={() => setDeleting(pkg)}
       onInvoiceChange={inv => changeInvoice(pkg, inv)}
@@ -172,6 +212,36 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
         <p className="text-sm text-muted-foreground py-6 text-center">No packages yet.</p>
       )}
       {current.map(card)}
+
+      {(cov.uncovered.length > 0 || upcoming.length > 0) && (
+        <Card>
+          <CardContent className="p-4 space-y-3">
+            {cov.uncovered.length > 0 && (
+              <div>
+                <h3 className="text-sm font-semibold">Appointments to invoice</h3>
+                <div className="divide-y">
+                  {cov.uncovered.map(a => (
+                    <UncoveredAppointmentRow
+                      key={a.id}
+                      appointment={a}
+                      price={appointmentPrice(data.prices, a)}
+                      onInvoiced={x => saveAppointment(x).catch(err => { failed(err); throw err; })}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {upcoming.length > 0 && (
+              <div>
+                <h3 className="text-sm font-semibold">Upcoming appointments</h3>
+                <div className="divide-y">
+                  {upcoming.map(a => <UpcomingRow key={a.id} appointment={a} covered={cov.coveredBy.has(a.id)} />)}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {earlier.length > 0 && (
         <Collapsible defaultOpen={current.length === 0}>

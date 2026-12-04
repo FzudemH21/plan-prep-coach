@@ -1,0 +1,194 @@
+/**
+ * Appointments (2026-12-04): in-person services in the athlete's calendar — any price list item
+ * marked as an appointment (personal training, physiotherapy, …). Stored in the table
+ * `appointments` (supabase/migrations/20261204_appointments.sql).
+ *
+ * Billing: appointments are counted against the client's packages — the package of their date with
+ * that service, in date order up to its quantity. What no package covers and has been charged
+ * (done, cancelled late, no-show) is to be invoiced on its own.
+ */
+import type { BillingPackage, PackageItem, PriceItem } from '@/utils/billing';
+
+export type AppointmentStatus = 'planned' | 'done' | 'cancelled' | 'cancelled_charged' | 'no_show';
+
+export interface Appointment {
+  id: string;
+  athleteId: string;
+  serviceId?: string;
+  serviceName: string;
+  /** yyyy-MM-dd */
+  date: string;
+  /** HH:mm */
+  startTime?: string;
+  durationMin?: number;
+  place?: string;
+  deliveredBy?: string;
+  deliveredByName?: string;
+  /** The training session of that day it belongs to (by name) */
+  sessionName?: string;
+  status: AppointmentStatus;
+  note?: string;
+  invoiceNumber?: string;
+  invoicedAt?: string;
+  bookedBy: 'coach' | 'athlete';
+}
+
+export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
+  planned: 'Planned',
+  done: 'Done',
+  cancelled: 'Cancelled',
+  cancelled_charged: 'Cancelled late (charged)',
+  no_show: 'No-show (charged)',
+};
+
+/** Statuses the client pays for */
+export const isCharged = (s: AppointmentStatus) => s === 'done' || s === 'cancelled_charged' || s === 'no_show';
+
+export const DEFAULT_APPOINTMENT_MINUTES = 60;
+
+/** Cancelled less than this before the start: the full price is charged */
+export const CANCEL_NOTICE_HOURS = 24;
+
+/** Whether cancelling now is late (within the notice period, or after the start) */
+export function isLateCancellation(a: Pick<Appointment, 'date' | 'startTime'>, now = new Date()): boolean {
+  const start = new Date(`${a.date}T${a.startTime ?? '00:00'}:00`);
+  return start.getTime() - now.getTime() < CANCEL_NOTICE_HOURS * 3600_000;
+}
+
+/** "14:00–15:00" / "14:00" / "" */
+export function timeRange(a: Pick<Appointment, 'startTime' | 'durationMin'>): string {
+  if (!a.startTime) return '';
+  if (!a.durationMin) return a.startTime;
+  const [h, m] = a.startTime.split(':').map(Number);
+  const end = h * 60 + m + a.durationMin;
+  const hh = String(Math.floor(end / 60) % 24).padStart(2, '0');
+  const mm = String(end % 60).padStart(2, '0');
+  return `${a.startTime}–${hh}:${mm}`;
+}
+
+/** The price list items that are appointments */
+export const appointmentServices = (prices: PriceItem[]) => prices.filter(p => p.appointment && !p.archived);
+
+/** Whether a package line is this appointment's service (price list id; by name for free lines) */
+export function itemMatches(item: PackageItem, a: Pick<Appointment, 'serviceId' | 'serviceName'>): boolean {
+  if (item.priceItemId && a.serviceId) return item.priceItemId === a.serviceId;
+  return item.name.trim().toLowerCase() === a.serviceName.trim().toLowerCase();
+}
+
+export interface LineUsage {
+  /** Charged (done, cancelled late, no-show) */
+  used: number;
+  planned: number;
+  quantity: number;
+}
+
+export interface Coverage {
+  /** Per package line (key `${packageId}/${itemId}`) */
+  usage: Map<string, LineUsage>;
+  /** Charged, not covered by a package, not invoiced yet */
+  uncovered: Appointment[];
+  /** Planned beyond what the packages cover */
+  plannedUncovered: Appointment[];
+  /** Appointment id → the package covering it */
+  coveredBy: Map<string, string>;
+}
+
+export const lineKey = (packageId: string, itemId: string) => `${packageId}/${itemId}`;
+
+/** Which appointments the packages cover (in date order, up to each line's quantity) */
+export function coverage(packages: BillingPackage[], appointments: Appointment[]): Coverage {
+  const live = packages.filter(p => !p.deletedAt).slice().sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
+  const usage = new Map<string, LineUsage>();
+  live.forEach(p => p.items.forEach(i => usage.set(lineKey(p.id, i.id), { used: 0, planned: 0, quantity: i.quantity })));
+  const uncovered: Appointment[] = [];
+  const plannedUncovered: Appointment[] = [];
+  const coveredBy = new Map<string, string>();
+
+  const counted = appointments
+    .filter(a => a.status !== 'cancelled' && !a.invoiceNumber)
+    .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? '')));
+  for (const a of counted) {
+    let placed = false;
+    for (const p of live) {
+      if (a.date < p.accessFrom || a.date > p.accessUntil) continue;
+      const item = p.items.find(i => itemMatches(i, a) && (() => {
+        const u = usage.get(lineKey(p.id, i.id))!;
+        return u.used + u.planned < u.quantity;
+      })());
+      if (!item) continue;
+      const u = usage.get(lineKey(p.id, item.id))!;
+      if (isCharged(a.status)) u.used++; else u.planned++;
+      coveredBy.set(a.id, p.id);
+      placed = true;
+      break;
+    }
+    if (!placed) (isCharged(a.status) ? uncovered : plannedUncovered).push(a);
+  }
+  return { usage, uncovered, plannedUncovered, coveredBy };
+}
+
+/** Left in the client's packages for a service on a date (null: no package line for it) */
+export function leftOn(packages: BillingPackage[], c: Coverage, service: Pick<Appointment, 'serviceId' | 'serviceName'>, date: string): number | null {
+  let left: number | null = null;
+  packages.filter(p => !p.deletedAt && p.accessFrom <= date && date <= p.accessUntil).forEach(p =>
+    p.items.filter(i => itemMatches(i, service)).forEach(i => {
+      const u = c.usage.get(lineKey(p.id, i.id));
+      if (u) left = (left ?? 0) + Math.max(0, u.quantity - u.used - u.planned);
+    }));
+  return left;
+}
+
+/** The price of an appointment's service from the price list (null: not in it any more) */
+export function appointmentPrice(prices: PriceItem[], a: Pick<Appointment, 'serviceId' | 'serviceName'>): number | null {
+  const p = prices.find(x => x.id === a.serviceId)
+    ?? prices.find(x => x.name.trim().toLowerCase() === a.serviceName.trim().toLowerCase());
+  return p ? p.price : null;
+}
+
+// ── Stored format ────────────────────────────────────────────────────────────
+
+const STATUSES: AppointmentStatus[] = ['planned', 'done', 'cancelled', 'cancelled_charged', 'no_show'];
+const opt = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+export function rowToAppointment(r: Record<string, unknown>): Appointment {
+  const status = STATUSES.includes(r.status as AppointmentStatus) ? r.status as AppointmentStatus : 'planned';
+  return {
+    id: r.id as string,
+    athleteId: r.athlete_id as string,
+    serviceId: opt(r.service_id),
+    serviceName: (r.service_name as string) ?? '',
+    date: r.date as string,
+    startTime: opt(r.start_time)?.slice(0, 5),
+    durationMin: typeof r.duration_min === 'number' ? r.duration_min : undefined,
+    place: opt(r.place),
+    deliveredBy: opt(r.delivered_by),
+    deliveredByName: opt(r.delivered_by_name),
+    sessionName: opt(r.session_name),
+    status,
+    note: opt(r.note),
+    invoiceNumber: opt(r.invoice_number),
+    invoicedAt: opt(r.invoiced_at),
+    bookedBy: r.booked_by === 'athlete' ? 'athlete' : 'coach',
+  };
+}
+
+export function appointmentToRow(a: Appointment) {
+  return {
+    id: a.id,
+    athlete_id: a.athleteId,
+    service_id: a.serviceId ?? null,
+    service_name: a.serviceName,
+    date: a.date,
+    start_time: a.startTime ?? null,
+    duration_min: a.durationMin ?? null,
+    place: a.place ?? null,
+    delivered_by: a.deliveredBy ?? null,
+    delivered_by_name: a.deliveredByName ?? null,
+    session_name: a.sessionName ?? null,
+    status: a.status,
+    note: a.note ?? null,
+    invoice_number: a.invoiceNumber ?? null,
+    invoiced_at: a.invoicedAt ?? null,
+    booked_by: a.bookedBy,
+  };
+}

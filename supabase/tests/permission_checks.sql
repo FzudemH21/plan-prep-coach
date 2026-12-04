@@ -32,6 +32,8 @@ declare
   v_asg     boolean := to_regprocedure('public.my_athlete_ids()') is not null;
   v_assigned text[] := '{}';  -- the data owner's athletes assigned to the member
   v_anams   uuid[] := '{}';   -- their anamneses
+  v_ath_local  text;          -- the athlete's id in the coach's athlete list
+  v_unassigned text;          -- one of the data owner's athletes not assigned to the member
   -- Every coach builds own programs; the Programs right means "edit all" (2026-11-16)
   v_own_prog boolean := exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'program_records' and column_name = 'created_by');
   v_shared  boolean := to_regprocedure('public.my_data_owner()') is not null;
@@ -56,6 +58,7 @@ begin
   select athlete_auth_user_id, id into v_athlete, v_conn from public.athlete_connections
    where coach_user_id = v_coach and athlete_auth_user_id is not null
    order by connected_at desc nulls last limit 1;
+  select athlete_local_id into v_ath_local from public.athlete_connections where id = v_conn;
   -- Your organization (phase 2 on)
   if to_regclass('public.organization_members') is not null then
     execute 'select org_id from public.organization_members where user_id = $1' into v_org using v_coach;
@@ -74,6 +77,8 @@ begin
        and coalesce(data->'athlete'->'coachIds', '[]'::jsonb) ? v_member::text;
     select coalesce(array_agg(id), '{}') into v_anams from public.athlete_anamneses
      where coach_user_id = v_coach and athlete_local_id = any(v_assigned);
+    select id into v_unassigned from public.athlete_records
+     where coach_user_id = v_coach and left(id, 1) <> '_' and not (id = any(v_assigned)) limit 1;
     select coalesce(array_agg(id), '{}') into v_conns from public.athlete_connections
      where coach_user_id = v_coach and athlete_local_id = any(v_assigned) or coach_user_id = v_member;
   else
@@ -122,6 +127,11 @@ begin
             execute format('select count(*) from %s where id is distinct from %L', t, v_conn) into n;
             if n > 0 then st := 'FAIL'; end if;
             acc := acc || jsonb_build_object('who', who, 'table_name', t, 'check_name', 'other athletes'' rows visible', 'expected', '0', 'actual', n::text, 'status', st);
+          elsif t = 'public.appointments' then
+            -- Only its own appointments (2026-12-04)
+            execute format('select count(*) from %s where not (coach_user_id = %L and athlete_id = %L)', t, v_coach, v_ath_local) into n;
+            if n > 0 then st := 'FAIL'; end if;
+            acc := acc || jsonb_build_object('who', who, 'table_name', t, 'check_name', 'other athletes'' appointments visible', 'expected', '0', 'actual', n::text, 'status', st);
           elsif 'athlete_connection_id' = any(cols) or 'connection_id' = any(cols) then
             col := case when 'athlete_connection_id' = any(cols) then 'athlete_connection_id' else 'connection_id' end;
             execute format('select count(*) from %s where %I is distinct from %L', t, col, v_conn) into n;
@@ -154,6 +164,9 @@ begin
           elsif v_asg and t = 'public.athlete_anamneses' then
             execute format('select count(*) from %s where coach_user_id is distinct from %L
                             and not (coach_user_id = %L and athlete_local_id = any(%L::text[]))', t, uid, v_coach, v_assigned) into n;
+          elsif v_asg and t = 'public.appointments' then
+            execute format('select count(*) from %s where coach_user_id is distinct from %L
+                            and not (coach_user_id = %L and athlete_id = any(%L::text[]))', t, uid, v_coach, v_assigned) into n;
           elsif v_asg and t = 'public.anamnesis_change_log' then
             execute format('select count(*) from %s where coach_user_id is distinct from %L
                             and not (anamnesis_id = any(%L::uuid[]))', t, uid, v_anams) into n;
@@ -400,6 +413,43 @@ begin
           when sqlstate 'P0001' or insufficient_privilege then
             acc := acc || jsonb_build_object('who', who, 'table_name', wt.tbl, 'check_name', wt.label, 'expected', '0 rows / blocked',
               'actual', n::text || ' rows (undone)', 'status', case when n = 0 then 'ok' else 'FAIL' end);
+          when others then
+            acc := acc || jsonb_build_object('who', who, 'table_name', wt.tbl, 'check_name', wt.label, 'expected', '-', 'actual', sqlerrm, 'status', 'ERROR');
+        end;
+      end loop;
+    end if;
+
+    -- Appointments (2026-12-04, once the table exists): only coaches add or change them — a member
+    -- only those of the athletes assigned to it
+    if to_regclass('public.appointments') is not null and who <> 'coach' then
+      for wt in
+        select tbl, label, stmt from (values
+          ('public.appointments', 'add an appointment for the coach''s athlete',
+             case when who = 'member' then null
+                  else format('insert into public.appointments (coach_user_id, athlete_id, service_name, date) values (%L, %L, ''perm-check'', current_date)', v_coach, coalesce(v_ath_local, 'perm-check')) end),
+          ('public.appointments', 'change the coach''s appointments',
+             case when who = 'member' then null
+                  else 'update public.appointments set updated_at = updated_at where coach_user_id is distinct from auth.uid()' end),
+          ('public.appointments', 'add an appointment for an athlete not assigned to it',
+             case when who = 'member' and v_asg and v_unassigned is not null
+                  then format('insert into public.appointments (coach_user_id, athlete_id, service_name, date) values (%L, %L, ''perm-check'', current_date)', v_coach, v_unassigned) end),
+          ('public.appointments', 'change appointments of athletes not assigned to it',
+             case when who = 'member' and v_asg
+                  then format('update public.appointments set updated_at = updated_at where coach_user_id = %L and not (athlete_id = any(%L::text[]))', v_coach, v_assigned) end)
+        ) as w(tbl, label, stmt)
+        where stmt is not null
+      loop
+        n := 0;
+        begin
+          execute wt.stmt;
+          get diagnostics n = row_count;
+          raise exception using errcode = 'P0001', message = 'perm_check_undo';
+        exception
+          when sqlstate 'P0001' then
+            acc := acc || jsonb_build_object('who', who, 'table_name', wt.tbl, 'check_name', wt.label, 'expected', '0 rows / blocked',
+              'actual', n::text || ' rows (undone)', 'status', case when n = 0 then 'ok' else 'FAIL' end);
+          when insufficient_privilege or check_violation or foreign_key_violation or not_null_violation then
+            acc := acc || jsonb_build_object('who', who, 'table_name', wt.tbl, 'check_name', wt.label, 'expected', '0 rows / blocked', 'actual', 'blocked', 'status', 'ok');
           when others then
             acc := acc || jsonb_build_object('who', who, 'table_name', wt.tbl, 'check_name', wt.label, 'expected', '-', 'actual', sqlerrm, 'status', 'ERROR');
         end;

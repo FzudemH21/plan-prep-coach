@@ -30,6 +30,10 @@ export interface PriceItem {
   price: number;
   taxRate: number;
   archived?: boolean;
+  /** Booked as an appointment in the athlete's calendar (personal training, physiotherapy, …) */
+  appointment?: boolean;
+  /** Default length of the appointment, minutes */
+  durationMin?: number;
 }
 
 export interface PackageItem {
@@ -265,6 +269,8 @@ export function normalizePrices(raw: unknown): PriceItem[] {
     price: num(p.price),
     taxRate: num(p.taxRate, DEFAULT_TAX_RATE),
     ...(p.archived === true ? { archived: true } : {}),
+    ...(p.appointment === true ? { appointment: true } : {}),
+    ...(typeof p.durationMin === 'number' && p.durationMin > 0 ? { durationMin: p.durationMin } : {}),
   }));
 }
 

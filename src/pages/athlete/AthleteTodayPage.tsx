@@ -12,6 +12,9 @@ import { useNavigate, useOutletContext } from 'react-router-dom';
 import { IntensityBadge, getDotColor } from '@/components/athlete-app/IntensityBadge';
 import type { DailyCheckin } from '@/hooks/useDailyCheckin';
 import { athleteVisibleNotes } from '@/utils/athleteNotes';
+import { useMyAppointments } from '@/hooks/useMyAppointments';
+import { AppointmentCard } from '@/components/athlete-app/AppointmentCard';
+import type { Appointment } from '@/utils/appointments';
 
 interface AthleteLayoutContext {
   todayCheckin: DailyCheckin | null | undefined;
@@ -262,9 +265,12 @@ function TodaySchedule({
   lastValueLabelFor,
   onEnterTestResult,
   onShowTestDetails,
+  appointments,
 }: {
   entry: AthleteScheduleEntry | null;
   today: string; // yyyy-MM-dd
+  /** Today's appointments (personal training, physiotherapy, …) */
+  appointments: Appointment[];
   getSessionLog: (date: string, sessionId: string) => SessionLog | null;
   getUnfinishedLog: (date: string, sessionId: string) => SessionLog | null;
   resultFor: (parameterId: string | undefined, scheduledDate: string) => TestResultRow | null;
@@ -307,6 +313,12 @@ function TodaySchedule({
         </div>
       )}
 
+      {appointments.length > 0 && (
+        <div className="space-y-2">
+          {appointments.map(a => <AppointmentCard key={a.id} appointment={a} />)}
+        </div>
+      )}
+
       {tests.length > 0 && (
         // Tests take the day's main card when there's no session (no "Planned Rest Day" then);
         // folded like in the Plan tab — tap to see them all
@@ -345,7 +357,7 @@ function TodaySchedule({
             />
           ))}
         </div>
-      ) : tests.length === 0 ? (
+      ) : tests.length === 0 && appointments.length === 0 ? (
         <RestDayCard coachNote={coachNote} />
       ) : null}
     </div>
@@ -448,6 +460,7 @@ export default function AthleteTodayPage() {
   const { resultFor, lastValueLabelFor, markSaved } = useAthleteTestResults(connection);
   const [testTarget, setTestTarget] = useState<TestResultTarget | null>(null);
   const [detailsEvent, setDetailsEvent] = useState<AthleteCalendarEvent | null>(null);
+  const { on: appointmentsOn } = useMyAppointments(connection);
 
   if (loading) {
     return (
@@ -527,6 +540,7 @@ export default function AthleteTodayPage() {
           lastValueLabelFor={lastValueLabelFor}
           onEnterTestResult={ev => setTestTarget({ ev, date: today })}
           onShowTestDetails={setDetailsEvent}
+          appointments={appointmentsOn(today)}
         />
 
         {nextTrainingDay && (

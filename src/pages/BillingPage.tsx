@@ -15,6 +15,9 @@ import { useRecordStore } from '@/lib/recordStore';
 import { athleteStore } from '@/hooks/useAthletes';
 import { InvoiceActions, InvoiceStatusBadge } from '@/components/billing/InvoiceActions';
 import { PriceListEditor } from '@/components/billing/PriceListEditor';
+import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
+import { useAppointments } from '@/hooks/useAppointments';
+import { appointmentPrice, coverage, type Appointment } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
   accessBadgeClass, accessLabel, accessState, currentPackage, formatDate, formatMoney, invoiceDetail, invoiceStatus, livePackages, plusDays,
@@ -61,6 +64,7 @@ export default function BillingPage() {
   const { toast } = useToast();
   const { data, ready, savePrices, savePackage } = useBilling();
   const [athleteData, , athletesLoading] = useRecordStore(athleteStore);
+  const { appointments, saveAppointment } = useAppointments();
   const today = todayStr();
 
   const openServices = (athleteId: string) =>
@@ -100,6 +104,21 @@ export default function BillingPage() {
     };
   }, [data, athleteData, today]);
 
+  // Charged appointments no package covers, per client
+  const uncovered = useMemo(() => {
+    const athletes = ((athleteData?.athletes ?? []) as Athlete[]);
+    const byAthlete = new Map<string, Appointment[]>();
+    appointments.forEach(a => byAthlete.set(a.athleteId, [...(byAthlete.get(a.athleteId) ?? []), a]));
+    const list: { athlete: Athlete; appointment: Appointment }[] = [];
+    athletes.forEach(athlete => {
+      const own = byAthlete.get(athlete.id);
+      if (!own) return;
+      coverage(livePackages(data.clients[athlete.id]), own).uncovered
+        .forEach(appointment => list.push({ athlete, appointment }));
+    });
+    return list.sort((a, b) => a.appointment.date.localeCompare(b.appointment.date));
+  }, [appointments, athleteData, data.clients]);
+
   const changeInvoice = (e: InvoiceEntry, invoice: PackageInvoice) =>
     savePackage(e.athlete.id, { ...e.pkg, invoices: e.pkg.invoices.map(i => (i.id === invoice.id ? invoice : i)) })
       .catch(err => toast({ title: 'Not saved', description: err instanceof Error ? err.message : undefined, variant: 'destructive' }));
@@ -137,8 +156,24 @@ export default function BillingPage() {
         <TabsContent value="overview" className="flex-1 min-h-0 overflow-y-auto mt-4">
           {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
             <div className="space-y-4 max-w-4xl pr-2">
-              <Section title="To invoice" count={toInvoice.length} empty="Nothing to invoice right now.">
+              <Section title="To invoice" count={toInvoice.length + uncovered.length} empty="Nothing to invoice right now.">
                 {toInvoice.map(e => invoiceRow(e, false))}
+                {uncovered.map(({ athlete, appointment }) => (
+                  <UncoveredAppointmentRow
+                    key={appointment.id}
+                    appointment={appointment}
+                    price={appointmentPrice(data.prices, appointment)}
+                    name={(
+                      <button className="text-sm font-medium hover:underline text-left" onClick={() => openServices(athlete.id)}>
+                        {getAthleteDisplayName(athlete)}
+                      </button>
+                    )}
+                    onInvoiced={a => saveAppointment(a).catch(err => {
+                      toast({ title: 'Not saved', description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
+                      throw err;
+                    })}
+                  />
+                ))}
               </Section>
               <Section title="Awaiting payment" count={awaiting.length} empty="No open invoices.">
                 {awaiting.map(e => invoiceRow(e, true))}
