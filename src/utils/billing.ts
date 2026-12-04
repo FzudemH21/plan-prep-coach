@@ -378,11 +378,24 @@ function normalizeDiscount(raw: unknown): PackageDiscount | undefined {
   return d.type === 'amount' ? { type: 'amount', value: Math.round(value) } : { type: 'percent', value: Math.min(value, 100) };
 }
 
+/**
+ * Invoices saved as 0,00 € although the package has a total (saved before its services had prices),
+ * none sent yet: they get the amounts calculated from the total — kept per invoice id
+ */
+function fillEmptyInvoices(pkg: BillingPackage): BillingPackage {
+  const total = packageTotal(pkg);
+  const inv = pkg.invoices;
+  if (total <= 0 || inv.length === 0 || inv.some(i => i.amount !== 0 || i.number || i.issuedAt || i.paidAt)) return pkg;
+  const built = buildInvoices(total, inv.length > 1 ? 'monthly' : 'single', pkg.accessFrom, pkg.accessUntil, pkg.title);
+  if (built.length !== inv.length) return { ...pkg, invoices: built };
+  return { ...pkg, invoices: inv.map((i, n) => ({ ...i, amount: built[n].amount })) };
+}
+
 export function normalizeClient(raw: unknown): ClientBilling {
   const c = obj(raw);
   const mode = c.accessMode === 'on' || c.accessMode === 'paused' ? c.accessMode : undefined;
   return {
-    packages: arr(c.packages).map(obj).filter(p => typeof p.id === 'string').map(p => ({
+    packages: arr(c.packages).map(obj).filter(p => typeof p.id === 'string').map((p): BillingPackage => ({
       id: p.id as string,
       title: str(p.title),
       accessFrom: str(p.accessFrom),
@@ -411,7 +424,7 @@ export function normalizeClient(raw: unknown): ClientBilling {
       ...(optStr(p.note) ? { note: p.note as string } : {}),
       createdAt: str(p.createdAt),
       ...(optStr(p.deletedAt) ? { deletedAt: p.deletedAt as string } : {}),
-    })),
+    })).map(fillEmptyInvoices),
     ...(mode ? { accessMode: mode } : {}),
   };
 }

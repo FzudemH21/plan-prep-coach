@@ -4,15 +4,16 @@
  * - Appointments that are charged (done, cancelled late, no-show) on a day of the period: the price
  *   of the package line covering it (what the client agreed to), else the price list price. Split
  *   equally between the coaches delivering it.
- * - A package's other services (training plan, …): the line's total spread equally over the months
- *   of the package period; each month in the period counts. Split equally between its coaches.
+ * - A package's other services (training plan, …): the line's total spread evenly over the days of
+ *   the package period; the days inside the period count. Split equally between its coaches.
  * - A package discount lowers every line of that package by the same share.
- * - Without a coach: "not assigned" (id null).
+ * - No coach set on the appointment or line: the athlete's assigned coaches; none either → "not
+ *   assigned" (id null).
  */
-import { addMonths, format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { appointmentPrice, coverage, isCharged, type Appointment } from '@/utils/appointments';
 import {
-  itemTotal, livePackages, monthsOf, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
+  itemTotal, livePackages, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
 } from '@/utils/billing';
 
 export interface CoachRevenue {
@@ -29,6 +30,9 @@ export interface CoachRevenue {
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const day = (s: string) => parseISO(`${s}T12:00:00`);
+/** Days from a to b, both included (0 when b is before a) */
+const daysBetween = (a: string, b: string) => Math.max(0, differenceInCalendarDays(day(b), day(a)) + 1);
 
 /** A package line that is counted per appointment (an appointment service of the price list — same item or same name) */
 export function isAppointmentLine(item: PackageItem, prices: PriceItem[]): boolean {
@@ -41,6 +45,8 @@ export function revenueByCoach(
   appointments: Appointment[],
   from: string,
   to: string,
+  /** The coaches assigned to an athlete (when an appointment or package line names none) */
+  coachesOf: (athleteId: string) => TeamMember[] = () => [],
 ): CoachRevenue[] {
   const rows = new Map<string, CoachRevenue>();
   const add = (team: TeamMember[], value: number, kind: 'appointment' | 'service') => {
@@ -67,21 +73,21 @@ export function revenueByCoach(
       const line = cov.lineOf.get(a.id);
       const pkg = packages.find(p => p.id === cov.coveredBy.get(a.id));
       const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentPrice(prices, a) ?? 0;
-      add(a.team, price, 'appointment');
+      add(a.team.length > 0 ? a.team : coachesOf(athleteId), price, 'appointment');
     });
   });
 
-  // Other services, month by month over the package period
-  Object.values(clients).forEach(client => livePackages(client).forEach(pkg => {
+  // Other services, day by day over the package period
+  Object.entries(clients).forEach(([athleteId, client]) => livePackages(client).forEach(pkg => {
     if (!pkg.accessFrom) return;
-    const months = monthsOf(pkg.accessFrom, pkg.accessUntil);
-    const start = parseISO(`${pkg.accessFrom}T12:00:00`);
-    const inPeriod = Array.from({ length: months }, (_, k) => format(addMonths(start, k), 'yyyy-MM-dd'))
-      .filter(day => day >= from && day <= to).length;
+    const until = pkg.accessUntil && pkg.accessUntil >= pkg.accessFrom ? pkg.accessUntil : pkg.accessFrom;
+    const days = daysBetween(pkg.accessFrom, until);
+    const inPeriod = daysBetween(pkg.accessFrom > from ? pkg.accessFrom : from, until < to ? until : to);
     if (inPeriod === 0) return;
     const factor = packageFactor(pkg);
     pkg.items.filter(i => !isAppointmentLine(i, prices)).forEach(item => {
-      add(item.team ?? [], (itemTotal(item) * factor * inPeriod) / months, 'service');
+      const team = item.team?.length ? item.team : coachesOf(athleteId);
+      add(team, (itemTotal(item) * factor * inPeriod) / days, 'service');
     });
   }));
 

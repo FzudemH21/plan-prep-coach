@@ -7,7 +7,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import { PeriodPicker, type Period } from '@/components/shared/PeriodPicker';
 import { cn } from '@/lib/utils';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
-import { formatMoney, type BillingData } from '@/utils/billing';
+import { useRecordStore } from '@/lib/recordStore';
+import { athleteStore } from '@/hooks/useAthletes';
+import type { Athlete } from '@/types/athlete';
+import { formatMoney, type BillingData, type TeamMember } from '@/utils/billing';
 import { revenueByCoach } from '@/utils/coachRevenue';
 import type { Appointment } from '@/utils/appointments';
 
@@ -21,10 +24,18 @@ export function CoachRevenueOverview({ data, appointments }: { data: BillingData
     to: format(endOfMonth(new Date()), 'yyyy-MM-dd'),
   }));
   const { from, to } = period;
-  const rows = useMemo(
-    () => revenueByCoach(data.clients, data.prices, appointments, from, to),
-    [data, appointments, from, to],
-  );
+  const [athleteData] = useRecordStore(athleteStore);
+  const rows = useMemo(() => {
+    // Without a coach on the appointment / package line: the athlete's assigned coaches
+    const assigned = new Map<string, TeamMember[]>(((athleteData?.athletes ?? []) as Athlete[]).map(a => [
+      a.id,
+      (a.coachIds ?? []).map(id => {
+        const coach = coaches.find(c => c.userId === id);
+        return coach ? { id, name: coach.label } : { id };
+      }),
+    ]));
+    return revenueByCoach(data.clients, data.prices, appointments, from, to, id => assigned.get(id) ?? []);
+  }, [data, appointments, from, to, athleteData, coaches]);
   const total = rows.reduce((s, r) => s + r.total, 0);
   const nameOf = (id: string | null, stored?: string) =>
     id === null ? 'Not assigned' : coaches.find(c => c.userId === id)?.label ?? stored ?? 'Former coach';
