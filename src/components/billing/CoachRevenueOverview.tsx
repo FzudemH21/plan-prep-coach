@@ -122,7 +122,8 @@ export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
                                         <button type="button" className="underline-offset-2 hover:underline hover:text-foreground" onClick={() => onOpenClient(e.athleteId)}>
                                           {athleteName(e.athleteId)}
                                         </button>
-                                        {e.count !== 1 && ` · ${count.format(e.count)} ×`}
+                                        {/* The quantity (a shared one: "with …" says it) */}
+                                        {e.count * (e.with.length + 1) !== 1 && ` · ${count.format(e.count * (e.with.length + 1))} ×`}
                                         {' · '}
                                         {e.invoice ?? <span className="text-amber-700">not invoiced yet</span>}
                                         {e.with.length > 0 && ` · with ${e.with.map(id => nameOf(id)).join(', ')}`}
