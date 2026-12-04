@@ -2,35 +2,25 @@
  * Billing → By coach: what each coach delivered in a month or a year (utils/coachRevenue).
  */
 import { useMemo, useState } from 'react';
-import { format, lastDayOfMonth, subMonths } from 'date-fns';
+import { endOfMonth, format, startOfMonth } from 'date-fns';
 import { Card, CardContent } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PeriodPicker, type Period } from '@/components/shared/PeriodPicker';
 import { cn } from '@/lib/utils';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { formatMoney, type BillingData } from '@/utils/billing';
 import { revenueByCoach } from '@/utils/coachRevenue';
 import type { Appointment } from '@/utils/appointments';
 
-const MONTHS_BACK = 12;
 const count = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
-
-/** "m:2026-12" → the month, "y:2026" → the year (yyyy-MM-dd, both ends included) */
-function rangeOf(period: string): { from: string; to: string } {
-  const [kind, value] = period.split(':');
-  if (kind === 'y') return { from: `${value}-01-01`, to: `${value}-12-31` };
-  const first = new Date(`${value}-01T12:00:00`);
-  return { from: `${value}-01`, to: format(lastDayOfMonth(first), 'yyyy-MM-dd') };
-}
 
 export function CoachRevenueOverview({ data, appointments }: { data: BillingData; appointments: Appointment[] }) {
   const { coaches } = useOrgCoaches();
-  const now = new Date();
-  const [period, setPeriod] = useState(`m:${format(now, 'yyyy-MM')}`);
-
-  const months = Array.from({ length: MONTHS_BACK }, (_, i) => subMonths(now, i));
-  const years = [now.getFullYear(), now.getFullYear() - 1];
-
-  const { from, to } = rangeOf(period);
+  // This month at first
+  const [period, setPeriod] = useState<Period>(() => ({
+    from: format(startOfMonth(new Date()), 'yyyy-MM-dd'),
+    to: format(endOfMonth(new Date()), 'yyyy-MM-dd'),
+  }));
+  const { from, to } = period;
   const rows = useMemo(
     () => revenueByCoach(data.clients, data.prices, appointments, from, to),
     [data, appointments, from, to],
@@ -42,17 +32,8 @@ export function CoachRevenueOverview({ data, appointments }: { data: BillingData
   const cols = 'grid grid-cols-[1.4fr_90px_120px_120px_120px_60px] gap-3';
 
   return (
-    <div className="space-y-4 max-w-4xl pr-2">
-      <Select value={period} onValueChange={setPeriod}>
-        <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {months.map(m => (
-            <SelectItem key={format(m, 'yyyy-MM')} value={`m:${format(m, 'yyyy-MM')}`}>{format(m, 'MMMM yyyy')}</SelectItem>
-          ))}
-          <SelectSeparator />
-          {years.map(y => <SelectItem key={y} value={`y:${y}`}>{y}</SelectItem>)}
-        </SelectContent>
-      </Select>
+    <div className="space-y-4 max-w-4xl p-1 pr-2">
+      <PeriodPicker value={period} onChange={setPeriod} />
 
       <Card>
         <CardContent className="pt-4">
