@@ -18,6 +18,22 @@ import type { Appointment } from '@/utils/appointments';
 
 const count = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
+const percent = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Percentages to one decimal that add up to 100 (the tenths left after rounding down go to the largest remainders) */
+function sharesOf100(values: number[]): number[] {
+  const sum = values.reduce((s, v) => s + v, 0);
+  if (sum <= 0) return values.map(() => 0);
+  const exact = values.map(v => (v / sum) * 1000);
+  const shares = exact.map(Math.floor);
+  const left = 1000 - shares.reduce((s, v) => s + v, 0);
+  exact.map((v, i) => ({ i, rest: v - Math.floor(v) }))
+    .sort((a, b) => b.rest - a.rest)
+    .slice(0, left)
+    .forEach(({ i }) => { shares[i] += 1; });
+  return shares.map(t => t / 10);
+}
+
 export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
   data: BillingData;
   appointments: Appointment[];
@@ -43,6 +59,7 @@ export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
     [data, appointments, from, to],
   );
   const total = rows.reduce((s, r) => s + r.total, 0);
+  const shares = useMemo(() => sharesOf100(rows.map(r => r.total)), [rows]);
   const nameOf = (id: string | null, stored?: string): string =>
     id === null ? 'Not assigned' : coaches.find(c => c.userId === id)?.label ?? stored ?? 'Former coach';
 
@@ -84,7 +101,7 @@ export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
                         <span className="truncate">{nameOf(r.id, r.name)}</span>
                       </span>
                       <span className="text-right font-medium">{formatMoney(Math.round(r.total))}</span>
-                      <span className="text-right text-muted-foreground">{total > 0 ? `${Math.round((r.total / total) * 100)} %` : '—'}</span>
+                      <span className="text-right text-muted-foreground">{total > 0 ? `${percent.format(shares[rows.indexOf(r)])} %` : '—'}</span>
                     </button>
                     {open && (
                       <div className="pb-2 pl-6">
