@@ -1,6 +1,10 @@
 /**
  * Create or change a client's package: title, the period the app access covers, line items (from
  * the price list or free) and the invoices to send (one, or one per month).
+ *
+ * A line from the price list keeps the name, unit and price it was added with (what was agreed with
+ * the client — later price list changes don't touch it); only its quantity and who delivers it change
+ * here. Appointment services are attributed per appointment instead.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
@@ -11,8 +15,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { CoachPicker } from '@/components/shared/CoachPicker';
+import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import {
-  DEFAULT_TAX_RATE, buildInvoices, formatMoney, moneyInput, newId, packageTotal, packageVat, parseMoney, todayStr,
+  DEFAULT_TAX_RATE, buildInvoices, formatMoney, moneyInput, newId, packageTotal, packageVat, parseMoney, teamFromIds, todayStr,
   type BillingPackage, type PackageInvoice, type PackageItem, type PriceItem,
 } from '@/utils/billing';
 
@@ -57,6 +63,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
   const [customSchedule, setCustomSchedule] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const { coaches } = useOrgCoaches();
 
   useEffect(() => {
     if (!open) return;
@@ -83,6 +90,10 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
 
   const invoiceSum = invoices.reduce((s, i) => s + i.amount, 0);
   const activePrices = useMemo(() => prices.filter(p => !p.archived), [prices]);
+  const isAppointment = (item: PackageItem) => !!item.priceItemId && !!prices.find(p => p.id === item.priceItemId)?.appointment;
+  // Who delivers what: only when the organization has several coaches (or it was set before)
+  const showTeam = coaches.length > 1 || items.some(i => i.team?.length);
+  const cols = showTeam ? 'grid-cols-[1fr_64px_170px_96px_32px]' : 'grid-cols-[1fr_64px_96px_32px]';
 
   const addItem = (p?: PriceItem) => setItems(prev => [...prev, {
     id: newId('item'),
@@ -112,7 +123,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
         title: title.trim() || 'Package',
         accessFrom: from,
         accessUntil: until,
-        items: items.map(i => ({ ...i, name: i.name.trim(), unit: i.unit.trim() })),
+        items: items.map(({ team, ...i }) => ({
+          ...i, name: i.name.trim(), unit: i.unit.trim(), ...(team?.length ? { team } : {}),
+        })),
         invoices,
         ...(note.trim() ? { note: note.trim() } : {}),
         createdAt: initial?.createdAt ?? new Date().toISOString(),
@@ -153,18 +166,39 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
             <Label>Services</Label>
             {items.length > 0 && (
               <div className="rounded-md border divide-y">
-                <div className="grid grid-cols-[1fr_64px_96px_104px_88px_32px] gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                  <span>Service</span><span>Qty</span><span>Unit</span><span>Price (gross)</span><span className="text-right">Total</span><span />
+                <div className={`grid ${cols} gap-2 px-2 py-1.5 text-xs text-muted-foreground`}>
+                  <span>Service</span><span>Qty</span>{showTeam && <span>Delivered by</span>}<span className="text-right">Total</span><span />
                 </div>
                 {items.map(item => (
-                  <div key={item.id} className="grid grid-cols-[1fr_64px_96px_104px_88px_32px] gap-2 px-2 py-1.5 items-center">
-                    <Input value={item.name} onChange={e => patchItem(item.id, { name: e.target.value })} placeholder="Service" className="h-8" />
+                  <div key={item.id} className={`grid ${cols} gap-2 px-2 py-1.5 items-center`}>
+                    {item.priceItemId ? (
+                      <div className="min-w-0 px-1">
+                        <div className="text-sm truncate">{item.name}</div>
+                        <div className="text-xs text-muted-foreground tabular-nums">{formatMoney(item.price)}{item.unit ? ` / ${item.unit}` : ''}</div>
+                      </div>
+                    ) : (
+                      <div className="min-w-0 space-y-1">
+                        <Input value={item.name} onChange={e => patchItem(item.id, { name: e.target.value })} placeholder="Service" className="h-8" />
+                        <div className="flex gap-1">
+                          <MoneyInput cents={item.price} onChange={c => patchItem(item.id, { price: c })} className="h-7 w-24 text-xs" />
+                          <Input value={item.unit} onChange={e => patchItem(item.id, { unit: e.target.value })} placeholder="unit" className="h-7 w-24 text-xs" />
+                        </div>
+                      </div>
+                    )}
                     <Input
-                      type="number" min={0} step="any" value={item.quantity} className="h-8"
+                      type="number" min={0} step="any" value={item.quantity} className="h-8" aria-label="Quantity"
                       onChange={e => patchItem(item.id, { quantity: Math.max(0, Number(e.target.value) || 0) })}
                     />
-                    <Input value={item.unit} onChange={e => patchItem(item.id, { unit: e.target.value })} placeholder="session" className="h-8" />
-                    <MoneyInput cents={item.price} onChange={c => patchItem(item.id, { price: c })} className="h-8" />
+                    {showTeam && (isAppointment(item) ? (
+                      <span className="text-xs text-muted-foreground px-1">Per appointment</span>
+                    ) : (
+                      <CoachPicker
+                        value={item.team?.map(m => m.id) ?? []}
+                        known={item.team}
+                        onChange={ids => patchItem(item.id, { team: teamFromIds(ids, coaches, item.team) })}
+                        className="h-8"
+                      />
+                    ))}
                     <span className="text-sm text-right tabular-nums">{formatMoney(Math.round(item.quantity * item.price))}</span>
                     <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove" onClick={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
                       <Trash2 className="h-3.5 w-3.5" />

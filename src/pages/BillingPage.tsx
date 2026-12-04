@@ -16,6 +16,7 @@ import { athleteStore } from '@/hooks/useAthletes';
 import { InvoiceActions, InvoiceStatusBadge } from '@/components/billing/InvoiceActions';
 import { PriceListEditor } from '@/components/billing/PriceListEditor';
 import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
+import { CoachRevenueOverview } from '@/components/billing/CoachRevenueOverview';
 import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
 import { useAppointments } from '@/hooks/useAppointments';
 import { appointmentPrice, coverage, type Appointment } from '@/utils/appointments';
@@ -151,6 +152,7 @@ export default function BillingPage() {
       <Tabs defaultValue="overview" className="flex-1 min-h-0 flex flex-col">
         <TabsList className="w-fit">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="coaches">By coach</TabsTrigger>
           <TabsTrigger value="prices">Price list</TabsTrigger>
         </TabsList>
 
@@ -226,6 +228,13 @@ export default function BillingPage() {
                 </CardContent>
               </Card>
             </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="coaches" className="flex-1 min-h-0 overflow-y-auto mt-4">
+          {failed && <div className="mb-4"><BillingLoadFailed /></div>}
+          {failed && !ready ? null : !ready ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+            <CoachRevenueOverview data={data} appointments={appointments} />
           )}
         </TabsContent>
 

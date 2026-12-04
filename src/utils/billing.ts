@@ -36,6 +36,18 @@ export interface PriceItem {
   durationMin?: number;
 }
 
+/** A coach delivering a service or an appointment (the name as it was then — never an e-mail address) */
+export interface TeamMember { id: string; name?: string }
+
+/** The ids as stored team members, with the coach's name (or the one stored before) — never an e-mail */
+export function teamFromIds(ids: string[], coaches: { userId: string; label: string }[], before: TeamMember[] = []): TeamMember[] {
+  return ids.map(id => {
+    const label = coaches.find(c => c.userId === id)?.label;
+    const name = (label && !label.includes('@') ? label : undefined) ?? before.find(m => m.id === id)?.name;
+    return name ? { id, name } : { id };
+  });
+}
+
 export interface PackageItem {
   id: string;
   priceItemId?: string;
@@ -45,6 +57,8 @@ export interface PackageItem {
   /** Gross per unit, cents */
   price: number;
   taxRate: number;
+  /** Who delivers it (services that aren't appointments — e.g. who writes the training plan) */
+  team?: TeamMember[];
 }
 
 export interface PackageInvoice {
@@ -274,6 +288,12 @@ export function normalizePrices(raw: unknown): PriceItem[] {
   }));
 }
 
+export function normalizeTeam(raw: unknown): TeamMember[] {
+  return arr(raw).map(obj).flatMap(m => (optStr(m.id)
+    ? [{ id: m.id as string, ...(optStr(m.name) ? { name: m.name as string } : {}) }]
+    : []));
+}
+
 export function normalizeClient(raw: unknown): ClientBilling {
   const c = obj(raw);
   const mode = c.accessMode === 'on' || c.accessMode === 'paused' ? c.accessMode : undefined;
@@ -291,6 +311,7 @@ export function normalizeClient(raw: unknown): ClientBilling {
         unit: str(i.unit),
         price: num(i.price),
         taxRate: num(i.taxRate, DEFAULT_TAX_RATE),
+        ...(normalizeTeam(i.team).length > 0 ? { team: normalizeTeam(i.team) } : {}),
       })),
       invoices: arr(p.invoices).map(obj).map(i => ({
         id: str(i.id) || newId('inv'),

@@ -4,10 +4,12 @@
  * it, the training session it belongs to, status and a note.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { CoachPicker } from '@/components/shared/CoachPicker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,17 +22,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBilling } from '@/hooks/useBilling';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { newAppointmentId, useAppointments } from '@/hooks/useAppointments';
-import { livePackages } from '@/utils/billing';
+import { formatDate, livePackages, teamFromIds } from '@/utils/billing';
 import {
   APPOINTMENT_STATUS_LABEL, DEFAULT_APPOINTMENT_MINUTES, appointmentServices, coverage, isLateCancellation, joinNames, leftOn,
-  type Appointment, type AppointmentStatus, type TeamMember,
+  type Appointment, type AppointmentStatus,
 } from '@/utils/appointments';
 
 const NONE = '__none';
 const STATUSES = Object.keys(APPOINTMENT_STATUS_LABEL) as AppointmentStatus[];
-
-/** A name to keep with the appointment — never an e-mail address */
-const nameOnly = (label: string | undefined) => (label && !label.includes('@') ? label : undefined);
 
 export interface AppointmentDialogProps {
   open: boolean;
@@ -128,15 +127,6 @@ export function AppointmentDialog({
   const sessionNames = date && sessionNamesOn ? sessionNamesOn(date) : [];
   const sessionOptions = sessionName !== NONE && !sessionNames.includes(sessionName) ? [...sessionNames, sessionName] : sessionNames;
 
-  const coachOptions = coaches.length > 0 ? coaches : (user ? [{ userId: user.id, label: 'Me', initials: '' }] : []);
-  // Coaches of this appointment who left the organization stay listed
-  const formerName = (id: string) => initial?.team.find(m => m.id === id)?.name ?? 'Former coach';
-  const teamOptions = [
-    ...coachOptions.map(c => ({ id: c.userId, label: c.label })),
-    ...team.filter(id => !coachOptions.some(c => c.userId === id)).map(id => ({ id, label: formerName(id) })),
-  ];
-  const teamLabel = team.map(id => teamOptions.find(o => o.id === id)?.label ?? formerName(id)).join(', ');
-  const toggleCoach = (id: string, on: boolean) => setTeam(prev => (on ? [...prev.filter(x => x !== id), id] : prev.filter(x => x !== id)));
   const durationNum = duration.trim() ? Number(duration) : undefined;
   const durationOk = durationNum === undefined || (Number.isInteger(durationNum) && durationNum > 0 && durationNum <= 1440);
   const canSave = !!serviceName && !!date && durationOk && !saving;
@@ -145,10 +135,7 @@ export function AppointmentDialog({
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    const members: TeamMember[] = team.map(id => {
-      const name = nameOnly(coaches.find(c => c.userId === id)?.label) ?? initial?.team.find(m => m.id === id)?.name;
-      return name ? { id, name } : { id };
-    });
+    const members = teamFromIds(team, coaches, initial?.team);
     const names = members.flatMap(m => (m.name ? [m.name] : []));
     const a: Appointment = {
       ...(initial ?? { bookedBy: 'coach' as const }),
@@ -252,22 +239,7 @@ export function AppointmentDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Delivered by</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between px-3 font-normal">
-                    <span className={team.length ? 'truncate' : 'truncate text-muted-foreground'}>{teamLabel || 'Not set'}</span>
-                    <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-60 p-1">
-                  {teamOptions.map(o => (
-                    <label key={o.id} className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm cursor-pointer hover:bg-muted">
-                      <Checkbox checked={team.includes(o.id)} onCheckedChange={c => toggleCoach(o.id, c === true)} />
-                      <span className="truncate">{o.label}</span>
-                    </label>
-                  ))}
-                </PopoverContent>
-              </Popover>
+              <CoachPicker value={team} onChange={setTeam} known={initial?.team} />
             </div>
             <div className="space-y-1.5">
               <Label>Session</Label>
@@ -304,11 +276,7 @@ export function AppointmentDialog({
 
         <DialogFooter className="sm:justify-between gap-2">
           {initial ? (
-            confirmDelete ? (
-              <Button variant="destructive" onClick={remove}>Delete appointment</Button>
-            ) : (
-              <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>Delete</Button>
-            )
+            <Button variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}>Delete</Button>
           ) : <span />}
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -316,6 +284,23 @@ export function AppointmentDialog({
           </div>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this appointment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {initial ? `${initial.serviceName} on ${formatDate(initial.date)}${initial.startTime ? ` at ${initial.startTime}` : ''}` : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => void remove()}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

@@ -7,12 +7,11 @@
  * that service, in date order up to its quantity. What no package covers and has been charged
  * (done, cancelled late, no-show) is to be invoiced on its own.
  */
-import type { BillingPackage, PackageItem, PriceItem } from '@/utils/billing';
+import { normalizeTeam, type BillingPackage, type PackageItem, type PriceItem, type TeamMember } from '@/utils/billing';
+
+export type { TeamMember };
 
 export type AppointmentStatus = 'planned' | 'done' | 'cancelled' | 'cancelled_charged' | 'no_show';
-
-/** A coach delivering an appointment (the name as it was then — never an e-mail address) */
-export interface TeamMember { id: string; name?: string }
 
 export interface Appointment {
   id: string;
@@ -101,6 +100,8 @@ export interface Coverage {
   plannedUncovered: Appointment[];
   /** Appointment id → the package covering it */
   coveredBy: Map<string, string>;
+  /** Appointment id → the package line covering it (its price is what the client pays for it) */
+  lineOf: Map<string, PackageItem>;
 }
 
 export const lineKey = (packageId: string, itemId: string) => `${packageId}/${itemId}`;
@@ -113,6 +114,7 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
   const uncovered: Appointment[] = [];
   const plannedUncovered: Appointment[] = [];
   const coveredBy = new Map<string, string>();
+  const lineOf = new Map<string, PackageItem>();
 
   const counted = appointments
     .filter(a => a.status !== 'cancelled' && !a.invoiceNumber)
@@ -129,12 +131,13 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
       const u = usage.get(lineKey(p.id, item.id))!;
       if (isCharged(a.status)) u.used++; else u.planned++;
       coveredBy.set(a.id, p.id);
+      lineOf.set(a.id, item);
       placed = true;
       break;
     }
     if (!placed) (isCharged(a.status) ? uncovered : plannedUncovered).push(a);
   }
-  return { usage, uncovered, plannedUncovered, coveredBy };
+  return { usage, uncovered, plannedUncovered, coveredBy, lineOf };
 }
 
 /** Left in the client's packages for a service on a date (null: no package line for it) */
@@ -162,12 +165,7 @@ const opt = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
 /** delivered_by_team (SQL 20261204_appointment_team) — before it: the one delivered_by */
 function teamOf(r: Record<string, unknown>): TeamMember[] {
-  const team = Array.isArray(r.delivered_by_team)
-    ? (r.delivered_by_team as unknown[]).flatMap(m => {
-      const o = m && typeof m === 'object' ? m as Record<string, unknown> : {};
-      return typeof o.id === 'string' && o.id ? [{ id: o.id, ...(opt(o.name) ? { name: o.name as string } : {}) }] : [];
-    })
-    : [];
+  const team = normalizeTeam(r.delivered_by_team);
   if (team.length > 0) return team;
   const id = opt(r.delivered_by);
   return id ? [{ id, ...(opt(r.delivered_by_name) ? { name: r.delivered_by_name as string } : {}) }] : [];
