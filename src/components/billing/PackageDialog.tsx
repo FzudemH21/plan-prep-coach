@@ -26,6 +26,15 @@ type PayMode = 'single' | 'monthly';
 
 const isSent = (i: PackageInvoice) => !!(i.number || i.issuedAt || i.paidAt);
 
+/** The package's invoices are still the calculated ones (or empty amounts) — they keep following the services */
+function followsTotal(pkg: BillingPackage, mode: PayMode): boolean {
+  if (pkg.invoices.some(isSent)) return false;
+  if (pkg.invoices.every(i => i.amount === 0)) return true;
+  const built = buildInvoices(packageTotal(pkg), mode, pkg.accessFrom, pkg.accessUntil);
+  return built.length === pkg.invoices.length && built.every((b, n) =>
+    b.amount === pkg.invoices[n].amount && b.issueOn === pkg.invoices[n].issueOn && b.label === pkg.invoices[n].label);
+}
+
 /** A money input that keeps what is typed until it leaves the field */
 function MoneyInput({ cents, onChange, className }: { cents: number; onChange: (c: number) => void; className?: string }) {
   const [text, setText] = useState(moneyInput(cents));
@@ -72,8 +81,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
     setUntil(initial?.accessUntil ?? '');
     setItems(initial?.items ?? []);
     setInvoices(initial?.invoices ?? []);
-    setPayMode((initial?.invoices.length ?? 0) > 1 ? 'monthly' : 'single');
-    setCustomSchedule(!!initial);
+    const mode: PayMode = (initial?.invoices.length ?? 0) > 1 ? 'monthly' : 'single';
+    setPayMode(mode);
+    setCustomSchedule(!!initial && !followsTotal(initial, mode));
     setNote(initial?.note ?? '');
     setSaving(false);
   }, [open, initial]);

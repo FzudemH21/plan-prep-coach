@@ -1,5 +1,6 @@
 /**
- * One invoice of a package: status and the steps "Mark as sent" (number, dates) → "Mark as paid".
+ * One invoice of a package: status and the steps "Mark as sent" (number, dates) → "Mark as paid"
+ * ("Already paid" while sending does both at once).
  * Used in the athlete's Services tab and on the Billing page.
  */
 import { useState, type ReactNode } from 'react';
@@ -40,6 +41,8 @@ function InvoiceEditor({ invoice, mode, onSave, onClose }: {
   const [issuedAt, setIssuedAt] = useState(invoice.issuedAt ?? today);
   const [dueDate, setDueDate] = useState(invoice.dueDate ?? plusDays(invoice.issuedAt ?? today, PAYMENT_TERM_DAYS));
   const [paidAt, setPaidAt] = useState(invoice.paidAt ?? (mode === 'pay' ? today : ''));
+  /** Sending: "Already paid" adds the payment in the same step */
+  const [withPaid, setWithPaid] = useState(mode !== 'send' || !!invoice.paidAt);
 
   const save = () => {
     const next: PackageInvoice = { ...invoice };
@@ -48,7 +51,7 @@ function InvoiceEditor({ invoice, mode, onSave, onClose }: {
       if (issuedAt) next.issuedAt = issuedAt; else delete next.issuedAt;
       if (dueDate) next.dueDate = dueDate; else delete next.dueDate;
     }
-    if (mode !== 'send') {
+    if (withPaid) {
       if (paidAt) next.paidAt = paidAt; else delete next.paidAt;
     }
     onSave(next);
@@ -91,7 +94,7 @@ function InvoiceEditor({ invoice, mode, onSave, onClose }: {
           </div>
         </>
       )}
-      {mode !== 'send' && (
+      {withPaid && (
         <div className="space-y-1">
           <Label className="text-xs">Paid on</Label>
           <Input type="date" value={paidAt} onChange={e => setPaidAt(e.target.value)} autoFocus={mode === 'pay'} />
@@ -101,6 +104,10 @@ function InvoiceEditor({ invoice, mode, onSave, onClose }: {
         {mode === 'edit' && (invoice.number || invoice.issuedAt) ? (
           <Button variant="link" size="sm" className="px-0 h-auto text-muted-foreground" onClick={unsend}>
             Set back to not sent
+          </Button>
+        ) : !withPaid ? (
+          <Button variant="link" size="sm" className="px-0 h-auto text-muted-foreground" onClick={() => { setWithPaid(true); setPaidAt(today); }}>
+            Already paid
           </Button>
         ) : <span />}
         <Button size="sm" onClick={save} disabled={mode === 'send' && !issuedAt}>Save</Button>
