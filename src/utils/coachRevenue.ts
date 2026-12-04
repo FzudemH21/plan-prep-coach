@@ -30,9 +30,9 @@ export interface CoachRevenue {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A package line that is counted per appointment (an appointment service of the price list) */
+/** A package line that is counted per appointment (an appointment service of the price list — same item or same name) */
 export function isAppointmentLine(item: PackageItem, prices: PriceItem[]): boolean {
-  return prices.some(p => p.appointment && (item.priceItemId ? p.id === item.priceItemId : same(p.name, item.name)));
+  return prices.some(p => p.appointment && (p.id === item.priceItemId || same(p.name, item.name)));
 }
 
 export function revenueByCoach(

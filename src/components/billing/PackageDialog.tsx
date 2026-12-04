@@ -21,9 +21,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CoachPicker } from '@/components/shared/CoachPicker';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { useToast } from '@/hooks/use-toast';
+import { isAppointmentLine } from '@/utils/coachRevenue';
 import { addMonths, format, parseISO } from 'date-fns';
 import {
-  buildInvoices, discountAmount, formatMoney, invoiceLabel, moneyInput, newId, packageTotal, packageVat, parseMoney, relabelInvoices, teamFromIds, todayStr,
+  buildInvoices, discountAmount, formatMoney, invoiceLabel, moneyInput, newId, packageTotal, packageVat, parseMoney, relabelInvoices, teamFromIds, todayStr, withCurrentTax,
   usualTaxRate, type BillingPackage, type PackageDiscount, type PackageInvoice, type PackageItem, type PriceItem,
 } from '@/utils/billing';
 
@@ -138,7 +139,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     setTitle(initial?.title ?? '');
     setFrom(initial?.accessFrom ?? todayStr());
     setUntil(initial?.accessUntil ?? '');
-    setItems(initial?.items ?? []);
+    // VAT rates as in the price list now (saved with the package)
+    setItems(withCurrentTax(initial?.items ?? [], prices));
     setDiscount(initial?.discount);
     // Names the app gave follow the invoice number (also older ones like "Invoice")
     setInvoices(relabelInvoices(initial?.invoices ?? [], initial?.title ?? '', initial?.title ?? ''));
@@ -169,7 +171,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
 
   const invoiceSum = invoices.reduce((s, i) => s + i.amount, 0);
   const activePrices = useMemo(() => prices.filter(p => !p.archived), [prices]);
-  const isAppointment = (item: PackageItem) => !!item.priceItemId && !!prices.find(p => p.id === item.priceItemId)?.appointment;
+  const isAppointment = (item: PackageItem) => isAppointmentLine(item, prices);
   // Who delivers what: only when the organization has several coaches (or it was set before)
   const showTeam = coaches.length > 1 || items.some(i => i.team?.length);
   const cols = showTeam ? 'grid-cols-[1fr_64px_170px_96px_32px]' : 'grid-cols-[1fr_64px_96px_32px]';
@@ -374,7 +376,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
               {items.length > 0 && (
                 <div className="text-right">
                   <div className="text-sm font-semibold tabular-nums">{formatMoney(total)}</div>
-                  {vat > 0 && <div className="text-xs text-muted-foreground tabular-nums">incl. {formatMoney(vat)} VAT</div>}
+                  <div className="text-xs text-muted-foreground tabular-nums">incl. {formatMoney(vat)} VAT</div>
                 </div>
               )}
             </div>

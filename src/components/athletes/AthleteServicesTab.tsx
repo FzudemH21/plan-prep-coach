@@ -31,7 +31,7 @@ import {
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
   accessBadgeClass, accessLabel, accessState, discountAmount, discountLabel, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
-  packageVat, todayStr, type AccessMode, type BillingPackage, type PackageInvoice, type PriceItem,
+  packageVat, todayStr, withCurrentTax, type AccessMode, type BillingPackage, type PackageInvoice, type PriceItem,
 } from '@/utils/billing';
 
 function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvoiceChange }: {
@@ -50,7 +50,7 @@ function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvo
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(packageAsText(pkg, athleteName));
+      await navigator.clipboard.writeText(packageAsText({ ...pkg, items: withCurrentTax(pkg.items, prices) }, athleteName));
       toast({ title: 'Line items copied' });
     } catch {
       toast({ title: 'Could not copy', variant: 'destructive' });
@@ -115,7 +115,7 @@ function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvo
             <span className="font-medium">Total</span>
             <span className="text-right">
               <span className="font-semibold tabular-nums">{formatMoney(packageTotal(pkg))}</span>
-              {packageVat(pkg) > 0 && <span className="text-xs text-muted-foreground tabular-nums"> · incl. {formatMoney(packageVat(pkg))} VAT</span>}
+              <span className="text-xs text-muted-foreground tabular-nums"> · incl. {formatMoney(packageVat({ ...pkg, items: withCurrentTax(pkg.items, prices) }))} VAT</span>
             </span>
           </div>
         </div>

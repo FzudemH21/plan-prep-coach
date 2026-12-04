@@ -214,7 +214,6 @@ function AppRoutes() {
                   <Route path="/coach-profile" element={<CoachProfilePage />} />
                   <Route path="/messages" element={<CoachMessagesPage />} />
                   <Route path="/billing" element={<BillingPage />} />
-                  <Route path="/analytics" element={<div className="text-center py-12">Analytics coming soon...</div>} />
                   {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
                   <Route path="*" element={<NotFound />} />
                 </Routes>

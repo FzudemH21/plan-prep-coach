@@ -7,7 +7,7 @@ import {
   Target, 
   Users, 
   Calendar, 
-  BarChart3, 
+  
   Plus, 
   FileText,
   Clock
@@ -64,7 +64,7 @@ export default function HomePage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate("/athletes")}>
           <CardHeader className="text-center pb-4">
             <Users className="h-12 w-12 text-primary mx-auto mb-2" />
@@ -78,14 +78,6 @@ export default function HomePage() {
             <FileText className="h-12 w-12 text-primary mx-auto mb-2" />
             <CardTitle className="text-lg">{t('home.quickActions.programs.title')}</CardTitle>
             <CardDescription>{t('home.quickActions.programs.desc')}</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate("/analytics")}>
-          <CardHeader className="text-center pb-4">
-            <BarChart3 className="h-12 w-12 text-primary mx-auto mb-2" />
-            <CardTitle className="text-lg">{t('home.quickActions.analytics.title')}</CardTitle>
-            <CardDescription>{t('home.quickActions.analytics.desc')}</CardDescription>
           </CardHeader>
         </Card>
       </div>

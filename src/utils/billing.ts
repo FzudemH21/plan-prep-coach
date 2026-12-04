@@ -158,6 +158,19 @@ export function packageVat(pkg: Priced): number {
   }, 0));
 }
 
+/**
+ * The lines with the VAT rate their service has in the price list now (same item, else same name) —
+ * the agreed gross price stays, only its VAT share follows (e.g. switching to small business, 0 %).
+ * Lines not in the price list keep their own rate.
+ */
+export function withCurrentTax(items: PackageItem[], prices: PriceItem[]): PackageItem[] {
+  return items.map(i => {
+    const p = prices.find(x => x.id === i.priceItemId)
+      ?? prices.find(x => x.name.trim().toLowerCase() === i.name.trim().toLowerCase());
+    return p && p.taxRate !== i.taxRate ? { ...i, taxRate: p.taxRate } : i;
+  });
+}
+
 /** "10 %" / "50,00 €" */
 export const discountLabel = (d: PackageDiscount) => (d.type === 'percent' ? `${String(d.value).replace('.', ',')} %` : formatMoney(d.value));
 
@@ -327,7 +340,7 @@ export function packageAsText(pkg: BillingPackage, athleteName: string): string 
     ...(pkg.discount && discountAmount(pkg) > 0
       ? [`Discount${pkg.discount.type === 'percent' ? ` ${discountLabel(pkg.discount)}` : ''} = −${formatMoney(discountAmount(pkg))}`]
       : []),
-    `Total ${formatMoney(packageTotal(pkg))}${packageVat(pkg) > 0 ? ` (incl. ${formatMoney(packageVat(pkg))} VAT)` : ''}`,
+    `Total ${formatMoney(packageTotal(pkg))} (incl. ${formatMoney(packageVat(pkg))} VAT)`,
   ].join('\n');
 }
 

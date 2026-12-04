@@ -78,9 +78,13 @@ export function timeRange(a: Pick<Appointment, 'startTime' | 'durationMin'>): st
 /** The price list items that are appointments */
 export const appointmentServices = (prices: PriceItem[]) => prices.filter(p => p.appointment && !p.archived);
 
-/** Whether a package line is this appointment's service (price list id; by name for free lines) */
+/**
+ * Whether a package line is this appointment's service: the same price list item, or the same name
+ * (free lines, and lines whose price list item was replaced — e.g. re-added after the price list
+ * was lost)
+ */
 export function itemMatches(item: PackageItem, a: Pick<Appointment, 'serviceId' | 'serviceName'>): boolean {
-  if (item.priceItemId && a.serviceId) return item.priceItemId === a.serviceId;
+  if (item.priceItemId && a.serviceId && item.priceItemId === a.serviceId) return true;
   return item.name.trim().toLowerCase() === a.serviceName.trim().toLowerCase();
 }
 

@@ -15,7 +15,6 @@ import {
   Calendar,
   Users,
   FileText,
-  BarChart3,
   ChevronDown,
   ChevronRight,
   Dumbbell,
@@ -324,19 +323,6 @@ export function NavigationSidebar({ open, onOpenChange }: NavigationSidebarProps
           >
             <Receipt className="h-4 w-4 mr-2" />
             {t('nav.billing')}
-          </Button>
-
-          {/* Analytics - standalone */}
-          <Button
-            variant="ghost"
-            className={cn(
-              "w-full justify-start h-10",
-              isActive("/analytics") && "bg-accent text-accent-foreground font-medium"
-            )}
-            onClick={() => handleNavigate("/analytics")}
-          >
-            <BarChart3 className="h-4 w-4 mr-2" />
-            {t('nav.analytics')}
           </Button>
 
           {/* Divider */}
