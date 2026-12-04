@@ -16,6 +16,7 @@ import { athleteVisibleNotes } from '@/utils/athleteNotes';
 import { useMyAppointments } from '@/hooks/useMyAppointments';
 import { AppointmentCard } from '@/components/athlete-app/AppointmentCard';
 import type { Appointment } from '@/utils/appointments';
+import { MonthCalendarSheet, type MonthDayMarks } from '@/components/shared/MonthCalendarSheet';
 
 /** Session date to return to (the plan shows that week again after the session view) */
 const RETURN_WEEK_KEY = 'athletePlan.returnToDate';
@@ -507,6 +508,25 @@ export default function AthletePlanPage() {
     [clampedWeek]
   );
 
+  // Month view (tap on the week header): a day jumps to its week
+  const [monthOpen, setMonthOpen] = useState(false);
+  const marksFor = (date: string): MonthDayMarks => {
+    const entry = scheduleMap.get(date);
+    const sessions = entry?.sessions ?? [];
+    return {
+      session: sessions.length > 0,
+      done: sessions.length > 0 && sessions.every(s => !!getSessionLog(date, s.id)),
+      test: !!entry?.events.some(e => e.type === 'test'),
+      event: !!entry?.events.some(e => e.type !== 'test'),
+      appointment: appointmentsOn(date).some(a => a.status !== 'cancelled' && a.status !== 'cancelled_charged'),
+    };
+  };
+  const pickDay = (date: string) => {
+    setMonthOpen(false);
+    setSelectedWeek(getMondayOf(date));
+    setPendingFocus(date);
+  };
+
   const onDragEnd = (result: DropResult) => {
     if (!result.destination) return;
     const fromDate = result.source.droppableId;
@@ -549,9 +569,16 @@ export default function AthletePlanPage() {
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <p className="flex-1 text-center text-sm font-semibold tabular-nums">
+        <button
+          type="button"
+          onClick={() => setMonthOpen(true)}
+          className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-sm font-semibold tabular-nums hover:bg-muted active:bg-muted/80 transition-colors"
+          aria-label="Open the month calendar"
+        >
+          <CalendarDays className="h-4 w-4 text-muted-foreground" />
           {formatWeekRange(clampedWeek)}
-        </p>
+          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+        </button>
 
         <button
           onClick={() => setSelectedWeek(nextWeek)}
@@ -593,6 +620,17 @@ export default function AthletePlanPage() {
           </div>
         </div>
       </DragDropContext>
+
+      <MonthCalendarSheet
+        open={monthOpen}
+        onOpenChange={setMonthOpen}
+        from={minWeekMonday}
+        to={addDays(maxWeekMonday, 6)}
+        today={today}
+        selectedWeek={clampedWeek}
+        marksFor={marksFor}
+        onPick={pickDay}
+      />
 
       {/* Test details: instructions + video from the coach */}
       <TestDetailsDialog

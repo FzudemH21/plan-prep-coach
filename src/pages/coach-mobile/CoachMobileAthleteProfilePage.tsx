@@ -36,6 +36,8 @@ import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianG
 import { lastPerDay, outsideRange, rangeStatus, withNormalRange, type TrendPoint, type GapPoint } from '@/utils/normalRange';
 import { fillMissingDays } from '@/utils/dailySeries';
 import { useSessionLibrary } from '@/hooks/useSessionLibrary';
+import { useAppointments } from '@/hooks/useAppointments';
+import { MonthCalendarSheet, type MonthDayMarks } from '@/components/shared/MonthCalendarSheet';
 import type { SessionLibraryEntry } from '@/types/sessionLibrary';
 import { useToast } from '@/hooks/use-toast';
 import { useTranslation } from 'react-i18next';
@@ -495,6 +497,17 @@ export default function CoachMobileAthleteProfilePage() {
   const athlete = athletes.find(a => a.id === athleteId);
   const connection = connections.find(c => c.athleteLocalId === athleteId);
   const { schedule, setSchedule, loading: schedLoading } = useAthleteSchedule(connection?.id ?? null);
+  // Month view (tap on the week header): a day jumps to its week and scrolls to it
+  const { appointments } = useAppointments(athleteId);
+  const [monthOpen, setMonthOpen] = useState(false);
+  const [focusDay, setFocusDay] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusDay) return;
+    const el = document.querySelector<HTMLElement>(`[data-plan-date="${focusDay}"]`);
+    if (!el) return; // not rendered yet — runs again
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setFocusDay(null);
+  }, [focusDay, weekMonday, schedLoading]);
   const { entries: sessionLibraryEntries, isLoading: sessionLibraryLoading } = useSessionLibrary();
   const { toast } = useToast();
 
@@ -1106,6 +1119,15 @@ export default function CoachMobileAthleteProfilePage() {
   const weekDays   = Array.from({ length: 7 }, (_, i) => addDays(weekMonday, i));
   const scheduleMap = new Map(schedule.map(e => [e.date, e]));
   const isCurrentWeek = weekMonday === getMondayOf(today);
+  const marksFor = (date: string): MonthDayMarks => {
+    const entry = scheduleMap.get(date);
+    return {
+      session: (entry?.sessions.length ?? 0) > 0,
+      test: !!entry?.events.some(e => e.type === 'test'),
+      event: !!entry?.events.some(e => e.type !== 'test'),
+      appointment: appointments.some(a => a.date === date && a.status !== 'cancelled' && a.status !== 'cancelled_charged'),
+    };
+  };
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -1494,6 +1516,16 @@ export default function CoachMobileAthleteProfilePage() {
       {/* ── Training tab ── */}
       {tab === 'training' && (
         <div className="flex flex-col flex-1 min-h-0">
+          <MonthCalendarSheet
+            open={monthOpen}
+            onOpenChange={setMonthOpen}
+            from={addDays(getMondayOf(today), -26 * 7)}
+            to={addDays(getMondayOf(today), 52 * 7 - 1)}
+            today={today}
+            selectedWeek={weekMonday}
+            marksFor={marksFor}
+            onPick={date => { setMonthOpen(false); setWeekMonday(getMondayOf(date)); setFocusDay(date); }}
+          />
           {/* Week navigation header — matches athlete Plan page style */}
           <div className="flex items-center gap-2 px-3 py-3 border-b shrink-0">
             <button
@@ -1503,9 +1535,15 @@ export default function CoachMobileAthleteProfilePage() {
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
-            <p className="flex-1 text-center text-sm font-semibold tabular-nums">
-              {formatWeekRange(weekMonday)}
-            </p>
+            <button
+              type="button"
+              onClick={() => setMonthOpen(true)}
+              className="flex-1 min-w-0 min-h-[44px] flex items-center justify-center gap-1 rounded-lg text-sm font-semibold tabular-nums hover:bg-muted active:bg-muted/80 transition-colors"
+              aria-label="Open the month calendar"
+            >
+              <span className="truncate">{formatWeekRange(weekMonday)}</span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+            </button>
             {!isCurrentWeek && (
               <button
                 onClick={() => setWeekMonday(getMondayOf(today))}
@@ -1552,7 +1590,7 @@ export default function CoachMobileAthleteProfilePage() {
                     const testsDone = dayTests.filter(ev => ev.parameterId && existingTestResults.has(`${ev.parameterId}:${dateStr}`)).length;
 
                     return (
-                      <div key={dateStr}>
+                      <div key={dateStr} data-plan-date={dateStr} className="scroll-mt-2">
                       {dayIdx > 0 && <div className="my-3 border-t border-border" />}
                       <div
                         className={cn(
