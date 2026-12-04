@@ -1,6 +1,6 @@
 /**
- * Billing — what is due across all clients (invoices to send, payments outstanding, app access
- * ending) and the organization's price list. Data: hooks/useBilling, utils/billing.
+ * Billing — what is due across all clients (package invoices to send, payments outstanding, each
+ * client's package and app access) and the organization's price list. Data: hooks/useBilling, utils/billing.
  */
 import { useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,16 +17,15 @@ import { InvoiceActions, InvoiceStatusBadge } from '@/components/billing/Invoice
 import { PriceListEditor } from '@/components/billing/PriceListEditor';
 import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
 import { CoachRevenueOverview } from '@/components/billing/CoachRevenueOverview';
-import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
 import { useAppointments } from '@/hooks/useAppointments';
-import { appointmentPrice, coverage, type Appointment } from '@/utils/appointments';
+import { coverage, type Appointment } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
   accessBadgeClass, accessLabel, accessState, currentPackage, formatDate, formatMoney, invoiceDetail, invoiceStatus, livePackages, plusDays,
   todayStr, type AccessState, type BillingPackage, type InvoiceStatus, type PackageInvoice,
 } from '@/utils/billing';
 
-/** Access ending within this many days without a following package → listed */
+/** Access ending within this many days without a following package → flagged in the client list */
 const ENDING_SOON_DAYS = 30;
 
 interface InvoiceEntry {
@@ -66,13 +65,13 @@ export default function BillingPage() {
   const { toast } = useToast();
   const { data, ready, failed, savePrices, savePackage } = useBilling();
   const [athleteData, , athletesLoading] = useRecordStore(athleteStore);
-  const { appointments, saveAppointment } = useAppointments();
+  const { appointments } = useAppointments();
   const today = todayStr();
 
   const openServices = (athleteId: string) =>
     navigate('/athletes', { state: { openAthleteId: athleteId, defaultTab: 'services' } });
 
-  const { toInvoice, awaiting, attention, clients } = useMemo(() => {
+  const { toInvoice, awaiting, clients } = useMemo(() => {
     const athletes = ((athleteData?.athletes ?? []) as Athlete[]);
     const byId = new Map(athletes.map(a => [a.id, a]));
     const invoices: InvoiceEntry[] = [];
@@ -101,24 +100,22 @@ export default function BillingPage() {
       toInvoice: invoices.filter(e => e.status === 'to-invoice').sort(byDate(e => e.invoice.issueOn)),
       awaiting: invoices.filter(e => e.status === 'overdue' || e.status === 'open')
         .sort((a, b) => (a.status === b.status ? (a.invoice.dueDate ?? '').localeCompare(b.invoice.dueDate ?? '') : a.status === 'overdue' ? -1 : 1)),
-      attention: rows.filter(r => r.endingSoon || r.access.state === 'grace' || r.access.state === 'paused'),
       clients: rows,
     };
   }, [data, athleteData, today]);
 
-  // Charged appointments no package covers, per client
+  // Clients with charged appointments no package covers (invoiced on their own in the client's Services tab)
   const uncovered = useMemo(() => {
     const athletes = ((athleteData?.athletes ?? []) as Athlete[]);
     const byAthlete = new Map<string, Appointment[]>();
     appointments.forEach(a => byAthlete.set(a.athleteId, [...(byAthlete.get(a.athleteId) ?? []), a]));
-    const list: { athlete: Athlete; appointment: Appointment }[] = [];
-    athletes.forEach(athlete => {
-      const own = byAthlete.get(athlete.id);
-      if (!own) return;
-      coverage(livePackages(data.clients[athlete.id]), own).uncovered
-        .forEach(appointment => list.push({ athlete, appointment }));
-    });
-    return list.sort((a, b) => a.appointment.date.localeCompare(b.appointment.date));
+    return athletes
+      .map(athlete => ({
+        athlete,
+        count: coverage(livePackages(data.clients[athlete.id]), byAthlete.get(athlete.id) ?? []).uncovered.length,
+      }))
+      .filter(u => u.count > 0)
+      .sort((a, b) => getAthleteDisplayName(a.athlete).localeCompare(getAthleteDisplayName(b.athlete)));
   }, [appointments, athleteData, data.clients]);
 
   const changeInvoice = (e: InvoiceEntry, invoice: PackageInvoice) =>
@@ -160,40 +157,24 @@ export default function BillingPage() {
           {failed && <div className="mb-4"><BillingLoadFailed /></div>}
           {failed && !ready ? null : loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
             <div className="space-y-4 max-w-4xl pr-2">
-              <Section title="To invoice" count={toInvoice.length + uncovered.length} empty="Nothing to invoice right now.">
+              <Section title="To invoice" count={toInvoice.length} empty="Nothing to invoice right now.">
                 {toInvoice.map(e => invoiceRow(e, false))}
-                {uncovered.map(({ athlete, appointment }) => (
-                  <UncoveredAppointmentRow
-                    key={appointment.id}
-                    appointment={appointment}
-                    price={appointmentPrice(data.prices, appointment)}
-                    name={(
-                      <button className="text-sm font-medium hover:underline text-left" onClick={() => openServices(athlete.id)}>
-                        {getAthleteDisplayName(athlete)}
-                      </button>
-                    )}
-                    onInvoiced={a => saveAppointment(a).catch(err => {
-                      toast({ title: 'Not saved', description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
-                      throw err;
-                    })}
-                  />
-                ))}
               </Section>
+              {uncovered.length > 0 && (
+                <p className="-mt-2 px-1 text-xs text-muted-foreground">
+                  Appointments outside a package:{' '}
+                  {uncovered.map((u, i) => (
+                    <span key={u.athlete.id}>
+                      {i > 0 && ', '}
+                      <button className="underline-offset-2 hover:underline hover:text-foreground" onClick={() => openServices(u.athlete.id)}>
+                        {getAthleteDisplayName(u.athlete)} ({u.count})
+                      </button>
+                    </span>
+                  ))}
+                </p>
+              )}
               <Section title="Awaiting payment" count={awaiting.length} empty="No open invoices.">
                 {awaiting.map(e => invoiceRow(e, true))}
-              </Section>
-              <Section title="App access" count={attention.length} empty="No access ending or paused.">
-                {attention.map(r => (
-                  <div key={r.athlete.id} className="flex items-center gap-3 py-2">
-                    <button className="text-sm font-medium hover:underline text-left flex-1 min-w-0 truncate" onClick={() => openServices(r.athlete.id)}>
-                      {getAthleteDisplayName(r.athlete)}
-                    </button>
-                    {r.endingSoon && r.access.state === 'active' && (
-                      <span className="text-xs text-muted-foreground">no following package</span>
-                    )}
-                    <Badge variant="outline" className={cn('font-normal', accessBadgeClass(r.access))}>{accessLabel(r.access)}</Badge>
-                  </div>
-                ))}
               </Section>
 
               <Card>
@@ -217,7 +198,10 @@ export default function BillingPage() {
                             <div className="truncate">{r.pkg?.title ?? '—'}</div>
                             {r.pkg && <div className="text-xs text-muted-foreground">{formatDate(r.pkg.accessFrom)} – {formatDate(r.pkg.accessUntil)}</div>}
                           </div>
-                          <div><Badge variant="outline" className={cn('font-normal', accessBadgeClass(r.access))}>{accessLabel(r.access)}</Badge></div>
+                          <div className="min-w-0">
+                            <Badge variant="outline" className={cn('font-normal', accessBadgeClass(r.access))}>{accessLabel(r.access)}</Badge>
+                            {r.endingSoon && <div className="mt-0.5 text-xs text-amber-700">No following package</div>}
+                          </div>
                           <span className={cn('text-sm text-right tabular-nums', r.outstanding === 0 && 'text-muted-foreground')}>
                             {r.outstanding ? formatMoney(r.outstanding) : '—'}
                           </span>

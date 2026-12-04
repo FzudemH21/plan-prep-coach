@@ -110,7 +110,10 @@ export interface Coverage {
 
 export const lineKey = (packageId: string, itemId: string) => `${packageId}/${itemId}`;
 
-/** Which appointments the packages cover (in date order, up to each line's quantity) */
+/**
+ * Which appointments the packages cover (in date order, up to each line's quantity). An appointment
+ * on a day no package runs (e.g. the anamnesis before the package starts) counts for the next package.
+ */
 export function coverage(packages: BillingPackage[], appointments: Appointment[]): Coverage {
   const live = packages.filter(p => !p.deletedAt).slice().sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
   const usage = new Map<string, LineUsage>();
@@ -123,21 +126,25 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
   const counted = appointments
     .filter(a => a.status !== 'cancelled' && !a.invoiceNumber)
     .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? '')));
+  const place = (a: Appointment, p: BillingPackage): boolean => {
+    const item = p.items.find(i => itemMatches(i, a) && (() => {
+      const u = usage.get(lineKey(p.id, i.id))!;
+      return u.used + u.planned < u.quantity;
+    })());
+    if (!item) return false;
+    const u = usage.get(lineKey(p.id, item.id))!;
+    if (isCharged(a.status)) u.used++; else u.planned++;
+    coveredBy.set(a.id, p.id);
+    lineOf.set(a.id, item);
+    return true;
+  };
   for (const a of counted) {
-    let placed = false;
-    for (const p of live) {
-      if (a.date < p.accessFrom || a.date > p.accessUntil) continue;
-      const item = p.items.find(i => itemMatches(i, a) && (() => {
-        const u = usage.get(lineKey(p.id, i.id))!;
-        return u.used + u.planned < u.quantity;
-      })());
-      if (!item) continue;
-      const u = usage.get(lineKey(p.id, item.id))!;
-      if (isCharged(a.status)) u.used++; else u.planned++;
-      coveredBy.set(a.id, p.id);
-      lineOf.set(a.id, item);
-      placed = true;
-      break;
+    const running = live.filter(p => p.accessFrom <= a.date && a.date <= p.accessUntil);
+    let placed = running.some(p => place(a, p));
+    // Before a package starts (e.g. the anamnesis ahead of it) on a day no package runs: the next package
+    if (!placed && running.length === 0) {
+      const next = live.find(p => p.accessFrom > a.date);
+      placed = !!next && place(a, next);
     }
     if (!placed) (isCharged(a.status) ? uncovered : plannedUncovered).push(a);
   }
@@ -147,7 +154,11 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
 /** Left in the client's packages for a service on a date (null: no package line for it) */
 export function leftOn(packages: BillingPackage[], c: Coverage, service: Pick<Appointment, 'serviceId' | 'serviceName'>, date: string): number | null {
   let left: number | null = null;
-  packages.filter(p => !p.deletedAt && p.accessFrom <= date && date <= p.accessUntil).forEach(p =>
+  const live = packages.filter(p => !p.deletedAt);
+  const running = live.filter(p => p.accessFrom <= date && date <= p.accessUntil);
+  // No package that day: the next one (as in coverage)
+  const next = live.filter(p => p.accessFrom > date).sort((a, b) => a.accessFrom.localeCompare(b.accessFrom))[0];
+  (running.length > 0 ? running : next ? [next] : []).forEach(p =>
     p.items.filter(i => itemMatches(i, service)).forEach(i => {
       const u = c.usage.get(lineKey(p.id, i.id));
       if (u) left = (left ?? 0) + Math.max(0, u.quantity - u.used - u.planned);
