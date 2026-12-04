@@ -14,6 +14,20 @@ import {
   itemTotal, livePackages, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
 } from '@/utils/billing';
 
+/** One time a service was delivered: an appointment, or a package line */
+export interface RevenueEntry {
+  /** The appointment's day / the package's start */
+  date: string;
+  athleteId: string;
+  /** The invoice it is billed with: the package's invoice number, or the one an appointment was invoiced with on its own */
+  invoice?: string;
+  /** This coach's share */
+  count: number;
+  value: number;
+  /** The other coaches it is shared with */
+  with: string[];
+}
+
 /** One service a coach delivered in the period */
 export interface ServiceShare {
   name: string;
@@ -23,6 +37,8 @@ export interface ServiceShare {
   athleteIds: string[];
   /** Cents (not rounded) */
   value: number;
+  /** Each time, in date order */
+  entries: RevenueEntry[];
 }
 
 export interface CoachRevenue {
@@ -51,7 +67,10 @@ export function revenueByCoach(
   to: string,
 ): CoachRevenue[] {
   const rows = new Map<string, CoachRevenue & { byService: Map<string, ServiceShare> }>();
-  const add = (team: TeamMember[], value: number, service: string, athleteId: string, count: number) => {
+  const add = (
+    team: TeamMember[], value: number, service: string, athleteId: string, count: number,
+    at: { date: string; invoice?: string },
+  ) => {
     const members = team.length > 0 ? team : [null];
     members.forEach(m => {
       const key = m?.id ?? '';
@@ -60,10 +79,18 @@ export function revenueByCoach(
       const share = value / members.length;
       row.total += share;
       const name = service.trim() || 'Service';
-      const line = row.byService.get(name.toLowerCase()) ?? { name, count: 0, athleteIds: [], value: 0 };
+      const line = row.byService.get(name.toLowerCase()) ?? { name, count: 0, athleteIds: [], value: 0, entries: [] };
       line.value += share;
       line.count += count / members.length;
       if (!line.athleteIds.includes(athleteId)) line.athleteIds.push(athleteId);
+      line.entries.push({
+        date: at.date,
+        athleteId,
+        ...(at.invoice ? { invoice: at.invoice } : {}),
+        count: count / members.length,
+        value: share,
+        with: team.filter(o => o.id !== m?.id).map(o => o.id),
+      });
       row.byService.set(name.toLowerCase(), line);
       rows.set(key, row);
     });
@@ -79,7 +106,8 @@ export function revenueByCoach(
       const line = cov.lineOf.get(a.id);
       const pkg = packages.find(p => p.id === cov.coveredBy.get(a.id));
       const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentPrice(prices, a) ?? 0;
-      add(a.team, price, a.serviceName, athleteId, 1);
+      const invoice = pkg ? pkg.title : a.invoiceNumber && a.invoiceNumber !== '—' ? a.invoiceNumber : undefined;
+      add(a.team, price, a.serviceName, athleteId, 1, { date: a.date, invoice });
     });
   });
 
@@ -88,12 +116,17 @@ export function revenueByCoach(
     if (!pkg.accessFrom || pkg.accessFrom < from || pkg.accessFrom > to) return;
     const factor = packageFactor(pkg);
     pkg.items.filter(i => !isAppointmentLine(i, prices)).forEach(item => {
-      add(item.team ?? [], itemTotal(item) * factor, item.name, athleteId, item.quantity);
+      add(item.team ?? [], itemTotal(item) * factor, item.name, athleteId, item.quantity, { date: pkg.accessFrom, invoice: pkg.title });
     });
   }));
 
   return [...rows.values()]
-    .map(({ byService, ...r }) => ({ ...r, services: [...byService.values()].sort((a, b) => b.value - a.value) }))
+    .map(({ byService, ...r }) => ({
+      ...r,
+      services: [...byService.values()]
+        .map(sv => ({ ...sv, entries: sv.entries.sort((a, b) => a.date.localeCompare(b.date)) }))
+        .sort((a, b) => b.value - a.value),
+    }))
     .filter(r => r.total > 0 || r.services.some(sv => sv.count > 0))
     .sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : b.total - a.total));
 }

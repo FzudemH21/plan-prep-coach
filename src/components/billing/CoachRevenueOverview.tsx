@@ -12,7 +12,7 @@ import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { useRecordStore } from '@/lib/recordStore';
 import { athleteStore } from '@/hooks/useAthletes';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
-import { formatMoney, type BillingData } from '@/utils/billing';
+import { formatDate, formatMoney, type BillingData } from '@/utils/billing';
 import { revenueByCoach } from '@/utils/coachRevenue';
 import type { Appointment } from '@/utils/appointments';
 
@@ -43,7 +43,7 @@ export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
     [data, appointments, from, to],
   );
   const total = rows.reduce((s, r) => s + r.total, 0);
-  const nameOf = (id: string | null, stored?: string) =>
+  const nameOf = (id: string | null, stored?: string): string =>
     id === null ? 'Not assigned' : coaches.find(c => c.userId === id)?.label ?? stored ?? 'Former coach';
 
   const cols = 'grid grid-cols-[1fr_120px_60px] gap-3';
@@ -88,30 +88,54 @@ export function CoachRevenueOverview({ data, appointments, onOpenClient }: {
                     </button>
                     {open && (
                       <div className="pb-2 pl-6">
-                        {r.services.map(sv => (
-                          <div key={sv.name} className={cn(cols, 'py-1.5 text-sm items-center tabular-nums')}>
-                            <div className="min-w-0">
-                              <div className="truncate">
-                                {sv.count > 0 && <span className="text-muted-foreground">{count.format(sv.count)} × </span>}
-                                {sv.name}
-                              </div>
-                              <div className="text-xs text-muted-foreground truncate">
-                                {sv.athleteIds.map((id, i) => (
-                                  <span key={id}>
-                                    {i > 0 && ', '}
-                                    {r.id === null ? (
-                                      <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => onOpenClient(id)}>
-                                        {athleteName(id)}
-                                      </button>
-                                    ) : athleteName(id)}
-                                  </span>
-                                ))}
-                              </div>
+                        {r.services.map(sv => {
+                          const svKey = `${key}/${sv.name}`;
+                          const svOpen = expanded.has(svKey);
+                          return (
+                            <div key={sv.name}>
+                              <button
+                                type="button"
+                                onClick={() => toggle(svKey)}
+                                aria-expanded={svOpen}
+                                className={cn(cols, 'w-full py-1.5 text-left text-sm items-center tabular-nums hover:bg-muted/50 rounded-sm')}
+                              >
+                                <div className="flex items-start gap-1.5 min-w-0">
+                                  <ChevronRight className={cn('mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', svOpen && 'rotate-90')} />
+                                  <div className="min-w-0">
+                                    <div className="truncate">
+                                      {sv.count > 0 && <span className="text-muted-foreground">{count.format(sv.count)} × </span>}
+                                      {sv.name}
+                                    </div>
+                                    <div className="text-xs text-muted-foreground truncate">{sv.athleteIds.map(athleteName).join(', ')}</div>
+                                  </div>
+                                </div>
+                                <span className="text-right">{formatMoney(Math.round(sv.value))}</span>
+                                <span />
+                              </button>
+                              {svOpen && (
+                                <div className="pb-1 pl-5">
+                                  {sv.entries.map((e, i) => (
+                                    <div key={i} className={cn(cols, 'py-1 text-xs items-center tabular-nums')}>
+                                      <div className="min-w-0 truncate text-muted-foreground">
+                                        <span className="text-foreground">{formatDate(e.date)}</span>
+                                        {' · '}
+                                        <button type="button" className="underline-offset-2 hover:underline hover:text-foreground" onClick={() => onOpenClient(e.athleteId)}>
+                                          {athleteName(e.athleteId)}
+                                        </button>
+                                        {e.count !== 1 && ` · ${count.format(e.count)} ×`}
+                                        {' · '}
+                                        {e.invoice ?? <span className="text-amber-700">not invoiced yet</span>}
+                                        {e.with.length > 0 && ` · with ${e.with.map(id => nameOf(id)).join(', ')}`}
+                                      </div>
+                                      <span className="text-right">{formatMoney(Math.round(e.value))}</span>
+                                      <span />
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
-                            <span className="text-right">{formatMoney(Math.round(sv.value))}</span>
-                            <span />
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
