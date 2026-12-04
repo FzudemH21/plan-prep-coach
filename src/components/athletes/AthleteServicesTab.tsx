@@ -23,6 +23,7 @@ import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
 import { InvoiceLine } from '@/components/billing/InvoiceActions';
 import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
 import { useAppointments } from '@/hooks/useAppointments';
+import { isAppointmentLine } from '@/utils/coachRevenue';
 import {
   appointmentPrice, coverage, lineKey, timeRange,
   type Appointment, type Coverage,
@@ -30,13 +31,15 @@ import {
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
   accessBadgeClass, accessLabel, accessState, discountAmount, discountLabel, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
-  packageVat, todayStr, type AccessMode, type BillingPackage, type PackageInvoice,
+  packageVat, todayStr, type AccessMode, type BillingPackage, type PackageInvoice, type PriceItem,
 } from '@/utils/billing';
 
-function PackageCard({ pkg, athleteName, usage, onEdit, onDelete, onInvoiceChange }: {
+function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvoiceChange }: {
   pkg: BillingPackage;
   athleteName: string;
   usage: Coverage['usage'];
+  /** To tell the appointment services (counted per appointment) */
+  prices: PriceItem[];
   onEdit: () => void;
   onDelete: () => void;
   onInvoiceChange: (inv: PackageInvoice) => void;
@@ -84,15 +87,17 @@ function PackageCard({ pkg, athleteName, usage, onEdit, onDelete, onInvoiceChang
         <div className="space-y-1">
           {pkg.items.map(i => {
             const u = usage.get(lineKey(pkg.id, i.id));
-            const counted = u && (u.used > 0 || u.planned > 0);
+            // Appointment services always show what is left; other lines once appointments count against them
+            const counted = u && (isAppointmentLine(i, prices) || u.used > 0 || u.planned > 0);
+            const left = u ? Math.max(0, u.quantity - u.used - u.planned) : 0;
             return (
               <div key={i.id} className="flex justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate">
                   <span className="tabular-nums text-muted-foreground">{i.quantity} ×</span> {i.name}
                   {i.unit && <span className="text-muted-foreground"> · {formatMoney(i.price)} / {i.unit}</span>}
                   {counted && (
-                    <span className={cn('ml-2 text-xs tabular-nums', u.used >= u.quantity ? 'text-amber-700' : 'text-primary')}>
-                      {u.used} of {u.quantity} used{u.planned > 0 ? ` · ${u.planned} planned` : ''}
+                    <span className={cn('ml-2 text-xs tabular-nums', left === 0 ? 'text-amber-700' : 'text-primary')}>
+                      {left} of {u.quantity} left{u.planned > 0 ? ` · ${u.planned} planned` : ''}
                     </span>
                   )}
                 </span>
@@ -178,6 +183,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
       pkg={pkg}
       athleteName={athleteName}
       usage={cov.usage}
+      prices={data.prices}
       onEdit={() => { setEditing(pkg); setDialogOpen(true); }}
       onDelete={() => setDeleting(pkg)}
       onInvoiceChange={inv => changeInvoice(pkg, inv)}
@@ -266,6 +272,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
         onOpenChange={setDialogOpen}
         initial={editing}
         prices={data.prices}
+        draftKey={athlete.id}
         onSave={pkg => savePackage(athlete.id, pkg).catch(err => { failed(err); throw err; })}
       />
 

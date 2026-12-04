@@ -5,6 +5,9 @@
  * A line from the price list keeps the name, unit and price it was added with (what was agreed with
  * the client — later price list changes don't touch it); only its quantity and who delivers it change
  * here. Appointment services are attributed per appointment instead.
+ *
+ * Closing it by clicking outside (or Esc / ×) saves it when it is complete; otherwise what was entered
+ * is kept as a draft and comes back when it is opened again. Only "Cancel" discards.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
@@ -17,12 +20,21 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CoachPicker } from '@/components/shared/CoachPicker';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
+import { useToast } from '@/hooks/use-toast';
+import { addMonths, format, parseISO } from 'date-fns';
 import {
   buildInvoices, discountAmount, formatMoney, moneyInput, newId, packageTotal, packageVat, parseMoney, teamFromIds, todayStr,
   usualTaxRate, type BillingPackage, type PackageDiscount, type PackageInvoice, type PackageItem, type PriceItem,
 } from '@/utils/billing';
 
 type PayMode = 'single' | 'monthly';
+
+interface Draft {
+  title: string; from: string; until: string; items: PackageItem[]; discount?: PackageDiscount;
+  invoices: PackageInvoice[]; payMode: PayMode; customSchedule: boolean; note: string;
+}
+/** Unfinished packages closed by clicking outside (per client and package, until the page reloads) */
+const drafts = new Map<string, Draft>();
 
 const isSent = (i: PackageInvoice) => !!(i.number || i.issuedAt || i.paidAt);
 
@@ -88,8 +100,10 @@ function NumberInput({ value, onChange, min = 0, max, className, ...rest }: {
   );
 }
 
-export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
+export function PackageDialog({ open, onOpenChange, initial, prices, onSave, draftKey = '' }: {
   open: boolean;
+  /** Whose package (keeps unfinished ones apart) */
+  draftKey?: string;
   onOpenChange: (open: boolean) => void;
   /** The package to change; null = a new one */
   initial: BillingPackage | null;
@@ -108,9 +122,19 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const { coaches } = useOrgCoaches();
+  const { toast } = useToast();
+  const key = `${draftKey}:${initial?.id ?? 'new'}`;
 
   useEffect(() => {
     if (!open) return;
+    setSaving(false);
+    const draft = drafts.get(key);
+    if (draft) {
+      setTitle(draft.title); setFrom(draft.from); setUntil(draft.until); setItems(draft.items);
+      setDiscount(draft.discount); setInvoices(draft.invoices); setPayMode(draft.payMode);
+      setCustomSchedule(draft.customSchedule); setNote(draft.note);
+      return;
+    }
     setTitle(initial?.title ?? '');
     setFrom(initial?.accessFrom ?? todayStr());
     setUntil(initial?.accessUntil ?? '');
@@ -121,8 +145,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
     setPayMode(mode);
     setCustomSchedule(!!initial && !followsTotal(initial, mode));
     setNote(initial?.note ?? '');
-    setSaving(false);
-  }, [open, initial]);
+    // Only when it opens (or another package is opened)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initial, draftKey]);
 
   const total = packageTotal({ items, discount });
   const vat = packageVat({ items, discount });
@@ -153,6 +178,30 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
   }]);
   const patchItem = (id: string, patch: Partial<PackageItem>) =>
     setItems(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
+  /**
+   * Another instalment by hand, a month after the last one: what the invoices don't cover yet — or,
+   * when they cover everything, the amount not sent yet shared equally with the unsent instalments
+   */
+  const addInvoice = () => {
+    setCustomSchedule(true);
+    setInvoices(prev => {
+      const last = prev[prev.length - 1];
+      const issueOn = last?.issueOn ? format(addMonths(parseISO(`${last.issueOn}T12:00:00`), 1), 'yyyy-MM-dd') : (from || todayStr());
+      const added: PackageInvoice = { id: newId('inv'), label: `Instalment ${prev.length + 1}`, amount: 0, issueOn };
+      const remaining = total - prev.reduce((sum, i) => sum + i.amount, 0);
+      if (remaining > 0) return [...prev, { ...added, amount: remaining }];
+      const pool = Math.max(0, total - prev.filter(isSent).reduce((sum, i) => sum + i.amount, 0));
+      const unsent = prev.filter(i => !isSent(i)).length + 1;
+      const base = Math.floor(pool / unsent);
+      let first = true;
+      const share = () => { const amount = base + (first ? pool - base * unsent : 0); first = false; return amount; };
+      return [...prev.map(i => (isSent(i) ? i : { ...i, amount: share() })), { ...added, amount: share() }];
+    });
+  };
+  const removeInvoice = (id: string) => {
+    setCustomSchedule(true);
+    setInvoices(prev => prev.filter(i => i.id !== id));
+  };
   const patchInvoice = (id: string, patch: Partial<PackageInvoice>) => {
     setCustomSchedule(true);
     setInvoices(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
@@ -178,6 +227,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
         ...(note.trim() ? { note: note.trim() } : {}),
         createdAt: initial?.createdAt ?? new Date().toISOString(),
       });
+      drafts.delete(key);
       onOpenChange(false);
     } catch {
       // Not saved: the dialog stays open (the caller shows why)
@@ -186,8 +236,23 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
     }
   };
 
+  /** Cancel: what was entered is dropped */
+  const discard = () => { drafts.delete(key); onOpenChange(false); };
+
+  /** Clicked outside / Esc / ×: saved when complete, else kept as a draft */
+  const dismiss = () => {
+    if (saving) return;
+    if (canSave) { void save(); return; }
+    const entered = !!initial || !!title.trim() || items.length > 0 || !!note.trim();
+    if (entered) {
+      drafts.set(key, { title, from, until, items, discount, invoices, payMode, customSchedule, note });
+      toast({ title: 'Package not complete yet', description: 'What you entered is kept — open it again to finish.' });
+    }
+    onOpenChange(false);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={o => { if (o) onOpenChange(true); else dismiss(); }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{initial ? 'Edit package' : 'New package'}</DialogTitle>
@@ -330,13 +395,21 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
               </div>
               <div className="rounded-md border divide-y">
                 {invoices.map(inv => (
-                  <div key={inv.id} className="grid grid-cols-[1fr_160px_120px] gap-2 px-2 py-1.5 items-center">
+                  <div key={inv.id} className="grid grid-cols-[1fr_160px_120px_32px] gap-2 px-2 py-1.5 items-center">
                     <Input value={inv.label} disabled={isSent(inv)} onChange={e => patchInvoice(inv.id, { label: e.target.value })} className="h-8" />
                     <Input type="date" value={inv.issueOn} disabled={isSent(inv)} onChange={e => patchInvoice(inv.id, { issueOn: e.target.value })} className="h-8" aria-label="Send on" />
                     <MoneyInput cents={inv.amount} onChange={c => patchInvoice(inv.id, { amount: c })} className="h-8" />
+                    {!isSent(inv) && invoices.length > 1 ? (
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove instalment" onClick={() => removeInvoice(inv.id)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : <span />}
                   </div>
                 ))}
               </div>
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={addInvoice}>
+                <Plus className="h-3.5 w-3.5" />Add instalment
+              </Button>
               {invoiceSum !== total && (
                 <p className="text-xs text-amber-700">
                   The invoices add up to {formatMoney(invoiceSum)} — the services to {formatMoney(total)}.
@@ -352,7 +425,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={discard}>Cancel</Button>
           <Button onClick={save} disabled={!canSave}>{saving ? 'Saving…' : 'Save package'}</Button>
         </DialogFooter>
       </DialogContent>
