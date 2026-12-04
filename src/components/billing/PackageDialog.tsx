@@ -54,6 +54,40 @@ function MoneyInput({ cents, onChange, className }: { cents: number; onChange: (
   );
 }
 
+/** A number input that can be emptied while typing (e.g. Backspace on "0"); the number is kept on leaving */
+function NumberInput({ value, onChange, min = 0, max, className, ...rest }: {
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+  max?: number;
+  className?: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+  'aria-label'?: string;
+}) {
+  const show = (n: number) => String(n).replace('.', ',');
+  const [text, setText] = useState(show(value));
+  const parse = (t: string) => {
+    const n = Number(t.trim().replace(',', '.'));
+    return t.trim() && Number.isFinite(n) ? Math.min(max ?? Infinity, Math.max(min, n)) : null;
+  };
+  useEffect(() => { setText(t => (parse(t) === value ? t : show(value))); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Input
+      {...rest}
+      inputMode="decimal"
+      value={text}
+      className={className}
+      onChange={e => {
+        setText(e.target.value);
+        const n = parse(e.target.value);
+        onChange(n ?? min);
+      }}
+      onBlur={() => setText(show(value))}
+    />
+  );
+}
+
 export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -199,9 +233,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
                         </div>
                       </div>
                     )}
-                    <Input
-                      type="number" min={0} step="any" value={item.quantity} className="h-8" aria-label="Quantity"
-                      onChange={e => patchItem(item.id, { quantity: Math.max(0, Number(e.target.value) || 0) })}
+                    <NumberInput
+                      value={item.quantity} className="h-8" aria-label="Quantity"
+                      onChange={n => patchItem(item.id, { quantity: n })}
                     />
                     {showTeam && (isAppointment(item) ? (
                       <span className="text-xs text-muted-foreground px-1">Per appointment</span>
@@ -225,9 +259,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
               <div className="flex items-center gap-2 rounded-md border px-2 py-1.5">
                 <span className="text-sm flex-1 px-1">Discount</span>
                 {discount.type === 'percent' ? (
-                  <Input
-                    type="number" min={0} max={100} step="any" value={discount.value || ''} placeholder="0" aria-label="Discount in percent"
-                    onChange={e => setDiscount({ type: 'percent', value: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                  <NumberInput
+                    value={discount.value} max={100} aria-label="Discount in percent"
+                    onChange={n => setDiscount({ type: 'percent', value: n })}
                     className="h-8 w-20" autoFocus
                   />
                 ) : (
