@@ -10,6 +10,7 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { CoachPicker } from '@/components/shared/CoachPicker';
+import { PlaceInput } from '@/components/appointments/PlaceInput';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -52,6 +53,8 @@ export function AppointmentDialog({
   const { data } = useBilling();
   const { coaches } = useOrgCoaches();
   const { appointments, saveAppointment, deleteAppointment } = useAppointments(athleteId);
+  // Every athlete's appointments: the places used before, as suggestions
+  const { appointments: allAppointments } = useAppointments();
 
   const [serviceId, setServiceId] = useState('');
   const [serviceName, setServiceName] = useState('');
@@ -84,14 +87,12 @@ export function AppointmentDialog({
       setStatus(initial.status);
       setNote(initial.note ?? '');
     } else {
-      // The place of this athlete's last appointment is the likely one again
-      const last = appointments.filter(a => a.place).sort((a, b) => b.date.localeCompare(a.date))[0];
       setServiceId('');
       setServiceName('');
       setDate(defaultDate ?? '');
       setStartTime('');
       setDuration('');
-      setPlace(last?.place ?? '');
+      setPlace('');
       setTeam(user ? [user.id] : []);
       setSessionName(defaultSessionName ?? NONE);
       setStatus('planned');
@@ -233,7 +234,7 @@ export function AppointmentDialog({
 
           <div className="space-y-1.5">
             <Label>Place</Label>
-            <Input value={place} onChange={e => setPlace(e.target.value)} placeholder="e.g. Studio, Hall 2" />
+            <PlaceInput value={place} onChange={setPlace} appointments={allAppointments} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">

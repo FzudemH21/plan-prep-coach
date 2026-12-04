@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
-import { DEFAULT_TAX_RATE, moneyInput, newId, parseMoney, type PriceItem } from '@/utils/billing';
+import { moneyInput, newId, parseMoney, usualTaxRate, type PriceItem } from '@/utils/billing';
 
 interface Row {
   id: string; name: string; unit: string; price: string; taxRate: string;
@@ -105,7 +105,7 @@ export function PriceListEditor({ prices, onSave }: { prices: PriceItem[]; onSav
       <div className="flex items-center justify-between">
         <Button
           variant="outline" size="sm" className="gap-1.5"
-          onClick={() => { setDirty(true); setRows(prev => [...prev, { id: newId('price'), name: '', unit: '', price: '0,00', taxRate: String(DEFAULT_TAX_RATE), appointment: false, duration: '' }]); }}
+          onClick={() => { setDirty(true); setRows(prev => [...prev, { id: newId('price'), name: '', unit: '', price: '0,00', taxRate: String(usualTaxRate(prices)), appointment: false, duration: '' }]); }}
         >
           <Plus className="h-3.5 w-3.5" />Add price
         </Button>

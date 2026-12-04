@@ -29,7 +29,7 @@ import {
 } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
-  accessBadgeClass, accessLabel, accessState, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
+  accessBadgeClass, accessLabel, accessState, discountAmount, discountLabel, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
   packageVat, todayStr, type AccessMode, type BillingPackage, type PackageInvoice,
 } from '@/utils/billing';
 
@@ -100,11 +100,17 @@ function PackageCard({ pkg, athleteName, usage, onEdit, onDelete, onInvoiceChang
               </div>
             );
           })}
+          {pkg.discount && discountAmount(pkg) > 0 && (
+            <div className="flex justify-between gap-3 text-sm">
+              <span className="text-muted-foreground">Discount{pkg.discount.type === 'percent' ? ` ${discountLabel(pkg.discount)}` : ''}</span>
+              <span className="tabular-nums shrink-0">−{formatMoney(discountAmount(pkg))}</span>
+            </div>
+          )}
           <div className="flex justify-between gap-3 text-sm pt-1 border-t">
             <span className="font-medium">Total</span>
             <span className="text-right">
               <span className="font-semibold tabular-nums">{formatMoney(packageTotal(pkg))}</span>
-              <span className="text-xs text-muted-foreground tabular-nums"> · incl. {formatMoney(packageVat(pkg))} VAT</span>
+              {packageVat(pkg) > 0 && <span className="text-xs text-muted-foreground tabular-nums"> · incl. {formatMoney(packageVat(pkg))} VAT</span>}
             </span>
           </div>
         </div>

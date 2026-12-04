@@ -75,6 +75,9 @@ export interface PackageInvoice {
   paidAt?: string;
 }
 
+/** Off the package's services: a percentage, or an amount (cents) */
+export interface PackageDiscount { type: 'percent' | 'amount'; value: number }
+
 export interface BillingPackage {
   id: string;
   title: string;
@@ -82,6 +85,7 @@ export interface BillingPackage {
   accessFrom: string;
   accessUntil: string;
   items: PackageItem[];
+  discount?: PackageDiscount;
   invoices: PackageInvoice[];
   note?: string;
   createdAt: string;
@@ -122,15 +126,48 @@ export function parseMoney(text: string): number | null {
 
 export const moneyInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
-export const itemTotal = (item: PackageItem) => Math.round(item.quantity * item.price);
-export const packageTotal = (pkg: Pick<BillingPackage, 'items'>) => pkg.items.reduce((sum, i) => sum + itemTotal(i), 0);
+type Priced = Pick<BillingPackage, 'items'> & { discount?: PackageDiscount };
 
-/** The VAT contained in the package's gross total */
-export function packageVat(pkg: Pick<BillingPackage, 'items'>): number {
-  return pkg.items.reduce((sum, i) => {
-    const gross = itemTotal(i);
-    return sum + (gross - Math.round(gross / (1 + i.taxRate / 100)));
-  }, 0);
+export const itemTotal = (item: PackageItem) => Math.round(item.quantity * item.price);
+/** The services before the discount */
+export const packageSubtotal = (pkg: Priced) => pkg.items.reduce((sum, i) => sum + itemTotal(i), 0);
+
+/** The discount in cents (never more than the services) */
+export function discountAmount(pkg: Priced): number {
+  const sub = packageSubtotal(pkg);
+  const d = pkg.discount;
+  if (!d || !(d.value > 0)) return 0;
+  return Math.min(sub, d.type === 'percent' ? Math.round((sub * Math.min(d.value, 100)) / 100) : Math.round(d.value));
+}
+
+/** What the client pays */
+export const packageTotal = (pkg: Priced) => packageSubtotal(pkg) - discountAmount(pkg);
+
+/** The share of the services' prices the client pays (1 without a discount) */
+export function packageFactor(pkg: Priced): number {
+  const sub = packageSubtotal(pkg);
+  return sub > 0 ? packageTotal(pkg) / sub : 1;
+}
+
+/** The VAT contained in the package's gross total (after the discount) */
+export function packageVat(pkg: Priced): number {
+  const factor = packageFactor(pkg);
+  return Math.round(pkg.items.reduce((sum, i) => {
+    const gross = itemTotal(i) * factor;
+    return sum + (gross - gross / (1 + i.taxRate / 100));
+  }, 0));
+}
+
+/** "10 %" / "50,00 €" */
+export const discountLabel = (d: PackageDiscount) => (d.type === 'percent' ? `${String(d.value).replace('.', ',')} %` : formatMoney(d.value));
+
+/** The VAT rate most of the price list uses (0 for a small business), else the standard rate */
+export function usualTaxRate(prices: Pick<PriceItem, 'taxRate' | 'archived'>[]): number {
+  const counts = new Map<number, number>();
+  prices.filter(p => !p.archived).forEach(p => counts.set(p.taxRate, (counts.get(p.taxRate) ?? 0) + 1));
+  let best = DEFAULT_TAX_RATE, most = 0;
+  counts.forEach((n, rate) => { if (n > most) { best = rate; most = n; } });
+  return best;
 }
 
 /** Months of a period, e.g. 1 Jan – 31 Mar → 3 (at least 1) */
@@ -263,7 +300,10 @@ export function packageAsText(pkg: BillingPackage, athleteName: string): string 
     `${athleteName} · ${pkg.title}`,
     `Period: ${formatDate(pkg.accessFrom)} – ${formatDate(pkg.accessUntil)}`,
     ...lines,
-    `Total ${formatMoney(packageTotal(pkg))} (incl. ${formatMoney(packageVat(pkg))} VAT)`,
+    ...(pkg.discount && discountAmount(pkg) > 0
+      ? [`Discount${pkg.discount.type === 'percent' ? ` ${discountLabel(pkg.discount)}` : ''} = −${formatMoney(discountAmount(pkg))}`]
+      : []),
+    `Total ${formatMoney(packageTotal(pkg))}${packageVat(pkg) > 0 ? ` (incl. ${formatMoney(packageVat(pkg))} VAT)` : ''}`,
   ].join('\n');
 }
 
@@ -292,6 +332,13 @@ export function normalizeTeam(raw: unknown): TeamMember[] {
   return arr(raw).map(obj).flatMap(m => (optStr(m.id)
     ? [{ id: m.id as string, ...(optStr(m.name) ? { name: m.name as string } : {}) }]
     : []));
+}
+
+function normalizeDiscount(raw: unknown): PackageDiscount | undefined {
+  const d = obj(raw);
+  const value = num(d.value);
+  if (!(value > 0)) return undefined;
+  return d.type === 'amount' ? { type: 'amount', value: Math.round(value) } : { type: 'percent', value: Math.min(value, 100) };
 }
 
 export function normalizeClient(raw: unknown): ClientBilling {
@@ -323,6 +370,7 @@ export function normalizeClient(raw: unknown): ClientBilling {
         ...(optStr(i.dueDate) ? { dueDate: i.dueDate as string } : {}),
         ...(optStr(i.paidAt) ? { paidAt: i.paidAt as string } : {}),
       })),
+      ...(normalizeDiscount(p.discount) ? { discount: normalizeDiscount(p.discount) } : {}),
       ...(optStr(p.note) ? { note: p.note as string } : {}),
       createdAt: str(p.createdAt),
       ...(optStr(p.deletedAt) ? { deletedAt: p.deletedAt as string } : {}),

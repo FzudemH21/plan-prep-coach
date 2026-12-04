@@ -6,12 +6,13 @@
  *   equally between the coaches delivering it.
  * - A package's other services (training plan, …): the line's total spread equally over the months
  *   of the package period; each month in the period counts. Split equally between its coaches.
+ * - A package discount lowers every line of that package by the same share.
  * - Without a coach: "not assigned" (id null).
  */
 import { addMonths, format, parseISO } from 'date-fns';
 import { appointmentPrice, coverage, isCharged, type Appointment } from '@/utils/appointments';
 import {
-  itemTotal, livePackages, monthsOf, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
+  itemTotal, livePackages, monthsOf, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
 } from '@/utils/billing';
 
 export interface CoachRevenue {
@@ -60,9 +61,12 @@ export function revenueByCoach(
   const byAthlete = new Map<string, Appointment[]>();
   appointments.forEach(a => byAthlete.set(a.athleteId, [...(byAthlete.get(a.athleteId) ?? []), a]));
   byAthlete.forEach((own, athleteId) => {
-    const cov = coverage(livePackages(clients[athleteId]), own);
+    const packages = livePackages(clients[athleteId]);
+    const cov = coverage(packages, own);
     own.filter(a => isCharged(a.status) && a.date >= from && a.date <= to).forEach(a => {
-      const price = cov.lineOf.get(a.id)?.price ?? appointmentPrice(prices, a) ?? 0;
+      const line = cov.lineOf.get(a.id);
+      const pkg = packages.find(p => p.id === cov.coveredBy.get(a.id));
+      const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentPrice(prices, a) ?? 0;
       add(a.team, price, 'appointment');
     });
   });
@@ -75,8 +79,9 @@ export function revenueByCoach(
     const inPeriod = Array.from({ length: months }, (_, k) => format(addMonths(start, k), 'yyyy-MM-dd'))
       .filter(day => day >= from && day <= to).length;
     if (inPeriod === 0) return;
+    const factor = packageFactor(pkg);
     pkg.items.filter(i => !isAppointmentLine(i, prices)).forEach(item => {
-      add(item.team ?? [], (itemTotal(item) * inPeriod) / months, 'service');
+      add(item.team ?? [], (itemTotal(item) * factor * inPeriod) / months, 'service');
     });
   }));
 

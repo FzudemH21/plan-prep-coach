@@ -18,8 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CoachPicker } from '@/components/shared/CoachPicker';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import {
-  DEFAULT_TAX_RATE, buildInvoices, formatMoney, moneyInput, newId, packageTotal, packageVat, parseMoney, teamFromIds, todayStr,
-  type BillingPackage, type PackageInvoice, type PackageItem, type PriceItem,
+  buildInvoices, discountAmount, formatMoney, moneyInput, newId, packageTotal, packageVat, parseMoney, teamFromIds, todayStr,
+  usualTaxRate, type BillingPackage, type PackageDiscount, type PackageInvoice, type PackageItem, type PriceItem,
 } from '@/utils/billing';
 
 type PayMode = 'single' | 'monthly';
@@ -66,6 +66,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [items, setItems] = useState<PackageItem[]>([]);
+  const [discount, setDiscount] = useState<PackageDiscount | undefined>();
   const [invoices, setInvoices] = useState<PackageInvoice[]>([]);
   const [payMode, setPayMode] = useState<PayMode>('single');
   /** Invoices changed by hand: no longer recalculated by themselves */
@@ -80,6 +81,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
     setFrom(initial?.accessFrom ?? todayStr());
     setUntil(initial?.accessUntil ?? '');
     setItems(initial?.items ?? []);
+    setDiscount(initial?.discount);
     setInvoices(initial?.invoices ?? []);
     const mode: PayMode = (initial?.invoices.length ?? 0) > 1 ? 'monthly' : 'single';
     setPayMode(mode);
@@ -88,8 +90,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
     setSaving(false);
   }, [open, initial]);
 
-  const total = packageTotal({ items });
-  const vat = packageVat({ items });
+  const total = packageTotal({ items, discount });
+  const vat = packageVat({ items, discount });
+  const discounted = discountAmount({ items, discount });
   const anySent = invoices.some(isSent);
 
   // The invoices follow total, period and payment until changed by hand or one has been sent
@@ -112,7 +115,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
     quantity: 1,
     unit: p?.unit ?? '',
     price: p?.price ?? 0,
-    taxRate: p?.taxRate ?? DEFAULT_TAX_RATE,
+    taxRate: p?.taxRate ?? usualTaxRate(prices),
   }]);
   const patchItem = (id: string, patch: Partial<PackageItem>) =>
     setItems(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
@@ -136,6 +139,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
         items: items.map(({ team, ...i }) => ({
           ...i, name: i.name.trim(), unit: i.unit.trim(), ...(team?.length ? { team } : {}),
         })),
+        ...(discount && discount.value > 0 ? { discount } : {}),
         invoices,
         ...(note.trim() ? { note: note.trim() } : {}),
         createdAt: initial?.createdAt ?? new Date().toISOString(),
@@ -217,6 +221,31 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
                 ))}
               </div>
             )}
+            {discount && (
+              <div className="flex items-center gap-2 rounded-md border px-2 py-1.5">
+                <span className="text-sm flex-1 px-1">Discount</span>
+                {discount.type === 'percent' ? (
+                  <Input
+                    type="number" min={0} max={100} step="any" value={discount.value || ''} placeholder="0" aria-label="Discount in percent"
+                    onChange={e => setDiscount({ type: 'percent', value: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                    className="h-8 w-20" autoFocus
+                  />
+                ) : (
+                  <MoneyInput cents={discount.value} onChange={c => setDiscount({ type: 'amount', value: c })} className="h-8 w-24" />
+                )}
+                <Select value={discount.type} onValueChange={v => setDiscount({ type: v as PackageDiscount['type'], value: 0 })}>
+                  <SelectTrigger className="h-8 w-16" aria-label="Percent or amount"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="percent">%</SelectItem>
+                    <SelectItem value="amount">€</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span className="text-sm tabular-nums w-[96px] text-right">−{formatMoney(discounted)}</span>
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove discount" onClick={() => setDiscount(undefined)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -231,12 +260,15 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave }: {
                   ))}
                   {activePrices.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => addItem()}>Custom service</DropdownMenuItem>
+                  {!discount && items.length > 0 && (
+                    <DropdownMenuItem onClick={() => setDiscount({ type: 'percent', value: 0 })}>Discount</DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
               {items.length > 0 && (
                 <div className="text-right">
                   <div className="text-sm font-semibold tabular-nums">{formatMoney(total)}</div>
-                  <div className="text-xs text-muted-foreground tabular-nums">incl. {formatMoney(vat)} VAT</div>
+                  {vat > 0 && <div className="text-xs text-muted-foreground tabular-nums">incl. {formatMoney(vat)} VAT</div>}
                 </div>
               )}
             </div>
