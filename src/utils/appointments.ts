@@ -11,6 +11,9 @@ import type { BillingPackage, PackageItem, PriceItem } from '@/utils/billing';
 
 export type AppointmentStatus = 'planned' | 'done' | 'cancelled' | 'cancelled_charged' | 'no_show';
 
+/** A coach delivering an appointment (the name as it was then — never an e-mail address) */
+export interface TeamMember { id: string; name?: string }
+
 export interface Appointment {
   id: string;
   athleteId: string;
@@ -22,7 +25,9 @@ export interface Appointment {
   startTime?: string;
   durationMin?: number;
   place?: string;
-  deliveredBy?: string;
+  /** Who delivers it — one coach or several (the first one leads) */
+  team: TeamMember[];
+  /** Their names for display: "Felix" / "Felix & Anna" */
   deliveredByName?: string;
   /** The training session of that day it belongs to (by name) */
   sessionName?: string;
@@ -42,6 +47,11 @@ export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
 };
 
 /** Statuses the client pays for */
+/** "Felix" / "Felix & Anna" / "Felix, Anna & Max" */
+export function joinNames(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
 export const isCharged = (s: AppointmentStatus) => s === 'done' || s === 'cancelled_charged' || s === 'no_show';
 
 export const DEFAULT_APPOINTMENT_MINUTES = 60;
@@ -150,6 +160,19 @@ export function appointmentPrice(prices: PriceItem[], a: Pick<Appointment, 'serv
 const STATUSES: AppointmentStatus[] = ['planned', 'done', 'cancelled', 'cancelled_charged', 'no_show'];
 const opt = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
+/** delivered_by_team (SQL 20261204_appointment_team) — before it: the one delivered_by */
+function teamOf(r: Record<string, unknown>): TeamMember[] {
+  const team = Array.isArray(r.delivered_by_team)
+    ? (r.delivered_by_team as unknown[]).flatMap(m => {
+      const o = m && typeof m === 'object' ? m as Record<string, unknown> : {};
+      return typeof o.id === 'string' && o.id ? [{ id: o.id, ...(opt(o.name) ? { name: o.name as string } : {}) }] : [];
+    })
+    : [];
+  if (team.length > 0) return team;
+  const id = opt(r.delivered_by);
+  return id ? [{ id, ...(opt(r.delivered_by_name) ? { name: r.delivered_by_name as string } : {}) }] : [];
+}
+
 export function rowToAppointment(r: Record<string, unknown>): Appointment {
   const status = STATUSES.includes(r.status as AppointmentStatus) ? r.status as AppointmentStatus : 'planned';
   return {
@@ -161,7 +184,7 @@ export function rowToAppointment(r: Record<string, unknown>): Appointment {
     startTime: opt(r.start_time)?.slice(0, 5),
     durationMin: typeof r.duration_min === 'number' ? r.duration_min : undefined,
     place: opt(r.place),
-    deliveredBy: opt(r.delivered_by),
+    team: teamOf(r),
     deliveredByName: opt(r.delivered_by_name),
     sessionName: opt(r.session_name),
     status,
@@ -182,8 +205,9 @@ export function appointmentToRow(a: Appointment) {
     start_time: a.startTime ?? null,
     duration_min: a.durationMin ?? null,
     place: a.place ?? null,
-    delivered_by: a.deliveredBy ?? null,
+    delivered_by: a.team[0]?.id ?? null,
     delivered_by_name: a.deliveredByName ?? null,
+    delivered_by_team: a.team,
     session_name: a.sessionName ?? null,
     status: a.status,
     note: a.note ?? null,

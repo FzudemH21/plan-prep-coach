@@ -4,7 +4,10 @@
  * it, the training session it belongs to, status and a note.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,8 +22,8 @@ import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { newAppointmentId, useAppointments } from '@/hooks/useAppointments';
 import { livePackages } from '@/utils/billing';
 import {
-  APPOINTMENT_STATUS_LABEL, DEFAULT_APPOINTMENT_MINUTES, appointmentServices, coverage, isLateCancellation, leftOn,
-  type Appointment, type AppointmentStatus,
+  APPOINTMENT_STATUS_LABEL, DEFAULT_APPOINTMENT_MINUTES, appointmentServices, coverage, isLateCancellation, joinNames, leftOn,
+  type Appointment, type AppointmentStatus, type TeamMember,
 } from '@/utils/appointments';
 
 const NONE = '__none';
@@ -57,7 +60,8 @@ export function AppointmentDialog({
   const [startTime, setStartTime] = useState('');
   const [duration, setDuration] = useState('');
   const [place, setPlace] = useState('');
-  const [deliveredBy, setDeliveredBy] = useState('');
+  /** The coaches delivering it, in the order ticked (the first one leads) */
+  const [team, setTeam] = useState<string[]>([]);
   const [sessionName, setSessionName] = useState(NONE);
   const [status, setStatus] = useState<AppointmentStatus>('planned');
   const [note, setNote] = useState('');
@@ -76,7 +80,7 @@ export function AppointmentDialog({
       setStartTime(initial.startTime ?? '');
       setDuration(initial.durationMin ? String(initial.durationMin) : '');
       setPlace(initial.place ?? '');
-      setDeliveredBy(initial.deliveredBy ?? '');
+      setTeam(initial.team.map(m => m.id));
       setSessionName(initial.sessionName ?? NONE);
       setStatus(initial.status);
       setNote(initial.note ?? '');
@@ -89,7 +93,7 @@ export function AppointmentDialog({
       setStartTime('');
       setDuration('');
       setPlace(last?.place ?? '');
-      setDeliveredBy(user?.id ?? '');
+      setTeam(user ? [user.id] : []);
       setSessionName(defaultSessionName ?? NONE);
       setStatus('planned');
       setNote('');
@@ -125,6 +129,14 @@ export function AppointmentDialog({
   const sessionOptions = sessionName !== NONE && !sessionNames.includes(sessionName) ? [...sessionNames, sessionName] : sessionNames;
 
   const coachOptions = coaches.length > 0 ? coaches : (user ? [{ userId: user.id, label: 'Me', initials: '' }] : []);
+  // Coaches of this appointment who left the organization stay listed
+  const formerName = (id: string) => initial?.team.find(m => m.id === id)?.name ?? 'Former coach';
+  const teamOptions = [
+    ...coachOptions.map(c => ({ id: c.userId, label: c.label })),
+    ...team.filter(id => !coachOptions.some(c => c.userId === id)).map(id => ({ id, label: formerName(id) })),
+  ];
+  const teamLabel = team.map(id => teamOptions.find(o => o.id === id)?.label ?? formerName(id)).join(', ');
+  const toggleCoach = (id: string, on: boolean) => setTeam(prev => (on ? [...prev.filter(x => x !== id), id] : prev.filter(x => x !== id)));
   const durationNum = duration.trim() ? Number(duration) : undefined;
   const durationOk = durationNum === undefined || (Number.isInteger(durationNum) && durationNum > 0 && durationNum <= 1440);
   const canSave = !!serviceName && !!date && durationOk && !saving;
@@ -133,7 +145,11 @@ export function AppointmentDialog({
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    const coach = coaches.find(c => c.userId === deliveredBy);
+    const members: TeamMember[] = team.map(id => {
+      const name = nameOnly(coaches.find(c => c.userId === id)?.label) ?? initial?.team.find(m => m.id === id)?.name;
+      return name ? { id, name } : { id };
+    });
+    const names = members.flatMap(m => (m.name ? [m.name] : []));
     const a: Appointment = {
       ...(initial ?? { bookedBy: 'coach' as const }),
       id: initial?.id ?? newAppointmentId(),
@@ -144,8 +160,8 @@ export function AppointmentDialog({
       startTime: startTime || undefined,
       durationMin: durationNum ?? (initial ? undefined : DEFAULT_APPOINTMENT_MINUTES),
       place: place.trim() || undefined,
-      deliveredBy: deliveredBy || undefined,
-      deliveredByName: deliveredBy ? nameOnly(coach?.label) ?? (deliveredBy === initial?.deliveredBy ? initial.deliveredByName : undefined) : undefined,
+      team: members,
+      deliveredByName: names.length > 0 ? joinNames(names) : undefined,
       sessionName: sessionName !== NONE ? sessionName : undefined,
       status,
       note: note.trim() || undefined,
@@ -236,16 +252,22 @@ export function AppointmentDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Delivered by</Label>
-              <Select value={deliveredBy || NONE} onValueChange={v => setDeliveredBy(v === NONE ? '' : v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Not set</SelectItem>
-                  {coachOptions.map(c => <SelectItem key={c.userId} value={c.userId}>{c.label}</SelectItem>)}
-                  {deliveredBy && !coachOptions.some(c => c.userId === deliveredBy) && (
-                    <SelectItem value={deliveredBy}>{initial?.deliveredByName ?? 'Former coach'}</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between px-3 font-normal">
+                    <span className={team.length ? 'truncate' : 'truncate text-muted-foreground'}>{teamLabel || 'Not set'}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-60 p-1">
+                  {teamOptions.map(o => (
+                    <label key={o.id} className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm cursor-pointer hover:bg-muted">
+                      <Checkbox checked={team.includes(o.id)} onCheckedChange={c => toggleCoach(o.id, c === true)} />
+                      <span className="truncate">{o.label}</span>
+                    </label>
+                  ))}
+                </PopoverContent>
+              </Popover>
             </div>
             <div className="space-y-1.5">
               <Label>Session</Label>

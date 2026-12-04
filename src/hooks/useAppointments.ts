@@ -78,10 +78,16 @@ export function useAppointments(athleteId?: string) {
     if (!ownerId) throw new Error('Not signed in');
     const before = state.list.find(x => x.id === a.id);
     put(a);
-    const row = { ...appointmentToRow(a), coach_user_id: ownerId, updated_at: new Date().toISOString() };
-    const { error } = before
-      ? await supabase.from('appointments').update(row).eq('id', a.id)
-      : await supabase.from('appointments').insert(row);
+    const row: Record<string, unknown> = { ...appointmentToRow(a), coach_user_id: ownerId, updated_at: new Date().toISOString() };
+    const write = (r: Record<string, unknown>) => (before
+      ? supabase.from('appointments').update(r).eq('id', a.id)
+      : supabase.from('appointments').insert(r));
+    let { error } = await write(row);
+    // Before the SQL 20261204_appointment_team: without the team (the first coach and all names stay)
+    if (error && /delivered_by_team/.test(error.message ?? '')) {
+      const { delivered_by_team: _team, ...withoutTeam } = row;
+      ({ error } = await write(withoutTeam));
+    }
     if (error) {
       if (before) put(before); else set({ list: state.list.filter(x => x.id !== a.id) });
       throw new Error(missingTable(error) ? 'Appointments are not set up yet (SQL)' : error.message);
