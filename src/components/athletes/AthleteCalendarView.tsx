@@ -37,7 +37,7 @@ import {
 } from '@/utils/dateShifting';
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { syncAthleteSchedule, patchScheduleEvents, AthleteFormulaData } from '@/utils/athleteScheduleSync';
-import { sessionLogLinkAfterMove, type SessionMove } from '@/utils/calendarSessionOps';
+import { nextAppMoveToAdopt, sessionLogLinkAfterMove, type AppSessionRef, type SessionMove } from '@/utils/calendarSessionOps';
 import { findSessionLog } from '@/utils/sessionLogMatch';
 import { epley1RM } from '@/hooks/useExerciseMetrics';
 import { supabase } from '@/lib/supabase';
@@ -170,6 +170,10 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     notes?: string;
     /** All exercises from athlete_schedule — includes mobile-edited and mobile-added. */
     exercises: LiveScheduleExercise[];
+    /** Moved to this day in the athlete app or the coach phone app (the plan takes the move over) */
+    movedInApp?: boolean;
+    /** The day it was planned on before the move */
+    originalDate?: string;
   }
   interface LiveScheduleEntry {
     rowId: string;
@@ -201,7 +205,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     if (!data) return;
     type RawSession = {
       id: string; name: string; exerciseCount: number; intensity?: string; notes?: string;
-      exercises?: LiveScheduleExercise[];
+      exercises?: LiveScheduleExercise[]; mobileRearranged?: boolean; originalDate?: string;
     };
     setLiveScheduleMap(prev => {
       const next = new Map(prev);
@@ -217,6 +221,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
             intensity: s.intensity ?? null,
             notes: s.notes,
             exercises: (s.exercises ?? []) as LiveScheduleExercise[],
+            ...(s.mobileRearranged ? { movedInApp: true, ...(s.originalDate ? { originalDate: s.originalDate } : {}) } : {}),
           })),
         });
       });
@@ -509,7 +514,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         // Cast broadly — we capture all fields that mobile coach can edit.
         type RawSession = {
           id: string; name: string; exerciseCount: number; intensity?: string; notes?: string;
-          exercises?: LiveScheduleExercise[];
+          exercises?: LiveScheduleExercise[]; mobileRearranged?: boolean; originalDate?: string;
         };
         setLiveScheduleMap(prev => {
           const next = new Map(prev);
@@ -530,6 +535,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                 intensity: s.intensity ?? null,
                 notes: s.notes,
                 exercises: (s.exercises ?? []) as LiveScheduleExercise[],
+                ...(s.mobileRearranged ? { movedInApp: true, ...(s.originalDate ? { originalDate: s.originalDate } : {}) } : {}),
               })),
             });
           });
@@ -733,7 +739,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
         if (!data) return;
         type RawSession = {
           id: string; name: string; exerciseCount: number; intensity?: string; notes?: string;
-          exercises?: LiveScheduleExercise[];
+          exercises?: LiveScheduleExercise[]; mobileRearranged?: boolean; originalDate?: string;
         };
         setLiveScheduleMap(prev => {
           const next = new Map(prev);
@@ -751,6 +757,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                 intensity: s.intensity ?? null,
                 notes: s.notes,
                 exercises: (s.exercises ?? []) as LiveScheduleExercise[],
+                ...(s.mobileRearranged ? { movedInApp: true, ...(s.originalDate ? { originalDate: s.originalDate } : {}) } : {}),
               })),
             });
           });
@@ -780,7 +787,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     const buildLiveEntry = (row: Record<string, unknown>): LiveScheduleEntry => {
       type RawSession = {
         id: string; name: string; exerciseCount: number; intensity?: string; notes?: string;
-        exercises?: LiveScheduleExercise[];
+        exercises?: LiveScheduleExercise[]; mobileRearranged?: boolean; originalDate?: string;
       };
       const rawSessions = (row.sessions as RawSession[]) ?? [];
       return {
@@ -793,6 +800,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
           intensity: s.intensity ?? null,
           notes: s.notes,
           exercises: (s.exercises ?? []) as LiveScheduleExercise[],
+          ...(s.mobileRearranged ? { movedInApp: true, ...(s.originalDate ? { originalDate: s.originalDate } : {}) } : {}),
         })),
       };
     };
@@ -1852,6 +1860,45 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
     });
     if (edits.length > 0) adoptAppEdits(edits);
   }, [liveScheduleMap, isDesktopPlan, editing.isInitializing, selectedAssignmentId, adoptAppEdits]);
+
+  // Sessions moved in the athlete app (or the coach phone app): the plan moves them too — the same as
+  // a drag here, so their content, intensity, settings and logs go with them. Before, only the app's
+  // copy changed and this calendar showed the moved session's name with the content and intensity of
+  // the session planned at that place. One move per render (the plan state changes with each one).
+  const adoptedAppMovesRef = useRef<Set<string>>(new Set());
+  // The log moves of several taken-over moves run one after the other (each reads the links the one before wrote)
+  const appMoveLogsChainRef = useRef<Promise<void>>(Promise.resolve());
+  const handleMoveSessionInPlan = editing.handleMoveSession;
+  useEffect(() => {
+    if (!isDesktopPlan || editing.isInitializing || !liveScheduleLoaded || !selectedAssignmentId) return;
+    if (pendingAppMovesRef.current.length > 0 || syncInProgressRef.current) return;
+    if (adoptedAppMovesRef.current.size >= 50) return; // safety net — never loop
+    const plan = new Map<string, string[]>();
+    const tdByDate = new Map(editing.trainingDays.map(td => [td.date, td]));
+    const dates = new Set([...Object.keys(editing.daySplitStates), ...tdByDate.keys()]);
+    dates.forEach(date => {
+      const n = editing.daySplitStates[date] ?? 0;
+      plan.set(date, Array.from({ length: n }, (_, i) => tdByDate.get(date)?.sessionNames?.[i] || `Session ${i + 1}`));
+    });
+    const app = new Map<string, AppSessionRef[]>();
+    liveScheduleMap.forEach((entry, date) => app.set(date, entry.sessions.map(sv => ({
+      name: sv.sessionName, movedInApp: sv.movedInApp, originalDate: sv.originalDate,
+    }))));
+    const mv = nextAppMoveToAdopt(plan, app, new Set(locallyChangedDates.keys()));
+    if (!mv) return;
+    const key = `${selectedAssignmentId}|${mv.sourceDate}|${mv.sourceIndex}|${mv.destDate}|${mv.sessionName}`;
+    if (adoptedAppMovesRef.current.has(key)) return;
+    adoptedAppMovesRef.current.add(key);
+    // The athlete's logs of it (and of the source day's later sessions) follow, as with a drag here
+    const logMove: SessionMove = { ...mv, destIndex: editing.daySplitStates[mv.destDate] || 0 };
+    appMoveLogsChainRef.current = appMoveLogsChainRef.current.then(() => moveSessionLogs(logMove)).catch(() => undefined);
+    handleMoveSessionInPlan(mv.sourceDate, mv.sourceIndex, mv.destDate, { silent: true });
+    toast({
+      title: 'Move from the app taken over',
+      description: `${mv.sessionName} → ${format(new Date(`${mv.destDate}T12:00:00`), 'EEE, d MMM')}`,
+    });
+  }, [isDesktopPlan, editing.isInitializing, liveScheduleLoaded, selectedAssignmentId, editing.trainingDays, editing.daySplitStates,
+    liveScheduleMap, locallyChangedDates, moveSessionLogs, handleMoveSessionInPlan, toast]);
 
   /** The desktop's sessions count for this day (recently changed here) */
   const showsDesktopSessions = useCallback((date: string) => isDesktopPlan && locallyChangedDates.has(date), [isDesktopPlan, locallyChangedDates]);

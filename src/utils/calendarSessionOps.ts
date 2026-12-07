@@ -185,3 +185,56 @@ export function appCopyAfterMoves<S extends { name?: string; intensity?: string 
   }
   return [...byDate.values()];
 }
+
+// ── Moves made in the phone apps reach the plan ──
+
+/** A session of the athlete app's copy of a day (what the move detection needs) */
+export interface AppSessionRef {
+  name: string;
+  /** Moved to this day in the athlete app or the coach phone app */
+  movedInApp?: boolean;
+  /** The day it was planned on before that move */
+  originalDate?: string;
+}
+
+/**
+ * The next session the plan has to move because it was moved in the athlete app (or the coach phone
+ * app) — so the plan's content, intensity and settings go with the session instead of staying on the
+ * old day (the calendar showed the moved session's name with the content of the session planned at
+ * that place before). One at a time: the plan state changes with each move.
+ *
+ * A session moved in the app sits on a day where the plan has fewer sessions of that name than the
+ * app; it comes from a day where the plan has more of them than the app (its original day first,
+ * else the nearest such day). Only days whose app copy is known count as a source (else a day merely
+ * not loaded would look like one); skipDays (changed in the desktop a moment ago) are left alone.
+ */
+export function nextAppMoveToAdopt(
+  plan: Map<string, string[]>,
+  app: Map<string, AppSessionRef[]>,
+  skipDays: Set<string> = new Set(),
+): { sourceDate: string; sourceIndex: number; destDate: string; sessionName: string } | null {
+  const count = (names: string[] | undefined, name: string) => (names ?? []).filter(n => n === name).length;
+  const appNames = (date: string) => (app.get(date) ?? []).map(s => s.name);
+  const days = [...app.keys()].sort();
+  for (const destDate of days) {
+    if (skipDays.has(destDate)) continue;
+    for (const s of app.get(destDate) ?? []) {
+      if (!s.movedInApp || !s.name) continue;
+      if (count(plan.get(destDate), s.name) >= count(appNames(destDate), s.name)) continue;
+      const sources = [...plan.keys()].filter(d =>
+        d !== destDate && !skipDays.has(d) && (app.has(d) || d === s.originalDate)
+        && count(plan.get(d), s.name) > count(appNames(d), s.name));
+      if (sources.length === 0) continue;
+      const dist = (d: string) => Math.abs(new Date(`${d}T12:00:00`).getTime() - new Date(`${destDate}T12:00:00`).getTime());
+      const sourceDate = sources.includes(s.originalDate ?? '')
+        ? s.originalDate as string
+        : sources.sort((a, b) => dist(a) - dist(b))[0];
+      // The plan's session of that name the app no longer has there: the last one of that name
+      const names = plan.get(sourceDate) ?? [];
+      const sourceIndex = names.lastIndexOf(s.name);
+      if (sourceIndex < 0) continue;
+      return { sourceDate, sourceIndex, destDate, sessionName: s.name };
+    }
+  }
+  return null;
+}

@@ -755,7 +755,9 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
   const handleMoveSession = useCallback((
     sourceDayDate: string,
     sourceSessionIndex: number,
-    destDayDate: string
+    destDayDate: string,
+    /** silent: no "Session moved" toast (a move taken over from the phone apps) */
+    opts: { silent?: boolean } = {},
   ) => {
     // Get source exercises for this session
     const sourceExercises = exerciseDistribution.filter(
@@ -967,10 +969,12 @@ export function useAthleteCalendarEditing(selectedAssignmentId: string | null, a
       return updated;
     });
 
-    toast({ 
-      title: "Session moved", 
-      description: `Moved to ${new Date(destDayDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-    });
+    if (!opts.silent) {
+      toast({
+        title: "Session moved",
+        description: `Moved to ${new Date(destDayDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+      });
+    }
   }, [exerciseDistribution, sessionSections, supersets, daySplitStates, trainingDays, dailyIntensityData, sessionIntensities, selectedAssignmentId, toast]);
 
   /** Where sessions pasted onto a day start (after its sessions; an untouched empty one at the end is taken) */

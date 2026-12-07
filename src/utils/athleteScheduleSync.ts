@@ -1414,6 +1414,13 @@ export async function syncAthleteSchedule(
         continue;
       }
 
+      // The plan has taken the move over (the desktop calendar moves sessions moved in the apps —
+      // nextAppMoveToAdopt): it has as many sessions of that name on the day as the app copy, so the
+      // plan's rows count — the day isn't pinned to the app copy (desktop edits reach the app again)
+      const countOf = (list: Array<{ name?: string }> | undefined) => (list ?? []).filter(x => x.name === session.name).length;
+      const planHasMove = !!session.name && countOf(rows.find(r => r.date === targetDate)?.sessions) >= countOf(existingSessionsMap.get(targetDate));
+      if (planHasMove) continue;
+
       lockedDates.add(targetDate);
       if (session.originalDate) lockedDates.add(session.originalDate);
     }
