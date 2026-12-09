@@ -379,40 +379,41 @@ export function AthleteProfileView({
     <div className="h-full flex flex-col">
       {editGate.dialog}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 min-h-0 flex flex-col">
-        <TabsList className="mx-1 mt-1 w-fit">
-          <TabsTrigger value="profile" className="gap-2">
+        {/* Ten tabs: when they don't fit, the bar scrolls on its own — a wider bar made the panel overflow, and clicking a tab on the right then shifted the whole panel sideways */}
+        <TabsList className="mx-1 mt-1 w-fit max-w-[calc(100%-0.5rem)] shrink-0 justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <TabsTrigger value="profile" className="gap-1.5 px-2.5">
             <User className="h-4 w-4" />
             Profile
           </TabsTrigger>
-          <TabsTrigger value="anamnesis" className="gap-2">
+          <TabsTrigger value="anamnesis" className="gap-1.5 px-2.5">
             <ClipboardList className="h-4 w-4" />
             Anamnesis
           </TabsTrigger>
-          <TabsTrigger value="monitoring" className="gap-2">
+          <TabsTrigger value="monitoring" className="gap-1.5 px-2.5">
             <Activity className="h-4 w-4" />
             Monitoring
           </TabsTrigger>
-          <TabsTrigger value="performance" className="gap-2">
+          <TabsTrigger value="performance" className="gap-1.5 px-2.5">
             <TrendingUp className="h-4 w-4" />
             Performance
           </TabsTrigger>
-          <TabsTrigger value="calendar" className="gap-2">
+          <TabsTrigger value="calendar" className="gap-1.5 px-2.5">
             <Calendar className="h-4 w-4" />
             Calendar
           </TabsTrigger>
-          <TabsTrigger value="documents" className="gap-2">
+          <TabsTrigger value="documents" className="gap-1.5 px-2.5">
             <Files className="h-4 w-4" />
             Documents
           </TabsTrigger>
-          <TabsTrigger value="services" className="gap-2">
+          <TabsTrigger value="services" className="gap-1.5 px-2.5">
             <Receipt className="h-4 w-4" />
             Services
           </TabsTrigger>
-          <TabsTrigger value="analysis" className="gap-2">
+          <TabsTrigger value="analysis" className="gap-1.5 px-2.5">
             <BarChart2 className="h-4 w-4" />
             Analysis
           </TabsTrigger>
-          <TabsTrigger value="chat" className="gap-2 relative">
+          <TabsTrigger value="chat" className="gap-1.5 px-2.5 relative">
             <MessageCircle className="h-4 w-4" />
             Chat
             {chatIsMine && chatUnread > 0 && (
@@ -421,7 +422,7 @@ export function AthleteProfileView({
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="settings" className="gap-2">
+          <TabsTrigger value="settings" className="gap-1.5 px-2.5">
             <Settings className="h-4 w-4" />
             Settings
           </TabsTrigger>
