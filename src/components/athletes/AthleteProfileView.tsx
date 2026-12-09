@@ -1042,7 +1042,7 @@ export function AthleteProfileView({
                   ? `No coach is assigned to ${displayName} yet — assign one under Profile → Coaches to write here.`
                   : `Only ${joinNames(chatCoachNames, 'and')} write with ${displayName}.`} />
               ) : (athleteConnection?.chatEnabled ?? true) ? (
-              {/* pr-20: the round AI Advisor button (bottom right) would cover Send */}
+              // pr-20: the round AI Advisor button (bottom right) would cover Send
               <div className="shrink-0 border-t py-3 pl-4 pr-20">
                 {chatReplyEdit.editing ? (
                   <ChatComposerContext mode="edit" text={chatReplyEdit.editing.content} onCancel={chatReplyEdit.cancel} />
