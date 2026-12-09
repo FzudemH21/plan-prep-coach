@@ -1044,7 +1044,9 @@ function SupersetSheet({
   return (
     <Sheet open={open} onOpenChange={o => { if (!o) onClose(); }}>
       <SheetContent side="bottom" className={cn('rounded-t-2xl px-4 pt-4', SHEET_CENTER)}
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}
+        // No keyboard popping up on opening — the coach taps the field they want
+        onOpenAutoFocus={e => e.preventDefault()}>
         <SheetHeader className="mb-1"><SheetTitle>{t('coachMobile.sessionEdit.supersetSheet.title')}</SheetTitle></SheetHeader>
         <p className="text-xs text-muted-foreground mb-3 truncate">{members.map(m => m.name).join(' + ')}</p>
         <div className="divide-y">
@@ -1170,7 +1172,7 @@ export default function CoachMobileSessionEditPage() {
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
   const [supersetSectionId, setSupersetSectionId] = useState<string | null>(null);
   // The superset sheet (tap SS): the two exercises around the tapped badge
-  const [supersetSheet, setSupersetSheet] = useState<{ supersetId: string; unlinkId: string } | null>(null);
+  const [supersetSheet, setSupersetSheet] = useState<{ supersetId: string; sectionId: string; unlinkId: string } | null>(null);
 
   // ── Exercise detail dialog ─────────────────────────────────────────────────
   const [detailTarget, setDetailTarget] = useState<ExerciseDetailTarget | null>(null);
@@ -1522,6 +1524,11 @@ export default function CoachMobileSessionEditPage() {
     setSupersetPickerOpen(false); setSupersetSourceId(null); setSupersetSectionId(null);
   }
 
+  /** The exercises of one superset: same superset id in the same section (a plan can use the same
+   *  id in several sections, e.g. "Circuit 1" and "Circuit 2" — those are different supersets) */
+  const inSuperset = (ex: ExerciseSummary, supersetId: string, sectionId: string) =>
+    ex.supersetId === supersetId && (ex.sectionId ?? '__none__') === sectionId;
+
   function removeFromSuperset(exId: string) {
     const strip = (ex: ExerciseSummary): ExerciseSummary => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -1529,16 +1536,18 @@ export default function CoachMobileSessionEditPage() {
       return rest as ExerciseSummary;
     };
     updateSession(s => {
-      const ssId = s.exercises.find(ex => ex.id === exId)?.supersetId;
+      const removed = s.exercises.find(ex => ex.id === exId);
+      const ssId = removed?.supersetId;
+      const sid = removed?.sectionId ?? '__none__';
       // An exercise left alone in its superset isn't a superset any more
-      const left = s.exercises.filter(ex => ex.id !== exId && !!ssId && ex.supersetId === ssId);
+      const left = s.exercises.filter(ex => ex.id !== exId && !!ssId && inSuperset(ex, ssId, sid));
       return { ...s, exercises: s.exercises.map(ex => (ex.id === exId || (left.length === 1 && ex.id === left[0].id) ? strip(ex) : ex)) };
     });
   }
 
   /** A superset's own rest — written on all its exercises (as the planner does) */
-  function setSupersetRest(supersetId: string, rest: { after?: number; between?: number }) {
-    updateSession(s => ({ ...s, exercises: s.exercises.map(ex => (ex.supersetId === supersetId
+  function setSupersetRest(supersetId: string, sectionId: string, rest: { after?: number; between?: number }) {
+    updateSession(s => ({ ...s, exercises: s.exercises.map(ex => (inSuperset(ex, supersetId, sectionId)
       ? { ...ex, supersetRestAfter: rest.after, supersetRestBetween: rest.between, mobileEdited: true }
       : ex)) }));
   }
@@ -2219,7 +2228,7 @@ export default function CoachMobileSessionEditPage() {
                                                     {exerciseActionsOpen === ex.id && (
                                                       <>
                                                         <div className="fixed inset-0 z-40" onClick={() => setExerciseActionsOpen(null)} />
-                                                        <div className="absolute right-0 top-8 z-50 bg-popover border rounded-xl shadow-lg py-1 min-w-[160px]">
+                                                        <div className="absolute right-0 top-8 z-50 bg-popover border rounded-xl shadow-lg py-1 min-w-[160px] w-max">
                                                           {!ex.isCircuit && (ex.exerciseVideoUrl || ex.exerciseDescription || ex.exerciseLibraryId) && (
                                                             <button
                                                               onClick={() => { setDetailTarget({ name: ex.name, videoUrl: ex.exerciseVideoUrl, description: ex.exerciseDescription, exerciseLibraryId: ex.exerciseLibraryId }); setExerciseActionsOpen(null); }}
@@ -2364,7 +2373,7 @@ export default function CoachMobileSessionEditPage() {
                                                 <SupersetConnector
                                                   exA={ex} exB={section.exercises[exIdx + 1]}
                                                   onLink={() => linkAdjacentAsSuperset(ex, section.exercises[exIdx + 1])}
-                                                  onOpen={() => { if (ex.supersetId) setSupersetSheet({ supersetId: ex.supersetId, unlinkId: section.exercises[exIdx + 1].id }); }}
+                                                  onOpen={() => { if (ex.supersetId) setSupersetSheet({ supersetId: ex.supersetId, sectionId: ex.sectionId ?? '__none__', unlinkId: section.exercises[exIdx + 1].id }); }}
                                                   editMode
                                                 />
                                               )}
@@ -2426,8 +2435,8 @@ export default function CoachMobileSessionEditPage() {
 
       <SupersetSheet
         open={!!supersetSheet}
-        members={supersetSheet ? session.exercises.filter(e => e.supersetId === supersetSheet.supersetId).sort((a, b) => a.order - b.order) : []}
-        onChangeRest={rest => { if (supersetSheet) setSupersetRest(supersetSheet.supersetId, rest); }}
+        members={supersetSheet ? session.exercises.filter(e => inSuperset(e, supersetSheet.supersetId, supersetSheet.sectionId)).sort((a, b) => a.order - b.order) : []}
+        onChangeRest={rest => { if (supersetSheet) setSupersetRest(supersetSheet.supersetId, supersetSheet.sectionId, rest); }}
         onUnlink={() => { if (supersetSheet) removeFromSuperset(supersetSheet.unlinkId); setSupersetSheet(null); }}
         onClose={() => setSupersetSheet(null)}
       />
