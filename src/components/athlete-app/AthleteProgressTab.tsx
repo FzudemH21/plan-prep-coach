@@ -22,6 +22,8 @@ import type { MetricsSnapshotItem } from '@/hooks/useAthleteConnections';
 import { supabase } from '@/lib/supabase';
 import { parseMeasureRef } from '@/utils/parameterMeasures';
 import { toParameterId } from '@/utils/parameterRef';
+import { MAIN_SERIES_KEY, metricLatest, seriesKey, withUnit, type MetricSeries } from '@/utils/metricSeries';
+import { SeriesChips } from '@/components/progress/SeriesChips';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -29,8 +31,33 @@ type Section = 'body' | 'performance' | 'exercises';
 type DateRangeKey = '3M' | '6M' | '1Y' | 'All';
 
 /** A value as shown: the coach's (from the metrics snapshot) or the athlete's own test result */
-type ShownValue = { value: string; recordedAt: string; mine?: boolean };
-type ShownItem = Omit<MetricsSnapshotItem, 'values'> & { values: ShownValue[] };
+type ShownValue = { value: string; recordedAt: string; mine?: boolean; measureId?: string; side?: 'L' | 'R' };
+/** `series`: Left / Right / other measures of the parameter — always at least one */
+type ShownItem = Omit<MetricsSnapshotItem, 'values' | 'series'> & { series: MetricSeries<ShownValue>[] };
+
+/** The coach's series (snapshot) with the athlete's own results added to the matching one */
+function toShownItem(item: MetricsSnapshotItem, own: ShownValue[]): ShownItem {
+  const fromSnapshot = !!item.series;
+  const series: MetricSeries<ShownValue>[] = item.series
+    ? item.series.map(s => ({ key: seriesKey(s.measureId, s.side), label: s.label, unit: s.unit, measureId: s.measureId, side: s.side, values: [...s.values] }))
+    : [{ key: MAIN_SERIES_KEY, label: '', unit: item.unit ?? '', values: [...item.values] }];
+  for (const v of own) {
+    const key = seriesKey(v.measureId, v.side);
+    let target = series.find(s => s.key === key);
+    if (!target && !v.measureId) {
+      // A side (or the main series) the coach has no values for yet
+      target = { key, label: v.side === 'L' ? 'Left' : v.side === 'R' ? 'Right' : item.perSide ? 'No side' : '', unit: item.unit ?? '', side: v.side, values: [] };
+      series.push(target);
+    }
+    target?.values.push(v);
+  }
+  if (!fromSnapshot) {
+    const rank = (s: MetricSeries<ShownValue>) => (s.side === 'L' ? 1 : s.side === 'R' ? 2 : 0);
+    series.sort((a, b) => rank(a) - rank(b));
+  }
+  // An empty main series only stays when it is the only one
+  return { ...item, series: series.filter(s => s.values.length > 0 || s.key !== MAIN_SERIES_KEY || series.length === 1) };
+}
 
 // ── Date range helpers ────────────────────────────────────────────────────────
 
@@ -89,16 +116,9 @@ function fmtDateShort(iso: string): string {
   try { return format(parseISO(iso), 'MMM d'); } catch { return iso; }
 }
 
-function toChartData(item: ShownItem) {
-  return [...item.values]
-    .filter(v => !isNaN((parseMeasuredNumber(v.value) ?? NaN)))
-    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
-    .map(v => ({ date: fmtDateShort(v.recordedAt), value: (parseMeasuredNumber(v.value) ?? NaN) }));
-}
-
-function getLatest(item: ShownItem) {
-  if (!item.values.length) return null;
-  return [...item.values].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
+function getLatest(values: ShownValue[]) {
+  if (!values.length) return null;
+  return [...values].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
 }
 
 // ── Metric list ───────────────────────────────────────────────────────────────
@@ -136,7 +156,7 @@ function MetricList({
   return (
     <div className="space-y-px">
       {filtered.map((item, i) => {
-        const latest = getLatest(item);
+        const latest = metricLatest(item.series, item.perSide);
         return (
           <button
             key={i}
@@ -153,7 +173,7 @@ function MetricList({
               {latest ? (
                 <>
                   <p className="text-sm font-semibold tabular-nums">
-                    {latest.value}{item.unit ? ` ${item.unit}` : ''}
+                    {latest.text}
                   </p>
                   <p className="text-xs text-muted-foreground">{fmtDateShort(latest.recordedAt)}</p>
                 </>
@@ -179,12 +199,17 @@ function MetricDetail({
   onBack: () => void;
 }) {
   const [range, setRange] = useState<DateRangeKey>('All');
+  // Per-side / per-measure parameters: one series at a time (Left, Right …)
+  const [seriesKeyShown, setSeriesKeyShown] = useState(() => (item.series.find(s => s.values.length > 0) ?? item.series[0])?.key);
+  const shown = item.series.find(s => s.key === seriesKeyShown) ?? item.series[0];
+  const values = useMemo(() => shown?.values ?? [], [shown]);
+  const unit = shown?.unit || null;
 
   const filteredValues = useMemo(() => {
     const cutoff = cutoffDate(range);
-    if (!cutoff) return item.values;
-    return item.values.filter(v => new Date(v.recordedAt) >= cutoff);
-  }, [item.values, range]);
+    if (!cutoff) return values;
+    return values.filter(v => new Date(v.recordedAt) >= cutoff);
+  }, [values, range]);
 
   const chartData = useMemo(() =>
     [...filteredValues]
@@ -199,7 +224,7 @@ function MetricDetail({
     [filteredValues],
   );
 
-  const latest = getLatest(item); // always the global latest, regardless of range
+  const latest = getLatest(values); // always the series' latest, regardless of range
 
   return (
     <div className="space-y-4">
@@ -219,11 +244,13 @@ function MetricDetail({
         {latest && (
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-3xl font-bold tabular-nums">{latest.value}</span>
-            {item.unit && <span className="text-muted-foreground">{item.unit}</span>}
+            {unit && <span className="text-muted-foreground">{unit}</span>}
             <span className="text-xs text-muted-foreground ml-1">as of {fmtDate(latest.recordedAt)}</span>
           </div>
         )}
       </div>
+
+      <SeriesChips series={item.series} value={shown?.key} onChange={setSeriesKeyShown} />
 
       {/* Date range selector */}
       <DateRangeSelector value={range} onChange={setRange} />
@@ -244,7 +271,7 @@ function MetricDetail({
               <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
               <Tooltip
                 contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
-                formatter={(v: number) => [`${v}${item.unit ? ` ${item.unit}` : ''}`, item.name]}
+                formatter={(v: number) => [withUnit(String(v), unit), shown?.label ? `${item.name} · ${shown.label}` : item.name]}
               />
               <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#metGrad)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} />
             </AreaChart>
@@ -272,7 +299,7 @@ function MetricDetail({
                   {v.mine && <span className="ml-1.5 text-primary">· by you</span>}
                 </span>
                 <span className="text-sm font-medium tabular-nums">
-                  {v.value}{item.unit ? ` ${item.unit}` : ''}
+                  {withUnit(v.value, unit)}
                 </span>
               </div>
             ))}
@@ -660,7 +687,7 @@ export function AthleteProgressTab({ connection }: Props) {
   const selectedHistory = selectedExerciseName ? getExerciseHistory(selectedExerciseName) : [];
   const selectedTags = selectedExerciseName ? (paramTags[selectedExerciseName] ?? null) : null;
 
-  // The athlete's own test results (main measure; daily check-in answers belong to monitoring),
+  // The athlete's own test results (also sides / other measures; daily check-in answers belong to monitoring),
   // shown with the coach's values — the same values the coach sees
   const [ownResults, setOwnResults] = useState<Map<string, ShownValue[]>>(new Map());
   useEffect(() => {
@@ -674,19 +701,21 @@ export function AthleteProgressTab({ connection }: Props) {
       const map = new Map<string, ShownValue[]>();
       for (const row of (data ?? []) as Array<{ parameter_id: string; value: string; recorded_at: string }>) {
         const ref = parseMeasureRef(row.parameter_id);
-        if (ref.checkin || ref.measureId || ref.side) continue;
+        if (ref.checkin) continue;
         const key = toParameterId(ref.parameterId);
-        map.set(key, [...(map.get(key) ?? []), { value: row.value, recordedAt: row.recorded_at, mine: true }]);
+        map.set(key, [...(map.get(key) ?? []), {
+          value: row.value, recordedAt: row.recorded_at, mine: true,
+          ...(ref.measureId ? { measureId: ref.measureId } : {}),
+          ...(ref.side ? { side: ref.side } : {}),
+        }]);
       }
       setOwnResults(map);
     })();
     return () => { cancelled = true; };
   }, [connection.id]);
 
-  const withOwn = (items: MetricsSnapshotItem[]): ShownItem[] => items.map(item => ({
-    ...item,
-    values: [...item.values, ...(item.parameterId ? ownResults.get(item.parameterId) ?? [] : [])],
-  }));
+  const withOwn = (items: MetricsSnapshotItem[]): ShownItem[] =>
+    items.map(item => toShownItem(item, item.parameterId ? ownResults.get(item.parameterId) ?? [] : []));
   const bodyItems    = useMemo(() => withOwn(snapshot?.bodyMetrics ?? []), [snapshot, ownResults]); // eslint-disable-line react-hooks/exhaustive-deps
   const perfItems    = useMemo(() => withOwn(snapshot?.performanceParams ?? []), [snapshot, ownResults]); // eslint-disable-line react-hooks/exhaustive-deps
   const itemKey = (item: ShownItem) => item.parameterId ?? `name:${item.name}`;

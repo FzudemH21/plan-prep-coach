@@ -2,18 +2,21 @@
  * The athlete app's Progress tab can't read the coach's athlete data, so the coach side keeps a
  * copy of each connected athlete's body metrics and performance parameters in the connection
  * (profile_data.metricsSnapshot). Built here — the same lists the coach sees (parameters marked
- * "Biometric" under body metrics, the main measure's values) — and kept up to date by
+ * "Biometric" under body metrics; the main series in `values`, sides / other measures in
+ * `series`) — and kept up to date by
  * AthleteProgressSync. The athlete's own test results are added by the athlete app itself.
  */
 import type { MetricsSnapshot, MetricsSnapshotItem } from '@/hooks/useAthleteConnections';
 import type { AthleteBiometric, BiometricDefinition } from '@/types/athlete';
 import type { ParameterV2 } from '@/types/parametersV2';
+import { allValuesOf, type MeasuredValue } from '@/utils/goalMeasures';
+import { MAIN_SERIES_KEY, metricSeriesOf } from '@/utils/metricSeries';
 
 interface SnapshotInput {
   biometrics: AthleteBiometric[];
   biometricDefinitions: BiometricDefinition[];
-  /** The athlete's tracked parameters (values: the main measure's series) */
-  performanceParams: Array<{ athleticismParameterId: string; values: Array<{ value: string; recordedAt: string }> }>;
+  /** The athlete's tracked parameters (values: the main series; allValues: also sides / other measures) */
+  performanceParams: Array<{ athleticismParameterId: string; values: MeasuredValue[]; allValues?: MeasuredValue[] }>;
   parameters: ParameterV2[];
 }
 
@@ -22,12 +25,25 @@ export function buildMetricsSnapshot({ biometrics, biometricDefinitions, perform
   const paramItem = (pp: SnapshotInput['performanceParams'][number]): MetricsSnapshotItem | null => {
     const param = byId.get(pp.athleticismParameterId);
     if (!param) return null;
+    // Sides (e.g. Knee to Wall left / right) and further measures — labelled here
+    const series = metricSeriesOf(param, allValuesOf(pp));
+    const onlyMain = series.length === 1 && series[0].key === MAIN_SERIES_KEY;
     return {
       parameterId: pp.athleticismParameterId,
       name: param.name,
       unit: param.unit ?? null,
       category: param.category ?? undefined,
       values: pp.values.map(v => ({ value: v.value, recordedAt: v.recordedAt })),
+      ...(param.perSide ? { perSide: true } : {}),
+      ...(onlyMain ? {} : {
+        series: series.map(s => ({
+          label: s.label,
+          unit: s.unit,
+          ...(s.measureId ? { measureId: s.measureId } : {}),
+          ...(s.side ? { side: s.side } : {}),
+          values: s.values.map(v => ({ value: v.value, recordedAt: v.recordedAt })),
+        })),
+      }),
     };
   };
   const isBiometric = (id: string) => !!byId.get(id)?.isBiometric;

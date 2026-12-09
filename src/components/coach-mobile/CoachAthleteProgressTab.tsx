@@ -25,7 +25,9 @@ import { useTranslation } from 'react-i18next';
 import { useParametersDataV2 } from '@/hooks/useParametersDataV2';
 import { useExerciseMetrics, epley1RM } from '@/hooks/useExerciseMetrics';
 import { useSelfReportedValues } from '@/hooks/useSelfReportedValues';
-import { mainSeries } from '@/utils/goalMeasures';
+import { allValuesOf } from '@/utils/goalMeasures';
+import { MAIN_SERIES_KEY, metricLatest, metricSeriesOf, type MetricSeries } from '@/utils/metricSeries';
+import { SeriesChips } from '@/components/progress/SeriesChips';
 import type { ExerciseEntry, ExerciseSession, ParamTags } from '@/hooks/useExerciseMetrics';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -149,14 +151,20 @@ function AddValueDialog({
 
 // ── Shared metric type + components (Body + Performance) ──────────────────────
 
+type MetricValue = { id: string; value: string; recordedAt: string; note?: string; selfReported?: boolean; measureId?: string; side?: 'L' | 'R' };
+
 interface MetricItem {
   id: string;
   name: string;
   unit?: string | null;
   latestValue: string | null;
+  /** The list's value incl. unit ("9 / 11 cm" for a per-side parameter) — replaces latestValue + unit */
+  latestText?: string;
   latestDate: string | null;
   /** Coach-entered values and the athlete's own test results (selfReported) */
-  values: Array<{ id: string; value: string; recordedAt: string; note?: string; selfReported?: boolean }>;
+  values: MetricValue[];
+  /** Parameters: per side / per measure (Left, Right, Pain …) — unset = just `values` */
+  series?: MetricSeries<MetricValue>[];
 }
 
 function MetricRow({ item, onClick }: { item: MetricItem; onClick: () => void }) {
@@ -174,7 +182,7 @@ function MetricRow({ item, onClick }: { item: MetricItem; onClick: () => void })
       </div>
       <p className="text-sm shrink-0">
         {item.latestValue != null
-          ? <span className="font-semibold">{item.latestValue}{item.unit ? ' ' + item.unit : ''}</span>
+          ? <span className="font-semibold">{item.latestText ?? `${item.latestValue}${item.unit ? ' ' + item.unit : ''}`}</span>
           : <span className="text-muted-foreground text-xs">{t('coachMobile.athleteProgress.noData')}</span>}
       </p>
       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -187,13 +195,24 @@ function MetricDetail({
 }: {
   item: MetricItem;
   onBack: () => void;
-  onAddValue: (value: string, date: string, note: string) => Promise<void>;
+  /** `series`: the side / measure the value belongs to (unset = the main series) */
+  onAddValue: (value: string, date: string, note: string, series?: { measureId?: string; side?: 'L' | 'R' }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [addOpen, setAddOpen] = useState(false);
 
+  // Per-side / per-measure parameters: one series at a time (Left, Right …)
+  const seriesList = useMemo((): MetricSeries<MetricValue>[] =>
+    item.series ?? [{ key: MAIN_SERIES_KEY, label: '', unit: item.unit ?? '', values: item.values }],
+    [item.series, item.unit, item.values],
+  );
+  const [seriesKey, setSeriesKey] = useState(() => (seriesList.find(s => s.values.length > 0) ?? seriesList[0])?.key);
+  const shown = seriesList.find(s => s.key === seriesKey) ?? seriesList[0];
+  const values = useMemo(() => shown?.values ?? [], [shown]);
+  const unit = shown?.unit || null;
+
   const chartData = useMemo(() =>
-    item.values
+    values
       .slice()
       .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
       .map(v => ({
@@ -201,7 +220,7 @@ function MetricDetail({
         value: (parseMeasuredNumber(v.value) ?? NaN) || null,
       }))
       .filter(d => d.value !== null),
-    [item.values],
+    [values],
   );
 
   return (
@@ -218,6 +237,8 @@ function MetricDetail({
         </Button>
       </div>
 
+      <SeriesChips series={seriesList} value={shown?.key} onChange={setSeriesKey} />
+
       {chartData.length >= 2 && (
         <div className="rounded-xl border bg-card p-3">
           <ResponsiveContainer width="100%" height={120}>
@@ -232,7 +253,7 @@ function MetricDetail({
               <XAxis dataKey="date" tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
               <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
               <Tooltip
-                formatter={(v: number) => [`${v}${item.unit ? ' ' + item.unit : ''}`, item.name]}
+                formatter={(v: number) => [`${v}${unit ? ' ' + unit : ''}`, shown?.label ? `${item.name} · ${shown.label}` : item.name]}
                 contentStyle={{ fontSize: 10, padding: '4px 8px', borderRadius: 6 }}
               />
               <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#metGradCoach)" dot={{ r: 3 }} connectNulls={false} />
@@ -242,12 +263,12 @@ function MetricDetail({
       )}
 
       <div className="rounded-xl border bg-card divide-y">
-        {item.values.length === 0 ? (
+        {values.length === 0 ? (
           <p className="text-sm text-muted-foreground px-4 py-8 text-center">
             {t('coachMobile.athleteProgress.noValues')}
           </p>
         ) : (
-          item.values
+          values
             .slice()
             .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
             .map((v, i) => (
@@ -260,7 +281,7 @@ function MetricDetail({
                   {v.note && <p className="text-xs text-muted-foreground/70 italic">{v.note}</p>}
                 </div>
                 <p className="text-sm font-semibold tabular-nums">
-                  {v.value}{item.unit ? ' ' + item.unit : ''}
+                  {v.value}{unit ? (unit.startsWith('/') ? unit : ' ' + unit) : ''}
                 </p>
               </div>
             ))
@@ -270,9 +291,9 @@ function MetricDetail({
       <AddValueDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        paramName={item.name}
-        unit={item.unit}
-        onAdd={onAddValue}
+        paramName={shown?.label ? `${item.name} · ${shown.label}` : item.name}
+        unit={unit}
+        onAdd={(value, date, note) => onAddValue(value, date, note, shown ? { measureId: shown.measureId, side: shown.side } : undefined)}
       />
     </div>
   );
@@ -705,15 +726,19 @@ export function CoachAthleteProgressTab({ athleteId, connectionId }: Props) {
   const allParamItems = useMemo((): Array<MetricItem & { biometric: boolean }> =>
     getAthletePerformanceParameters(athleteId).map(pp => {
       const def = paramDb.parameters.find(p => p.id === pp.athleticismParameterId);
-      const own = mainSeries(selfReported.get(pp.athleticismParameterId) ?? []).map(v => ({ ...v, selfReported: true }));
-      const sorted = [...pp.values, ...own].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+      // Every value — also each side and further measures (e.g. Knee to Wall left / right)
+      const own = (selfReported.get(pp.athleticismParameterId) ?? []).map(v => ({ ...v, selfReported: true }));
+      const series = metricSeriesOf(def, [...allValuesOf(pp), ...own]);
+      const latest = metricLatest(series, def?.perSide);
       return {
         id: pp.id,
         name: def?.name ?? '?',
         unit: def?.unit,
-        latestValue: sorted[0]?.value ?? null,
-        latestDate: sorted[0]?.recordedAt?.slice(0, 10) ?? null,
-        values: sorted,
+        latestValue: latest?.text ?? null,
+        latestText: latest?.text,
+        latestDate: latest?.recordedAt.slice(0, 10) ?? null,
+        values: series.find(s => s.key === MAIN_SERIES_KEY)?.values ?? [],
+        series,
         biometric: !!def?.isBiometric,
       };
     }),
@@ -833,9 +858,10 @@ export function CoachAthleteProgressTab({ athleteId, connectionId }: Props) {
         <MetricDetail
           item={selectedPerf}
           onBack={() => setSelectedPerfId(null)}
-          onAddValue={async (value, date, note) => {
+          onAddValue={async (value, date, note, series) => {
             const pp = getAthletePerformanceParameters(athleteId).find(p => p.id === selectedPerf.id);
-            if (pp) await addPerformanceParameterValue(pp.id, value, new Date(date + 'T12:00:00').toISOString(), note || undefined);
+            const measure = series?.measureId || series?.side ? { measureId: series.measureId, side: series.side } : undefined;
+            if (pp) await addPerformanceParameterValue(pp.id, value, new Date(date + 'T12:00:00').toISOString(), note || undefined, measure);
           }}
         />
       )}

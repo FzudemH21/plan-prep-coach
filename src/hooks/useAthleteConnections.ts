@@ -20,8 +20,13 @@ export interface MetricsSnapshotItem {
   name: string;
   unit: string | null;
   category?: string;
-  /** Chronological value history */
+  /** Chronological value history (the main series: main measure, no side) */
   values: Array<{ value: string; recordedAt: string }>;
+  /** Recorded per side (left / right) — the list shows "left / right" */
+  perSide?: boolean;
+  /** Set when there is more than the main series: every series (main, Left, Right, other measures),
+   *  labelled on the coach side — the athlete app has no parameter database. Unset = just `values` */
+  series?: Array<{ label: string; unit: string; measureId?: string; side?: 'L' | 'R'; values: Array<{ value: string; recordedAt: string }> }>;
 }
 
 export interface MetricsSnapshot {
