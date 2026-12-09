@@ -961,7 +961,10 @@ export function AthleteProfileView({
         </TabsContent>
 
         <TabsContent value="chat" className="flex-1 mt-0 min-h-0 flex flex-col" onFocus={() => { if (chatCanWrite) void chatMarkRead(); }}>
-          {!athleteConnection ? (
+          {!athleteConnection && connectionsLoading ? (
+            // The connections are still loading — not "Not connected" yet
+            <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+          ) : !athleteConnection ? (
             <div className="flex flex-col items-center justify-center h-full py-12 text-center px-4">
               <MessageCircle className="h-8 w-8 text-muted-foreground mb-3" />
               <p className="text-sm font-medium mb-1">Not connected</p>
@@ -1039,7 +1042,8 @@ export function AthleteProfileView({
                   ? `No coach is assigned to ${displayName} yet — assign one under Profile → Coaches to write here.`
                   : `Only ${joinNames(chatCoachNames, 'and')} write with ${displayName}.`} />
               ) : (athleteConnection?.chatEnabled ?? true) ? (
-              <div className="shrink-0 border-t px-4 py-3">
+              {/* pr-20: the round AI Advisor button (bottom right) would cover Send */}
+              <div className="shrink-0 border-t py-3 pl-4 pr-20">
                 {chatReplyEdit.editing ? (
                   <ChatComposerContext mode="edit" text={chatReplyEdit.editing.content} onCancel={chatReplyEdit.cancel} />
                 ) : chatReplyEdit.replyTo && (
