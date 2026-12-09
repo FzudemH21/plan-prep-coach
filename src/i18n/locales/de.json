@@ -722,6 +722,17 @@
       "toastIntensityError": "Fehler beim Speichern der Intensität",
       "unlinkSuperset": "Tippen um Supersatz-Verknüpfung aufzuheben",
       "linkToSuperset": "Mit Supersatz verknüpfen",
+      "eachSide": "Pro Seite (links / rechts)",
+      "eachSideBadge": "Pro Seite",
+      "eachSideOff": "Tippen, um \"Pro Seite\" auszuschalten",
+      "supersetSheet": {
+        "title": "Supersatz",
+        "restAfter": "Pause nach der Runde",
+        "restBetween": "Pause zwischen den Übungen",
+        "betweenShort": "{{s}} s dazwischen",
+        "unlink": "Verknüpfung lösen",
+        "done": "Fertig"
+      },
       "configureParams": "Sichtbare Parameter konfigurieren",
       "exerciseDetail": {
         "noDetails": "Keine Details verfügbar.",

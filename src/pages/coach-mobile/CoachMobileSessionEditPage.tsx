@@ -4,6 +4,7 @@ import {
   ChevronLeft, ChevronDown, ChevronRight, Plus, Minus, Check,
   Info, RefreshCw, Dumbbell, Trash2, Link2, AlignLeft,
   GripVertical, Settings2, MoreVertical, Copy, ClipboardList, CheckCircle2, History, Lock, Pencil, X, PlayCircle,
+  Hourglass, ArrowLeftRight,
 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult, DragStart } from '@hello-pangea/dnd';
@@ -957,28 +958,43 @@ function ParamConfigSheet({ open, exercise, toolboxEntries, onSave, onClose }: {
 // ── Superset connector (between exercises) ────────────────────────────────────
 
 function SupersetConnector({
-  exA, exB, onLink, onUnlink, editMode,
+  exA, exB, onLink, onOpen, editMode,
 }: {
   exA: ExerciseSummary; exB: ExerciseSummary;
-  onLink: () => void; onUnlink: () => void; editMode: boolean;
+  /** Edit mode: link the two */
+  onLink: () => void;
+  /** Edit mode: open the superset (rest, unlink) */
+  onOpen: () => void;
+  editMode: boolean;
 }) {
   const { t } = useTranslation();
   const linked = !!(exA.supersetId && exB.supersetId && exA.supersetId === exB.supersetId);
   if (!editMode && !linked) return null;
+  // The superset's own rest (written on all its exercises)
+  const after = exA.supersetRestAfter ?? exB.supersetRestAfter;
+  const between = exA.supersetRestBetween ?? exB.supersetRestBetween;
+  const restLabel = [after ? `${after} s` : null, between ? t('coachMobile.sessionEdit.supersetSheet.betweenShort', { s: between }) : null]
+    .filter(Boolean).join(' · ');
+  const badge = (
+    <>
+      <Link2 className="h-3 w-3" /> SS
+      {restLabel && <span className="flex items-center gap-0.5 font-medium"><Hourglass className="h-3 w-3" />{restLabel}</span>}
+    </>
+  );
 
   return (
     <div className="flex items-center gap-2 py-0 px-3">
       <div className="flex-1 border-t border-dashed border-muted-foreground/20" />
       {linked ? (
         editMode ? (
-          <button onClick={onUnlink}
-            title={t('coachMobile.sessionEdit.unlinkSuperset')}
-            className="flex items-center gap-1 px-2 py-0.5 text-xs font-bold text-primary border border-primary/40 bg-primary/5 rounded-full hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 transition-colors shrink-0 active:opacity-60">
-            <Link2 className="h-3 w-3" /> SS
+          <button onClick={onOpen}
+            title={t('coachMobile.sessionEdit.supersetSheet.title')}
+            className="flex items-center gap-1 px-2.5 py-1 min-h-[28px] text-xs font-bold text-primary border border-primary/40 bg-primary/5 rounded-full hover:bg-primary/10 transition-colors shrink-0 active:opacity-60">
+            {badge}
           </button>
         ) : (
           <span className="flex items-center gap-1 px-2 py-0.5 text-xs font-bold text-primary border border-primary/30 bg-primary/5 rounded-full shrink-0">
-            <Link2 className="h-3 w-3" /> SS
+            {badge}
           </span>
         )
       ) : (
@@ -992,6 +1008,57 @@ function SupersetConnector({
       )}
       <div className="flex-1 border-t border-dashed border-muted-foreground/20" />
     </div>
+  );
+}
+
+// ── Superset sheet (tap the SS badge): its rest, unlink ───────────────────────
+
+/** "" → unset; otherwise whole seconds ≥ 1 */
+const restSecondsFrom = (raw: string): number | undefined =>
+  (raw.trim() === '' ? undefined : Math.max(0, Math.round(Number(raw)) || 0) || undefined);
+
+function SupersetSheet({
+  open, members, onChangeRest, onUnlink, onClose,
+}: {
+  open: boolean;
+  /** The superset's exercises, in order */
+  members: ExerciseSummary[];
+  onChangeRest: (rest: { after?: number; between?: number }) => void;
+  onUnlink: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const carrier = members.find(m => (m.supersetRestAfter ?? 0) > 0 || (m.supersetRestBetween ?? 0) > 0);
+  const rest = { after: carrier?.supersetRestAfter, between: carrier?.supersetRestBetween };
+  const field = (key: 'after' | 'between', label: string) => (
+    <label className="flex items-center justify-between gap-3 min-h-[44px]">
+      <span className="text-sm">{label}</span>
+      <span className="flex items-center gap-1.5 shrink-0">
+        <Input type="number" min={0} inputMode="numeric" value={rest[key] ?? ''} placeholder="—"
+          onChange={e => onChangeRest({ ...rest, [key]: restSecondsFrom(e.target.value) })}
+          className="h-10 w-20 text-right" />
+        <span className="text-sm text-muted-foreground">s</span>
+      </span>
+    </label>
+  );
+  return (
+    <Sheet open={open} onOpenChange={o => { if (!o) onClose(); }}>
+      <SheetContent side="bottom" className={cn('rounded-t-2xl px-4 pt-4', SHEET_CENTER)}
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
+        <SheetHeader className="mb-1"><SheetTitle>{t('coachMobile.sessionEdit.supersetSheet.title')}</SheetTitle></SheetHeader>
+        <p className="text-xs text-muted-foreground mb-3 truncate">{members.map(m => m.name).join(' + ')}</p>
+        <div className="divide-y">
+          {field('after', t('coachMobile.sessionEdit.supersetSheet.restAfter'))}
+          {field('between', t('coachMobile.sessionEdit.supersetSheet.restBetween'))}
+        </div>
+        <div className="flex gap-2 mt-4">
+          <Button variant="outline" className="flex-1 h-11 text-destructive hover:text-destructive" onClick={onUnlink}>
+            {t('coachMobile.sessionEdit.supersetSheet.unlink')}
+          </Button>
+          <Button className="flex-1 h-11" onClick={onClose}>{t('coachMobile.sessionEdit.supersetSheet.done')}</Button>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -1102,6 +1169,8 @@ export default function CoachMobileSessionEditPage() {
   const [supersetPickerOpen, setSupersetPickerOpen] = useState(false);
   const [supersetSourceId, setSupersetSourceId] = useState<string | null>(null);
   const [supersetSectionId, setSupersetSectionId] = useState<string | null>(null);
+  // The superset sheet (tap SS): the two exercises around the tapped badge
+  const [supersetSheet, setSupersetSheet] = useState<{ supersetId: string; unlinkId: string } | null>(null);
 
   // ── Exercise detail dialog ─────────────────────────────────────────────────
   const [detailTarget, setDetailTarget] = useState<ExerciseDetailTarget | null>(null);
@@ -1454,12 +1523,29 @@ export default function CoachMobileSessionEditPage() {
   }
 
   function removeFromSuperset(exId: string) {
-    updateSession(s => ({ ...s, exercises: s.exercises.map(ex => {
-      if (ex.id !== exId) return ex;
+    const strip = (ex: ExerciseSummary): ExerciseSummary => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { supersetId: _r, ...rest } = ex;
+      const { supersetId: _r, supersetRestAfter: _a, supersetRestBetween: _b, ...rest } = ex;
       return rest as ExerciseSummary;
-    }) }));
+    };
+    updateSession(s => {
+      const ssId = s.exercises.find(ex => ex.id === exId)?.supersetId;
+      // An exercise left alone in its superset isn't a superset any more
+      const left = s.exercises.filter(ex => ex.id !== exId && !!ssId && ex.supersetId === ssId);
+      return { ...s, exercises: s.exercises.map(ex => (ex.id === exId || (left.length === 1 && ex.id === left[0].id) ? strip(ex) : ex)) };
+    });
+  }
+
+  /** A superset's own rest — written on all its exercises (as the planner does) */
+  function setSupersetRest(supersetId: string, rest: { after?: number; between?: number }) {
+    updateSession(s => ({ ...s, exercises: s.exercises.map(ex => (ex.supersetId === supersetId
+      ? { ...ex, supersetRestAfter: rest.after, supersetRestBetween: rest.between, mobileEdited: true }
+      : ex)) }));
+  }
+
+  /** "Each side": the athlete does the reps on the left and the right side */
+  function toggleEachSide(exId: string) {
+    updateExercise(exId, ex => ({ ...ex, eachSide: !ex.eachSide, mobileEdited: true }));
   }
 
   function linkAdjacentAsSuperset(exA: ExerciseSummary, exB: ExerciseSummary) {
@@ -1873,7 +1959,7 @@ export default function CoachMobileSessionEditPage() {
                               {i < sec.exercises.length - 1 && (
                                 <SupersetConnector
                                   exA={ex} exB={sec.exercises[i + 1]}
-                                  onLink={() => {}} onUnlink={() => {}} editMode={false}
+                                  onLink={() => {}} onOpen={() => {}} editMode={false}
                                 />
                               )}
                             </div>
@@ -2155,6 +2241,15 @@ export default function CoachMobileSessionEditPage() {
                                                               <Pencil className="h-3.5 w-3.5" /> {t('coachMobile.sessionEdit.editCircuitAction')}
                                                             </button>
                                                           )}
+                                                          {!ex.isCircuit && (
+                                                            <button
+                                                              onClick={() => { toggleEachSide(ex.id); setExerciseActionsOpen(null); }}
+                                                              className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent active:bg-accent/80 text-left">
+                                                              <ArrowLeftRight className="h-3.5 w-3.5" />
+                                                              <span className="flex-1">{t('coachMobile.sessionEdit.eachSide')}</span>
+                                                              {ex.eachSide && <Check className="h-3.5 w-3.5 text-primary" />}
+                                                            </button>
+                                                          )}
                                                           <button
                                                             onClick={() => { duplicateExercise(ex.id); setExerciseActionsOpen(null); }}
                                                             className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent active:bg-accent/80 text-left">
@@ -2183,7 +2278,16 @@ export default function CoachMobileSessionEditPage() {
                                                 {/* Sets ± */}
                                                 {!ex.isCircuit && (
                                                   <div className="flex items-center gap-2 px-3 py-2 border-b">
-                                                    <span className="text-xs text-muted-foreground flex-1">{t('coachMobile.sessionEdit.setsLabel')}</span>
+                                                    <span className="text-xs text-muted-foreground flex-1 flex items-center gap-2">
+                                                      {t('coachMobile.sessionEdit.setsLabel')}
+                                                      {ex.eachSide && (
+                                                        <button onClick={() => toggleEachSide(ex.id)}
+                                                          title={t('coachMobile.sessionEdit.eachSideOff')}
+                                                          className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary active:opacity-60">
+                                                          <ArrowLeftRight className="h-3 w-3" /> {t('coachMobile.sessionEdit.eachSideBadge')}
+                                                        </button>
+                                                      )}
+                                                    </span>
                                                     <button onClick={() => changeSetCount(ex.id, -1)}
                                                       className="w-7 h-7 rounded-full border bg-background flex items-center justify-center active:bg-accent">
                                                       <Minus className="h-3.5 w-3.5" />
@@ -2260,7 +2364,7 @@ export default function CoachMobileSessionEditPage() {
                                                 <SupersetConnector
                                                   exA={ex} exB={section.exercises[exIdx + 1]}
                                                   onLink={() => linkAdjacentAsSuperset(ex, section.exercises[exIdx + 1])}
-                                                  onUnlink={() => removeFromSuperset(section.exercises[exIdx + 1].id)}
+                                                  onOpen={() => { if (ex.supersetId) setSupersetSheet({ supersetId: ex.supersetId, unlinkId: section.exercises[exIdx + 1].id }); }}
                                                   editMode
                                                 />
                                               )}
@@ -2320,6 +2424,13 @@ export default function CoachMobileSessionEditPage() {
         toolboxEntries={toolboxData?.entries ?? []} onSave={updateExerciseVisibleParams}
         onClose={() => { setParamConfigOpen(false); setParamConfigTarget(null); }} />
 
+      <SupersetSheet
+        open={!!supersetSheet}
+        members={supersetSheet ? session.exercises.filter(e => e.supersetId === supersetSheet.supersetId).sort((a, b) => a.order - b.order) : []}
+        onChangeRest={rest => { if (supersetSheet) setSupersetRest(supersetSheet.supersetId, rest); }}
+        onUnlink={() => { if (supersetSheet) removeFromSuperset(supersetSheet.unlinkId); setSupersetSheet(null); }}
+        onClose={() => setSupersetSheet(null)}
+      />
       <SupersetPickerSheet open={supersetPickerOpen} sourceId={supersetSourceId} sectionExercises={supersetSectionExercises}
         onLink={handleSupersetLink} onClose={() => { setSupersetPickerOpen(false); setSupersetSourceId(null); setSupersetSectionId(null); }} />
 

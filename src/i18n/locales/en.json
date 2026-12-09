@@ -722,6 +722,17 @@
       "toastIntensityError": "Error saving intensity",
       "unlinkSuperset": "Tap to unlink from superset",
       "linkToSuperset": "Link to superset",
+      "eachSide": "Each side (left / right)",
+      "eachSideBadge": "Each side",
+      "eachSideOff": "Tap to turn off \"Each side\"",
+      "supersetSheet": {
+        "title": "Superset",
+        "restAfter": "Rest after the round",
+        "restBetween": "Rest between exercises",
+        "betweenShort": "{{s}} s between",
+        "unlink": "Unlink",
+        "done": "Done"
+      },
       "configureParams": "Configure visible parameters",
       "exerciseDetail": {
         "noDetails": "No details available.",
