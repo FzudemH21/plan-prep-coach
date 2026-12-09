@@ -32,7 +32,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { Plus, Save, Trash2, X, Calendar, User, Mic, MicOff, Clock, Files, TrendingUp, Settings, BarChart2, Activity, MessageCircle, Send, Loader2, Paperclip, ImageIcon, Film, FileText, AlertTriangle, ClipboardList, Receipt } from 'lucide-react';
+import { Plus, Save, Trash2, X, Calendar, User, Mic, MicOff, Clock, Files, TrendingUp, Settings, BarChart2, Activity, MessageCircle, Send, Loader2, Paperclip, ImageIcon, Film, FileText, AlertTriangle, ClipboardList, Receipt, Check } from 'lucide-react';
 import { useSpeechInput } from '@/hooks/useSpeechInput';
 import {
   Athlete,
@@ -69,6 +69,8 @@ import { parseISO, isToday, isYesterday } from 'date-fns';
 import { useRef, useLayoutEffect } from 'react';
 import { SportTagInput } from './SportTagInput';
 import { ChatQuote } from '@/components/chat/ChatQuote';
+import { ChatComposerContext, ChatMessageMenu, ChatReplyQuote, EditedMark } from '@/components/chat/ChatMessageActions';
+import { replyAuthorLabel, useChatReplyEdit } from '@/hooks/useChatReplyEdit';
 import { useAnamnesisCalendarSync } from '@/hooks/useAnamnesisCalendarSync';
 import { ChatAssignedOnlyNote, ChatSenderName, chatSenderLabels, joinNames } from '@/components/chat/ChatSenderName';
 import { useMyAthletes } from '@/hooks/useMyAthletes';
@@ -167,7 +169,7 @@ export function AthleteProfileView({
     ?? (athleteConnectionName ? connections.find((c) => c.athleteName === athleteConnectionName) : undefined);
   // Periods from the anamnesis → calendar events (+ upcoming events into the athlete app once connected)
   useAnamnesisCalendarSync(athlete.id, athlete.sex, athleteConnection?.id ?? null);
-  const { messages: chatMessages, loading: chatLoading, sendMessage: chatSend, markRead: chatMarkRead, unreadCount: chatUnread } = useChat({
+  const { messages: chatMessages, loading: chatLoading, sendMessage: chatSend, editMessage: chatEdit, markRead: chatMarkRead, unreadCount: chatUnread } = useChat({
     connectionId: athleteConnection?.id ?? null,
     callerRole: 'coach',
   });
@@ -187,10 +189,16 @@ export function AthleteProfileView({
   const [chatPendingFiles, setChatPendingFiles] = useState<File[]>([]);
   const chatBottomRef = useRef<HTMLDivElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
+  const chatFieldRef = useRef<HTMLTextAreaElement>(null);
+  const focusChatField = useCallback(() => chatFieldRef.current?.focus(), []);
+  // Hover a message (or right-click it): reply to it, or edit your own
+  const chatReplyEdit = useChatReplyEdit({ setDraft: setChatDraft, sendMessage: chatSend, editMessage: chatEdit, focus: focusChatField });
+  const chatAuthorOf = (reply: Parameters<typeof replyAuthorLabel>[0]) =>
+    replyAuthorLabel(reply, { myId: authUser?.id, you: 'You', athleteName: athlete.firstName || 'Athlete', coachFallback: 'Coach' });
 
   const handleChatSend = async () => {
     const hasText = chatDraft.trim().length > 0;
-    const hasFiles = chatPendingFiles.length > 0;
+    const hasFiles = chatPendingFiles.length > 0 && !chatReplyEdit.editing;
     if ((!hasText && !hasFiles) || chatSending || !athleteConnection) return;
     setChatSending(true);
     try {
@@ -201,7 +209,7 @@ export function AthleteProfileView({
         );
         attachments = results as ChatAttachment[];
       }
-      await chatSend(chatDraft, { attachments });
+      await chatReplyEdit.send(chatDraft, attachments);
       setChatDraft('');
       setChatPendingFiles([]);
     } catch (e) {
@@ -976,7 +984,7 @@ export function AthleteProfileView({
                   {chatMessages.map((msg) => {
                     const isOwn = msg.senderRole === 'coach';
                     return (
-                      <div key={msg.id} className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+                      <div key={msg.id} data-chat-msg={msg.id} className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
                         <ChatSenderName name={chatSenderNames.get(msg.id)} isOwn={isOwn} />
                         {(msg.messageType === 'exercise_comment' || msg.messageType === 'session_note') && msg.reference && (
                           <button
@@ -994,16 +1002,30 @@ export function AthleteProfileView({
                           </button>
                         )}
                         {msg.reference?.quote && <ChatQuote quote={msg.reference.quote} isOwn={isOwn} />}
-                        {msg.content && (
-                          <div className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm break-words ${isOwn ? 'bg-primary text-primary-foreground rounded-br-sm' : 'bg-muted text-foreground rounded-bl-sm'}`}>
-                            {msg.content}
-                          </div>
+                        {msg.reference?.replyTo && (
+                          <ChatReplyQuote reply={msg.reference.replyTo} author={chatAuthorOf(msg.reference.replyTo)} isOwn={isOwn} />
                         )}
-                        {msg.attachments?.map((att, i) => (
-                          <ChatAttachmentDisplay key={i} attachment={att} isOwn={isOwn} />
-                        ))}
+                        <ChatMessageMenu
+                          isOwn={isOwn}
+                          canEdit={chatCanWrite && msg.senderAuthUserId === authUser?.id && !!msg.content}
+                          text={msg.content}
+                          onReply={chatCanWrite && (athleteConnection?.chatEnabled ?? true) ? () => chatReplyEdit.startReply(msg) : undefined}
+                          onEdit={() => chatReplyEdit.startEdit(msg)}
+                          disabled={msg.id.startsWith('optimistic-')}
+                        >
+                          <div className={`flex min-w-0 flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+                            {msg.content && (
+                              <div className={`max-w-full px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap ${isOwn ? 'bg-primary text-primary-foreground rounded-br-sm' : 'bg-muted text-foreground rounded-bl-sm'}`}>
+                                {msg.content}
+                              </div>
+                            )}
+                            {msg.attachments?.map((att, i) => (
+                              <ChatAttachmentDisplay key={i} attachment={att} isOwn={isOwn} />
+                            ))}
+                          </div>
+                        </ChatMessageMenu>
                         <span className="text-[10px] text-muted-foreground mt-0.5 px-1">
-                          {format(parseISO(msg.createdAt), isToday(parseISO(msg.createdAt)) ? 'HH:mm' : 'dd MMM, HH:mm')}
+                          {format(parseISO(msg.createdAt), isToday(parseISO(msg.createdAt)) ? 'HH:mm' : 'dd MMM, HH:mm')}<EditedMark reference={msg.reference} />
                         </span>
                       </div>
                     );
@@ -1017,8 +1039,13 @@ export function AthleteProfileView({
                   : `Only ${joinNames(chatCoachNames, 'and')} write with ${displayName}.`} />
               ) : (athleteConnection?.chatEnabled ?? true) ? (
               <div className="shrink-0 border-t px-4 py-3">
+                {chatReplyEdit.editing ? (
+                  <ChatComposerContext mode="edit" text={chatReplyEdit.editing.content} onCancel={chatReplyEdit.cancel} />
+                ) : chatReplyEdit.replyTo && (
+                  <ChatComposerContext mode="reply" author={chatAuthorOf(chatReplyEdit.replyTo)} text={chatReplyEdit.replyTo.text} onCancel={chatReplyEdit.cancel} />
+                )}
                 {/* Pending file chips */}
-                {chatPendingFiles.length > 0 && (
+                {chatPendingFiles.length > 0 && !chatReplyEdit.editing && (
                   <div className="flex flex-wrap gap-1 mb-2">
                     {chatPendingFiles.map((file, i) => (
                       <div key={i} className="flex items-center gap-1 bg-muted rounded-full px-2 py-0.5 text-xs text-foreground">
@@ -1038,7 +1065,7 @@ export function AthleteProfileView({
                     size="icon"
                     className="h-10 w-10 shrink-0"
                     onClick={() => chatFileInputRef.current?.click()}
-                    disabled={chatSending}
+                    disabled={chatSending || !!chatReplyEdit.editing}
                     aria-label="Attach file"
                   >
                     <Paperclip className="h-4 w-4" />
@@ -1055,12 +1082,15 @@ export function AthleteProfileView({
                     }}
                   />
                   <Textarea
+                    ref={chatFieldRef}
                     value={chatDraft}
                     onChange={(e) => setChatDraft(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
                         handleChatSend();
+                      } else if (e.key === 'Escape' && (chatReplyEdit.editing || chatReplyEdit.replyTo)) {
+                        chatReplyEdit.cancel();
                       }
                     }}
                     placeholder={`Message ${athlete.firstName ?? athlete.id}…`}
@@ -1070,10 +1100,11 @@ export function AthleteProfileView({
                   <Button
                     size="icon"
                     onClick={handleChatSend}
-                    disabled={(!chatDraft.trim() && chatPendingFiles.length === 0) || chatSending}
+                    disabled={(!chatDraft.trim() && (chatPendingFiles.length === 0 || !!chatReplyEdit.editing)) || chatSending}
                     className="h-10 w-10 shrink-0"
+                    aria-label={chatReplyEdit.editing ? 'Save' : 'Send'}
                   >
-                    {chatSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    {chatSending ? <Loader2 className="h-4 w-4 animate-spin" /> : chatReplyEdit.editing ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
                   </Button>
                 </div>
               </div>

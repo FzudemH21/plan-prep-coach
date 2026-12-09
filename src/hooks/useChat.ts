@@ -18,6 +18,19 @@ export interface MessageReference {
   date?: string; // yyyy-MM-dd
   /** The athlete's comment a coach reply answers — shown quoted above the reply */
   quote?: string;
+  /** The chat message this one answers (reply) */
+  replyTo?: ChatReplyRef;
+  /** When the writer last changed the text */
+  editedAt?: string;
+}
+
+/** The message a reply answers — who wrote it and an excerpt (shown above the reply, tap to jump to it) */
+export interface ChatReplyRef {
+  id: string;
+  senderRole: SenderRole;
+  senderAuthUserId: string;
+  senderName?: string;
+  text: string;
 }
 
 export interface ChatAttachment {
@@ -119,6 +132,22 @@ export function useChat({ connectionId, callerRole }: UseChatOptions) {
             if (prev.some((m) => m.id === newMsg.id)) return prev;
             return [...prev, newMsg];
           });
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'chat_messages',
+          filter: `connection_id=eq.${connectionId}`,
+        },
+        (payload) => {
+          // An edited message (or one marked as read) — the new version in place of the old
+          const changed = rowToMessage(payload.new as Record<string, unknown>);
+          setMessages((prev) => (prev.some((m) => m.id === changed.id)
+            ? prev.map((m) => (m.id === changed.id ? changed : m))
+            : prev));
         }
       )
       .subscribe();
@@ -254,6 +283,36 @@ export function useChat({ connectionId, callerRole }: UseChatOptions) {
     [connectionId, user, callerRole]
   );
 
+  // ── Edit one of my messages ─────────────────────────────────────────────────
+  // The text changes in place; reference.editedAt marks it "edited". Only the writer can (the
+  // database keeps everyone else's changes out — migrations/20261209_chat_edit.sql).
+  const editMessage = useCallback(
+    async (id: string, content: string) => {
+      const text = content.trim();
+      const before = messagesRef.current.find((m) => m.id === id);
+      if (!user || !before || before.senderAuthUserId !== user.id || id.startsWith('optimistic-')) return;
+      if (!text && !(before.attachments?.length)) return;
+      if (text === before.content) return;
+      const reference: MessageReference = { ...(before.reference ?? {}), editedAt: new Date().toISOString() };
+      setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, content: text, reference } : m)));
+      const { data, error } = await supabase
+        .from('chat_messages')
+        .update({ content: text, reference })
+        .eq('id', id)
+        .eq('sender_auth_user_id', user.id)
+        .select()
+        .single();
+      if (error || !data) {
+        console.error('[useChat] edit error', error);
+        setMessages((prev) => prev.map((m) => (m.id === id ? before : m)));
+        throw error ?? new Error('Message not changed');
+      }
+      const saved = rowToMessage(data as Record<string, unknown>);
+      setMessages((prev) => prev.map((m) => (m.id === id ? saved : m)));
+    },
+    [user]
+  );
+
   // ── Unread count (messages FROM the other side that haven't been read) ──────
   const unreadCount = messages.filter((m) => {
     if (m.senderRole === callerRole) return false; // own messages
@@ -261,7 +320,7 @@ export function useChat({ connectionId, callerRole }: UseChatOptions) {
     return !readAt;
   }).length;
 
-  return { messages, loading, sendMessage, markRead, unreadCount };
+  return { messages, loading, sendMessage, editMessage, markRead, unreadCount };
 }
 
 // ── useUnreadCounts ─────────────────────────────────────────────────────────

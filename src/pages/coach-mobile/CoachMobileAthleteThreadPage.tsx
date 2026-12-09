@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import {
   Send, MessageCircle, Loader2, ChevronLeft,
-  Paperclip, X, FileText, ImageIcon, Film, AlertTriangle,
+  Paperclip, X, FileText, ImageIcon, Film, AlertTriangle, Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,6 +19,8 @@ import { useTranslation } from 'react-i18next';
 import { ChatQuote } from '@/components/chat/ChatQuote';
 import { ChatAssignedOnlyNote, ChatSenderName, chatSenderLabels, joinNames } from '@/components/chat/ChatSenderName';
 import { useMyAthletes } from '@/hooks/useMyAthletes';
+import { ChatComposerContext, ChatMessageMenu, ChatReplyQuote, EditedMark } from '@/components/chat/ChatMessageActions';
+import { replyAuthorLabel, useChatReplyEdit } from '@/hooks/useChatReplyEdit';
 
 function formatMessageDate(iso: string): string {
   const d = parseISO(iso);
@@ -52,7 +54,7 @@ export default function CoachMobileAthleteThreadPage() {
   const athleteName = conn?.athleteName ?? 'Athlete';
   const chatEnabled = conn?.chatEnabled ?? true;
 
-  const { messages, loading, sendMessage, markRead } = useChat({
+  const { messages, loading, sendMessage, editMessage, markRead } = useChat({
     connectionId,
     callerRole: 'coach',
   });
@@ -68,10 +70,17 @@ export default function CoachMobileAthleteThreadPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const focusField = useCallback(() => textareaRef.current?.focus(), []);
+  // Hold a message: reply to it, or edit your own
+  const replyEdit = useChatReplyEdit({ setDraft, sendMessage, editMessage, focus: focusField });
+  const authorOf = (reply: Parameters<typeof replyAuthorLabel>[0]) =>
+    replyAuthorLabel(reply, { myId: user?.id, you: t('coachMobile.messages.you'), athleteName, coachFallback: t('coachMobile.messages.coach') });
 
+  // Scroll to bottom when a new message arrives (not when one is edited or marked as read)
+  const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [lastMessageId]);
 
   // Several coaches: only the athlete's assigned coaches write and mark as read (hooks/useMyAthletes)
   const { canWrite: canWriteTo, coachesOf } = useMyAthletes();
@@ -83,7 +92,7 @@ export default function CoachMobileAthleteThreadPage() {
 
   const handleSend = async () => {
     const hasText = draft.trim().length > 0;
-    const hasFiles = pendingFiles.length > 0;
+    const hasFiles = pendingFiles.length > 0 && !replyEdit.editing;
     if ((!hasText && !hasFiles) || sending || !connectionId) return;
     setSending(true);
     try {
@@ -92,7 +101,7 @@ export default function CoachMobileAthleteThreadPage() {
         const results = await Promise.all(pendingFiles.map((f) => uploadChatFile(connectionId, f)));
         attachments = results as ChatAttachment[];
       }
-      await sendMessage(draft, { attachments });
+      await replyEdit.send(draft, attachments);
       setDraft('');
       setPendingFiles([]);
       textareaRef.current?.focus();
@@ -194,7 +203,7 @@ export default function CoachMobileAthleteThreadPage() {
               {msgs.map((msg) => {
                 const isOwn = msg.senderRole === 'coach';
                 return (
-                  <div key={msg.id} className={cn('flex flex-col', isOwn ? 'items-end' : 'items-start')}>
+                  <div key={msg.id} data-chat-msg={msg.id} className={cn('flex flex-col', isOwn ? 'items-end' : 'items-start')}>
                     <ChatSenderName name={senderNames.get(msg.id)} isOwn={isOwn} />
                     {(msg.messageType === 'exercise_comment' || msg.messageType === 'session_note') && msg.reference && (
                       <span
@@ -221,23 +230,37 @@ export default function CoachMobileAthleteThreadPage() {
                       </span>
                     )}
                     {msg.reference?.quote && <ChatQuote quote={msg.reference.quote} isOwn={isOwn} />}
-                    {msg.content && (
-                      <div
-                        className={cn(
-                          'max-w-[78%] px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap',
-                          isOwn
-                            ? 'bg-primary text-primary-foreground rounded-br-sm'
-                            : 'bg-muted text-foreground rounded-bl-sm'
-                        )}
-                      >
-                        {msg.content}
-                      </div>
+                    {msg.reference?.replyTo && (
+                      <ChatReplyQuote reply={msg.reference.replyTo} author={authorOf(msg.reference.replyTo)} isOwn={isOwn} />
                     )}
-                    {msg.attachments?.map((att, i) => (
-                      <ChatAttachmentDisplay key={i} attachment={att} isOwn={isOwn} />
-                    ))}
+                    <ChatMessageMenu
+                      isOwn={isOwn}
+                      canEdit={canWrite && msg.senderAuthUserId === user?.id && !!msg.content}
+                      text={msg.content}
+                      onReply={canWrite && chatEnabled ? () => replyEdit.startReply(msg) : undefined}
+                      onEdit={() => replyEdit.startEdit(msg)}
+                      disabled={msg.id.startsWith('optimistic-')}
+                    >
+                      <div className={cn('flex min-w-0 flex-col', isOwn ? 'items-end' : 'items-start')}>
+                        {msg.content && (
+                          <div
+                            className={cn(
+                              'max-w-full px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap',
+                              isOwn
+                                ? 'bg-primary text-primary-foreground rounded-br-sm'
+                                : 'bg-muted text-foreground rounded-bl-sm'
+                            )}
+                          >
+                            {msg.content}
+                          </div>
+                        )}
+                        {msg.attachments?.map((att, i) => (
+                          <ChatAttachmentDisplay key={i} attachment={att} isOwn={isOwn} />
+                        ))}
+                      </div>
+                    </ChatMessageMenu>
                     <span className="text-[10px] text-muted-foreground mt-0.5 px-1">
-                      {formatMessageDate(msg.createdAt)}
+                      {formatMessageDate(msg.createdAt)}<EditedMark reference={msg.reference} />
                     </span>
                   </div>
                 );
@@ -255,7 +278,12 @@ export default function CoachMobileAthleteThreadPage() {
           : t('coachMobile.messages.assignedOnly', { coaches: joinNames(coachNames, t('coachMobile.messages.and')), name: athleteName })} />
       ) : chatEnabled ? (
         <div className="shrink-0 border-t px-3 py-2 bg-background">
-          {pendingFiles.length > 0 && (
+          {replyEdit.editing ? (
+            <ChatComposerContext mode="edit" text={replyEdit.editing.content} onCancel={replyEdit.cancel} />
+          ) : replyEdit.replyTo && (
+            <ChatComposerContext mode="reply" author={authorOf(replyEdit.replyTo)} text={replyEdit.replyTo.text} onCancel={replyEdit.cancel} />
+          )}
+          {pendingFiles.length > 0 && !replyEdit.editing && (
             <div className="flex flex-wrap gap-1 mb-2">
               {pendingFiles.map((file, i) => (
                 <div
@@ -282,7 +310,7 @@ export default function CoachMobileAthleteThreadPage() {
               size="icon"
               className="h-10 w-10 shrink-0"
               onClick={() => fileInputRef.current?.click()}
-              disabled={sending}
+              disabled={sending || !!replyEdit.editing}
               aria-label="Attach file"
             >
               <Paperclip className="h-4 w-4" />
@@ -308,10 +336,11 @@ export default function CoachMobileAthleteThreadPage() {
             <Button
               size="icon"
               onClick={handleSend}
-              disabled={(!draft.trim() && pendingFiles.length === 0) || sending}
+              disabled={(!draft.trim() && (pendingFiles.length === 0 || !!replyEdit.editing)) || sending}
               className="h-10 w-10 shrink-0"
+              aria-label={replyEdit.editing ? 'Save' : 'Send'}
             >
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : replyEdit.editing ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
             </Button>
           </div>
         </div>

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
-import { Send, MessageCircle, Loader2, Paperclip, X, FileText, ImageIcon, Film } from 'lucide-react';
+import { Send, MessageCircle, Loader2, Paperclip, X, FileText, ImageIcon, Film, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,8 @@ import { uploadChatFile } from '@/lib/storage';
 import { ChatAttachmentDisplay } from '@/components/chat/ChatAttachmentDisplay';
 import { ChatQuote } from '@/components/chat/ChatQuote';
 import { ChatSenderName, chatSenderLabels } from '@/components/chat/ChatSenderName';
+import { ChatComposerContext, ChatMessageMenu, ChatReplyQuote, EditedMark } from '@/components/chat/ChatMessageActions';
+import { replyAuthorLabel, useChatReplyEdit } from '@/hooks/useChatReplyEdit';
 
 function formatMessageDate(iso: string): string {
   const d = parseISO(iso);
@@ -51,7 +53,7 @@ export default function AthleteMessagesPage() {
   };
   const connectionId = connection?.id ?? null;
 
-  const { messages, loading, sendMessage, markRead } = useChat({
+  const { messages, loading, sendMessage, editMessage, markRead } = useChat({
     connectionId,
     callerRole: 'athlete',
   });
@@ -67,11 +69,17 @@ export default function AthleteMessagesPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const focusField = useCallback(() => textareaRef.current?.focus(), []);
+  // Hold a message (or right-click it): reply to it, or edit your own
+  const replyEdit = useChatReplyEdit({ setDraft, sendMessage, editMessage, focus: focusField });
+  const authorOf = (reply: Parameters<typeof replyAuthorLabel>[0]) =>
+    replyAuthorLabel(reply, { myId: user?.id, you: 'You', athleteName: 'You', coachFallback: 'Coach' });
 
-  // Scroll to bottom when new messages arrive
+  // Scroll to bottom when a new message arrives (not when one is edited or marked as read)
+  const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [lastMessageId]);
 
   // Mark as read when page is visible
   useEffect(() => {
@@ -80,7 +88,7 @@ export default function AthleteMessagesPage() {
 
   const handleSend = async () => {
     const hasText = draft.trim().length > 0;
-    const hasFiles = pendingFiles.length > 0;
+    const hasFiles = pendingFiles.length > 0 && !replyEdit.editing;
     if ((!hasText && !hasFiles) || sending || !connectionId) return;
     setSending(true);
     try {
@@ -91,7 +99,7 @@ export default function AthleteMessagesPage() {
         );
         attachments = results as ChatAttachment[];
       }
-      await sendMessage(draft, { attachments });
+      await replyEdit.send(draft, attachments);
       setDraft('');
       setPendingFiles([]);
       textareaRef.current?.focus();
@@ -106,6 +114,8 @@ export default function AthleteMessagesPage() {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
+    } else if (e.key === 'Escape' && (replyEdit.editing || replyEdit.replyTo)) {
+      replyEdit.cancel();
     }
   };
 
@@ -182,6 +192,7 @@ export default function AthleteMessagesPage() {
                 return (
                   <div
                     key={msg.id}
+                    data-chat-msg={msg.id}
                     className={cn('flex flex-col', isOwn ? 'items-end' : 'items-start')}
                   >
                     <ChatSenderName name={senderNames.get(msg.id)} isOwn={isOwn} />
@@ -200,25 +211,39 @@ export default function AthleteMessagesPage() {
                       </button>
                     )}
                     {msg.reference?.quote && <ChatQuote quote={msg.reference.quote} isOwn={isOwn} />}
-                    {/* Text bubble */}
-                    {msg.content && (
-                      <div
-                        className={cn(
-                          'max-w-[78%] px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap',
-                          isOwn
-                            ? 'bg-primary text-primary-foreground rounded-br-sm'
-                            : 'bg-muted text-foreground rounded-bl-sm'
-                        )}
-                      >
-                        {msg.content}
-                      </div>
+                    {msg.reference?.replyTo && (
+                      <ChatReplyQuote reply={msg.reference.replyTo} author={authorOf(msg.reference.replyTo)} isOwn={isOwn} />
                     )}
-                    {/* Attachments */}
-                    {msg.attachments?.map((att, i) => (
-                      <ChatAttachmentDisplay key={i} attachment={att} isOwn={isOwn} />
-                    ))}
+                    <ChatMessageMenu
+                      isOwn={isOwn}
+                      canEdit={isOwn && !!msg.content}
+                      text={msg.content}
+                      onReply={() => replyEdit.startReply(msg)}
+                      onEdit={() => replyEdit.startEdit(msg)}
+                      disabled={msg.id.startsWith('optimistic-')}
+                    >
+                      <div className={cn('flex min-w-0 flex-col', isOwn ? 'items-end' : 'items-start')}>
+                        {/* Text bubble */}
+                        {msg.content && (
+                          <div
+                            className={cn(
+                              'max-w-full px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap',
+                              isOwn
+                                ? 'bg-primary text-primary-foreground rounded-br-sm'
+                                : 'bg-muted text-foreground rounded-bl-sm'
+                            )}
+                          >
+                            {msg.content}
+                          </div>
+                        )}
+                        {/* Attachments */}
+                        {msg.attachments?.map((att, i) => (
+                          <ChatAttachmentDisplay key={i} attachment={att} isOwn={isOwn} />
+                        ))}
+                      </div>
+                    </ChatMessageMenu>
                     <span className="text-[10px] text-muted-foreground mt-0.5 px-1">
-                      {formatMessageDate(msg.createdAt)}
+                      {formatMessageDate(msg.createdAt)}<EditedMark reference={msg.reference} />
                     </span>
                   </div>
                 );
@@ -231,8 +256,13 @@ export default function AthleteMessagesPage() {
 
       {/* Input bar */}
       <div className="shrink-0 border-t px-3 py-2 bg-background">
+        {replyEdit.editing ? (
+          <ChatComposerContext mode="edit" text={replyEdit.editing.content} onCancel={replyEdit.cancel} />
+        ) : replyEdit.replyTo && (
+          <ChatComposerContext mode="reply" author={authorOf(replyEdit.replyTo)} text={replyEdit.replyTo.text} onCancel={replyEdit.cancel} />
+        )}
         {/* Pending file chips */}
-        {pendingFiles.length > 0 && (
+        {pendingFiles.length > 0 && !replyEdit.editing && (
           <div className="flex flex-wrap gap-1 mb-2">
             {pendingFiles.map((file, i) => (
               <div
@@ -260,7 +290,7 @@ export default function AthleteMessagesPage() {
             size="icon"
             className="h-10 w-10 shrink-0"
             onClick={() => fileInputRef.current?.click()}
-            disabled={sending}
+            disabled={sending || !!replyEdit.editing}
             aria-label="Attach file"
           >
             <Paperclip className="h-4 w-4" />
@@ -285,10 +315,11 @@ export default function AthleteMessagesPage() {
           <Button
             size="icon"
             onClick={handleSend}
-            disabled={(!draft.trim() && pendingFiles.length === 0) || sending}
+            disabled={(!draft.trim() && (pendingFiles.length === 0 || !!replyEdit.editing)) || sending}
             className="h-10 w-10 shrink-0"
+            aria-label={replyEdit.editing ? 'Save' : 'Send'}
           >
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : replyEdit.editing ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
       </div>
