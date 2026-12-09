@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { getBorgLabel, isBorgLevel } from '@/utils/intensityScale';
+import { exerciseCommentFeedId, feedbackFeedId, markActivityItemsRead } from '@/hooks/useCoachActivityFeed';
 import { fetchCoachRemark, parseExerciseComments, remarksAsText, removeCoachExerciseRemark, saveCoachRemark, sendCommentReply, type ExerciseComment } from '@/utils/sessionComments';
 import { EditLoggedTiming, EditTimingButton } from '@/components/workout/SessionTiming';
 import type { LogTimingChange } from '@/utils/sessionTiming';
@@ -535,6 +536,8 @@ interface ReplyTarget {
   quote: string;
   exerciseName?: string;
   sectionName?: string;
+  /** The bell item it answers (marked read on reply) */
+  feedId?: string;
 }
 
 /** An athlete comment (or one the coach typed in while logging) with a Reply button */
@@ -630,6 +633,8 @@ export function CompletedSessionSheet({ log, open, onClose, connectionId, canRep
       toast({ title: 'Reply not sent', description: error, variant: 'destructive' });
       return;
     }
+    // Answered — the comment's notification is read
+    if (replyTarget.feedId) markActivityItemsRead([replyTarget.feedId]);
     setReplyTarget(null);
     setReplyText('');
     toast({ title: 'Reply sent', description: 'It is in the athlete chat, with the comment quoted.' });
@@ -655,7 +660,7 @@ export function CompletedSessionSheet({ log, open, onClose, connectionId, canRep
   const commentLabel = (c: ExerciseComment) =>
     `${c.author === 'coach' ? 'Noted while logging' : 'Athlete'} · ${format(parseISO(c.createdAt), 'HH:mm')}`;
   const replyFor = (c: ExerciseComment) => (c.author !== 'coach' && connectionId && canReply
-    ? () => setReplyTarget({ quote: c.text, exerciseName: c.exerciseName, sectionName: c.sectionName })
+    ? () => setReplyTarget({ quote: c.text, exerciseName: c.exerciseName, sectionName: c.sectionName, feedId: exerciseCommentFeedId(c.id) })
     : undefined);
 
   const sRPE = computeSRPE(log);
@@ -737,7 +742,7 @@ export function CompletedSessionSheet({ log, open, onClose, connectionId, canRep
                     Athlete feedback{loggedByCoach ? ' (entered by you while logging)' : ''}
                   </p>
                   {connectionId && canReply && !loggedByCoach && (
-                    <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => setReplyTarget({ quote: log.comment! })}>
+                    <Button variant="ghost" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => setReplyTarget({ quote: log.comment!, feedId: feedbackFeedId(log.id) })}>
                       <Reply className="h-3 w-3" />
                       Reply
                     </Button>

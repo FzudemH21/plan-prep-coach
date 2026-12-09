@@ -59,6 +59,29 @@ function saveReadIds(ids: Set<string>): void {
   localStorage.setItem(READ_IDS_KEY, JSON.stringify([...ids]));
 }
 
+const READ_EVENT = 'ppc-activity-items-read';
+
+/** The bell's id of an athlete comment: session feedback (by session log) or an exercise comment */
+export const feedbackFeedId = (sessionLogId: string) => `fb-${sessionLogId}`;
+export const exerciseCommentFeedId = (commentId: string) => `exc-${commentId}`;
+
+/**
+ * Marks bell items read from outside the bell (e.g. the coach replied to the comment): in this
+ * browser, on the coach's other devices (shared list) and in every open bell at once.
+ */
+export function markActivityItemsRead(ids: string[]): void {
+  if (ids.length === 0) return;
+  try {
+    const next = loadReadIds();
+    ids.forEach(id => next.add(id));
+    saveReadIds(next);
+  } catch { /* storage blocked — the shared list still gets them */ }
+  void updateCoachSetting<string[]>(SHARED_READ_IDS, current =>
+    [...new Set([...(Array.isArray(current) ? current : []), ...ids])].slice(-1000),
+  ).catch(() => { /* stays on this device */ });
+  window.dispatchEvent(new CustomEvent<string[]>(READ_EVENT, { detail: ids }));
+}
+
 function wellnessComposite(scores: (number | null)[]): number | null {
   const valid = scores.filter((s): s is number => s !== null);
   return valid.length === 5 ? valid.reduce((a, b) => a + b, 0) / 5 : null;
@@ -281,6 +304,16 @@ export function useCoachActivityFeed(connections: AthleteConnection[], isMine?: 
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', pull);
     };
+  }, []);
+
+  // Items marked read elsewhere in the app (a reply to the comment)
+  useEffect(() => {
+    const onRead = (e: Event) => {
+      const ids = (e as CustomEvent<string[]>).detail ?? [];
+      setReadIds(prev => (ids.every(id => prev.has(id)) ? prev : new Set([...prev, ...ids])));
+    };
+    window.addEventListener(READ_EVENT, onRead);
+    return () => window.removeEventListener(READ_EVENT, onRead);
   }, []);
 
   /** Adds read ids to the shared list (union with what is there; keeps only items still in the feed) */

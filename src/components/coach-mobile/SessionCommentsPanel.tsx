@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { exerciseCommentFeedId, feedbackFeedId, markActivityItemsRead } from '@/hooks/useCoachActivityFeed';
 import {
   fetchCoachRemark, removeCoachExerciseRemark, saveCoachRemark, sendCommentReply, type ExerciseComment,
 } from '@/utils/sessionComments';
@@ -26,7 +27,7 @@ interface Props {
   canReply?: boolean;
 }
 
-interface ReplyTarget { quote: string; exerciseName?: string; sectionName?: string }
+interface ReplyTarget { quote: string; exerciseName?: string; sectionName?: string; /** The bell item it answers (marked read on reply) */ feedId?: string }
 
 export function SessionCommentsPanel({ connectionId, logId, date, sessionName, feedback, startedBy, exerciseComments, canReply = true }: Props) {
   const { t } = useTranslation();
@@ -61,9 +62,12 @@ export function SessionCommentsPanel({ connectionId, logId, date, sessionName, f
   const sendReply = async () => {
     if (!replyTarget || !replyText.trim()) return;
     setSending(true);
-    const error = await sendCommentReply(connectionId, replyText, { ...replyTarget, sessionName, date });
+    const { feedId, ...reference } = replyTarget;
+    const error = await sendCommentReply(connectionId, replyText, { ...reference, sessionName, date });
     setSending(false);
     if (error) { toast({ title: t('coachMobile.sessionComments.replyError'), description: error, variant: 'destructive' }); return; }
+    // Answered — the comment's notification is read
+    if (feedId) markActivityItemsRead([feedId]);
     setReplyTarget(null);
     setReplyText('');
     toast({ title: t('coachMobile.sessionComments.replySent') });
@@ -94,7 +98,7 @@ export function SessionCommentsPanel({ connectionId, logId, date, sessionName, f
               <MessageSquare className="h-3.5 w-3.5" />
               {loggedByCoach ? t('coachMobile.sessionComments.feedbackByCoach') : t('coachMobile.sessionComments.feedback')}
             </p>
-            {!loggedByCoach && replyButton({ quote: feedback })}
+            {!loggedByCoach && replyButton({ quote: feedback, feedId: feedbackFeedId(logId) })}
           </div>
           <p className="text-sm whitespace-pre-wrap break-words">{feedback}</p>
         </div>
@@ -106,7 +110,7 @@ export function SessionCommentsPanel({ connectionId, logId, date, sessionName, f
             <p className="text-xs font-medium text-muted-foreground truncate">
               {c.exerciseName} · {c.author === 'coach' ? t('coachMobile.sessionComments.notedWhileLogging') : t('coachMobile.sessionComments.athlete')}
             </p>
-            {c.author !== 'coach' && replyButton({ quote: c.text, exerciseName: c.exerciseName, sectionName: c.sectionName })}
+            {c.author !== 'coach' && replyButton({ quote: c.text, exerciseName: c.exerciseName, sectionName: c.sectionName, feedId: exerciseCommentFeedId(c.id) })}
           </div>
           <p className="text-sm whitespace-pre-wrap break-words">{c.text}</p>
         </div>
