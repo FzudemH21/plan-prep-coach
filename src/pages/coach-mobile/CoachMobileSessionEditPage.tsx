@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useTranslation } from 'react-i18next';
 import { useCustomLibraries } from '@/contexts/CustomLibrariesContext';
@@ -313,6 +314,35 @@ function IntensityPickerSheet({
 
 // ── Exercise / Circuit picker (centered dialog) ───────────────────────────────
 
+/** A long list is cut here — searching narrows it down (a phone shouldn't draw thousands of rows) */
+const PICKER_LIMIT = 150;
+const ALL_LIBRARIES = '__all__';
+
+function exerciseNameIn(lib: CustomLibrary, ex: CustomExercise): string {
+  const col = lib.columns.find(c => c.required) ?? lib.columns.find(c => !c.role) ?? lib.columns[0];
+  return col ? (String(ex.data[col.id] ?? '') || 'Exercise') : 'Exercise';
+}
+
+/** Library dropdown: "All libraries" + each library */
+function PickerLibrarySelect({ value, onChange, libraries }: {
+  value: string; onChange: (id: string) => void; libraries: CustomLibrary[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className="h-10 shrink-0 text-sm" aria-label={t('coachMobile.sessionEdit.exercisePicker.library')}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-[50vh]">
+        <SelectItem value={ALL_LIBRARIES} className="min-h-[40px]">{t('coachMobile.sessionEdit.exercisePicker.allLibraries')}</SelectItem>
+        {libraries.map(l => (
+          <SelectItem key={l.id} value={l.id} className="min-h-[40px]">{l.name}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function ExercisePickerSheet({
   open, onClose, onSelectExercise, onSelectCircuit,
 }: {
@@ -323,31 +353,38 @@ function ExercisePickerSheet({
   const { t } = useTranslation();
   const { libraries } = useCustomLibraries();
   const [tab, setTab] = useState<'exercises' | 'circuits'>('exercises');
-  const [libIdx, setLibIdx] = useState(0);
+  // All libraries at first: a search finds an exercise wherever it is
+  const [libId, setLibId] = useState(ALL_LIBRARIES);
   const [search, setSearch] = useState('');
   const [circuitSearch, setCircuitSearch] = useState('');
-  const [circuitLibId, setCircuitLibId] = useState<string | null>(null); // null = all libraries
+  const [circuitLibId, setCircuitLibId] = useState(ALL_LIBRARIES);
 
   useEffect(() => {
-    if (open) { setSearch(''); setLibIdx(0); setTab('exercises'); setCircuitSearch(''); setCircuitLibId(null); }
+    if (open) { setSearch(''); setLibId(ALL_LIBRARIES); setTab('exercises'); setCircuitSearch(''); setCircuitLibId(ALL_LIBRARIES); }
   }, [open]);
 
-  function getExName(lib: CustomLibrary, ex: CustomExercise): string {
-    const col = lib.columns.find(c => c.required) ?? lib.columns.find(c => !c.role) ?? lib.columns[0];
-    return col ? (String(ex.data[col.id] ?? '') || 'Exercise') : 'Exercise';
-  }
-
   // Exercise libraries only (the circuit library holds circuits — those are on the Circuits tab)
-  const exerciseLibs = exerciseLibrariesOnly(libraries);
-  const currentLib = exerciseLibs[libIdx] ?? null;
-  const filteredExercises = currentLib
-    ? currentLib.exercises.filter(ex => !search || getExName(currentLib, ex).toLowerCase().includes(search.toLowerCase()))
-    : [];
+  const exerciseLibs = useMemo(() => exerciseLibrariesOnly(libraries), [libraries]);
+  const shownLibs = useMemo(
+    () => (libId === ALL_LIBRARIES ? exerciseLibs : exerciseLibs.filter(l => l.id === libId)),
+    [exerciseLibs, libId],
+  );
+  const multiLib = exerciseLibs.length > 1;
+  const query = search.trim().toLowerCase();
+  const matches = useMemo(() => shownLibs.flatMap(lib => lib.exercises
+    .map(ex => ({ lib, ex, name: exerciseNameIn(lib, ex) }))
+    .filter(m => !query || m.name.toLowerCase().includes(query))),
+  [shownLibs, query]);
+  // Searching across libraries: names that start with the search first
+  const sorted = query
+    ? [...matches].sort((a, b) => Number(!a.name.toLowerCase().startsWith(query)) - Number(!b.name.toLowerCase().startsWith(query)))
+    : matches;
+  const visible = sorted.slice(0, PICKER_LIMIT);
 
   const librariesWithCircuits = libraries.filter(l => (l.circuits ?? []).length > 0);
-  const allCircuits = (circuitLibId
-    ? libraries.filter(l => l.id === circuitLibId)
-    : libraries
+  const allCircuits = (circuitLibId === ALL_LIBRARIES
+    ? libraries
+    : libraries.filter(l => l.id === circuitLibId)
   ).flatMap(lib => (lib.circuits ?? []).map(c => ({ circuit: c, lib })));
   const filteredCircuits = circuitSearch
     ? allCircuits.filter(({ circuit }) => circuit.name.toLowerCase().includes(circuitSearch.toLowerCase()))
@@ -372,62 +409,50 @@ function ExercisePickerSheet({
 
         {tab === 'exercises' ? (
           <div className="flex flex-col flex-1 min-h-0 px-4 pt-3 gap-2">
-            {exerciseLibs.length > 1 && (
-              <div className="flex gap-1 flex-wrap shrink-0">
-                {exerciseLibs.map((l, i) => (
-                  <button key={l.id} onClick={() => setLibIdx(i)}
-                    className={cn('px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
-                      libIdx === i ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:text-foreground')}>
-                    {l.name}
-                  </button>
-                ))}
-              </div>
-            )}
+            {multiLib && <PickerLibrarySelect value={libId} onChange={setLibId} libraries={exerciseLibs} />}
             <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-              placeholder={t('coachMobile.sessionEdit.exercisePicker.searchExercises')}
-              className="w-full h-9 border rounded-lg px-3 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary shrink-0" />
+              placeholder={libId === ALL_LIBRARIES && multiLib
+                ? t('coachMobile.sessionEdit.exercisePicker.searchAllLibraries')
+                : t('coachMobile.sessionEdit.exercisePicker.searchExercises')}
+              className="w-full h-10 border rounded-lg px-3 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary shrink-0" />
             <div className="flex-1 overflow-y-auto -mx-1">
               <div className="space-y-0.5 pb-6 px-1">
                 {libraries.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">{t('coachMobile.sessionEdit.exercisePicker.noLibraries')}</p>}
-                {filteredExercises.length === 0 && libraries.length > 0 && <p className="text-sm text-muted-foreground text-center py-8">{t('coachMobile.sessionEdit.exercisePicker.noResults')}</p>}
-                {filteredExercises.map(ex => (
-                  <button key={ex.id} onClick={() => { if (currentLib) onSelectExercise(currentLib, ex); }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 active:bg-muted text-left transition-colors">
+                {matches.length === 0 && libraries.length > 0 && <p className="text-sm text-muted-foreground text-center py-8">{t('coachMobile.sessionEdit.exercisePicker.noResults')}</p>}
+                {visible.map(({ lib, ex, name }) => (
+                  <button key={`${lib.id}/${ex.id}`} onClick={() => onSelectExercise(lib, ex)}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg hover:bg-muted/50 active:bg-muted text-left transition-colors">
                     <Plus className="h-4 w-4 text-primary shrink-0" />
-                    <span className="text-sm">{getExName(currentLib!, ex)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm">{name}</span>
+                      {/* Which library — when several are listed together */}
+                      {libId === ALL_LIBRARIES && multiLib && <span className="block text-xs text-muted-foreground truncate">{lib.name}</span>}
+                    </span>
                   </button>
                 ))}
+                {sorted.length > visible.length && (
+                  <p className="text-xs text-muted-foreground text-center py-3">
+                    {t('coachMobile.sessionEdit.exercisePicker.moreResults', { shown: visible.length, total: sorted.length })}
+                  </p>
+                )}
               </div>
             </div>
           </div>
         ) : (
           <div className="flex flex-col flex-1 min-h-0 px-4 pt-3 gap-2">
             {librariesWithCircuits.length > 1 && (
-              <div className="flex gap-1 flex-wrap shrink-0">
-                <button onClick={() => setCircuitLibId(null)}
-                  className={cn('px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
-                    circuitLibId === null ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:text-foreground')}>
-                  {t('coachMobile.sessionEdit.exercisePicker.all')}
-                </button>
-                {librariesWithCircuits.map(l => (
-                  <button key={l.id} onClick={() => setCircuitLibId(l.id)}
-                    className={cn('px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
-                      circuitLibId === l.id ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:text-foreground')}>
-                    {l.name}
-                  </button>
-                ))}
-              </div>
+              <PickerLibrarySelect value={circuitLibId} onChange={setCircuitLibId} libraries={librariesWithCircuits} />
             )}
             <input type="text" value={circuitSearch} onChange={e => setCircuitSearch(e.target.value)}
               placeholder={t('coachMobile.sessionEdit.exercisePicker.searchCircuits')}
-              className="w-full h-9 border rounded-lg px-3 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary shrink-0" />
+              className="w-full h-10 border rounded-lg px-3 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary shrink-0" />
             <div className="flex-1 overflow-y-auto -mx-1">
               <div className="space-y-0.5 pb-6 px-1">
                 {filteredCircuits.length === 0
                   ? <p className="text-sm text-muted-foreground text-center py-8">{allCircuits.length === 0 ? t('coachMobile.sessionEdit.exercisePicker.noCircuits') : t('coachMobile.sessionEdit.exercisePicker.noCircuitsMatch')}</p>
                   : filteredCircuits.map(({ circuit, lib: cLib }) => (
-                    <button key={circuit.id} onClick={() => onSelectCircuit(circuit, cLib)}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 active:bg-muted text-left transition-colors">
+                    <button key={`${cLib.id}/${circuit.id}`} onClick={() => onSelectCircuit(circuit, cLib)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg hover:bg-muted/50 active:bg-muted text-left transition-colors">
                       <RefreshCw className="h-4 w-4 text-muted-foreground shrink-0" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium">{circuit.name}</p>

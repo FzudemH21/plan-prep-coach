@@ -740,6 +740,10 @@
         "searchCircuits": "Search circuits…",
         "noCircuits": "No circuits in your libraries.",
         "noCircuitsMatch": "No circuits match your search.",
+        "library": "Library",
+        "allLibraries": "All libraries",
+        "searchAllLibraries": "Search all libraries…",
+        "moreResults": "Showing {{shown}} of {{total}} — search to narrow down",
         "circuitInfo": "{{count}} ex · {{rounds}} rounds · {{lib}}"
       },
       "circuitEditor": {
