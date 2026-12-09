@@ -334,7 +334,7 @@ function PickerLibrarySelect({ value, onChange, libraries }: {
       <SelectTrigger className="h-10 shrink-0 text-sm" aria-label={t('coachMobile.sessionEdit.exercisePicker.library')}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="max-h-[50vh]">
+      <SelectContent className="max-h-[50vh] bg-background">
         <SelectItem value={ALL_LIBRARIES} className="min-h-[40px]">{t('coachMobile.sessionEdit.exercisePicker.allLibraries')}</SelectItem>
         {libraries.map(l => (
           <SelectItem key={l.id} value={l.id} className="min-h-[40px]">{l.name}</SelectItem>
