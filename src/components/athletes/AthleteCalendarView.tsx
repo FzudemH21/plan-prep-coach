@@ -9,7 +9,7 @@ import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ChevronLeft, ChevronRight, Trash2, Calendar, LayoutGrid, Columns, ClipboardList, Bot, Loader2, Lock, Hand } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2, Calendar, LayoutGrid, Columns, ClipboardList, Loader2, Lock, Hand } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Athlete, AthleteCalendarAssignment } from '@/types/athlete';
 import { AssignProgramDialog } from './AssignProgramDialog';
@@ -3520,20 +3520,6 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
                   </Button>
                 </>
               )}
-
-              {/* AI Assistant button */}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1.5"
-                onClick={() => {
-                  setFocusedSessionCtx(undefined);
-                  setAiOpenTrigger(prev => prev + 1);
-                }}
-              >
-                <Bot className="h-4 w-4" />
-                <span className="text-xs">AI Assistant</span>
-              </Button>
             </div>
           </div>
         </CardHeader>
@@ -3849,6 +3835,8 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
             setSessionSheetOpen(false);
             setSelectedSessionInfo(null);
             setAddExerciseSectionId(null);
+            // The AI (round button, bottom right) no longer looks at this session
+            setFocusedSessionCtx(undefined);
           }}
           dayDate={selectedSessionInfo.dayDate}
           sessionIndex={selectedSessionInfo.sessionIndex}
