@@ -6,8 +6,14 @@
  * the client — later price list changes don't touch it); only its quantity and who delivers it change
  * here. Appointment services are attributed per appointment instead.
  *
- * Closing it by clicking outside (or Esc / ×) saves it when it is complete; otherwise what was entered
- * is kept as a draft and comes back when it is opened again. Only "Cancel" discards.
+ * Closing it by clicking outside (or Esc / ×) saves it when something was changed and it is complete;
+ * otherwise what was entered is kept as a draft and comes back when it is opened again. Nothing
+ * changed: it just closes. Only "Cancel" discards.
+ *
+ * 2026-12-11: opening it once showed (and, on clicking outside, saved) the invoices of the package
+ * opened before — the recalculation ran with the previous package's values in the same render as
+ * the loading. It now waits until the package is loaded (`loadedKey`), and a save that would drop a
+ * sent or paid invoice is refused.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
@@ -122,20 +128,27 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   const [customSchedule, setCustomSchedule] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  /** Changed by the coach since it was opened (clicking outside only saves then) */
+  const [dirty, setDirty] = useState(false);
+  /** The package whose values the state holds — the invoices are only recalculated once it is loaded */
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const { coaches } = useOrgCoaches();
   const { toast } = useToast();
   const key = `${draftKey}:${initial?.id ?? 'new'}`;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setLoadedKey(null); return; }
     setSaving(false);
+    setLoadedKey(key);
     const draft = drafts.get(key);
     if (draft) {
       setTitle(draft.title); setFrom(draft.from); setUntil(draft.until); setItems(draft.items);
       setDiscount(draft.discount); setInvoices(draft.invoices); setPayMode(draft.payMode);
       setCustomSchedule(draft.customSchedule); setNote(draft.note);
+      setDirty(true);
       return;
     }
+    setDirty(false);
     setTitle(initial?.title ?? '');
     setFrom(initial?.accessFrom ?? todayStr());
     setUntil(initial?.accessUntil ?? '');
@@ -157,14 +170,18 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   const discounted = discountAmount({ items, discount });
   const anySent = invoices.some(isSent);
 
-  // The invoices follow total, period and payment until changed by hand or one has been sent
+  // The invoices follow total, period and payment until changed by hand or one has been sent.
+  // Not in the render that loads the package: there the values are still the previous package's.
   useEffect(() => {
-    if (!open || customSchedule || anySent) return;
+    if (!open || loadedKey !== key || customSchedule || anySent) return;
     setInvoices(buildInvoices(total, payMode, from, until, title));
-  }, [open, customSchedule, anySent, total, payMode, from, until, title]);
+  }, [open, loadedKey, key, customSchedule, anySent, total, payMode, from, until, title]);
+
+  const editDiscount = (next: PackageDiscount | undefined) => { setDirty(true); setDiscount(next); };
 
   /** The invoice number: the invoices' names follow it */
   const changeTitle = (next: string) => {
+    setDirty(true);
     setInvoices(prev => relabelInvoices(prev, title, next));
     setTitle(next);
   };
@@ -176,7 +193,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   const showTeam = coaches.length > 1 || items.some(i => i.team?.length);
   const cols = showTeam ? 'grid-cols-[1fr_64px_170px_96px_32px]' : 'grid-cols-[1fr_64px_96px_32px]';
 
-  const addItem = (p?: PriceItem) => setItems(prev => [...prev, {
+  const addItem = (p?: PriceItem) => { setDirty(true); setItems(prev => [...prev, {
     id: newId('item'),
     ...(p ? { priceItemId: p.id } : {}),
     name: p?.name ?? '',
@@ -184,14 +201,17 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     unit: p?.unit ?? '',
     price: p?.price ?? 0,
     taxRate: p?.taxRate ?? usualTaxRate(prices),
-  }]);
-  const patchItem = (id: string, patch: Partial<PackageItem>) =>
+  }]); };
+  const patchItem = (id: string, patch: Partial<PackageItem>) => {
+    setDirty(true);
     setItems(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
+  };
   /**
    * Another instalment by hand, a month after the last one: what the invoices don't cover yet — or,
    * when they cover everything, the amount not sent yet shared equally with the unsent instalments
    */
   const addInvoice = () => {
+    setDirty(true);
     setCustomSchedule(true);
     setInvoices(prev => {
       const last = prev[prev.length - 1];
@@ -208,10 +228,12 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     });
   };
   const removeInvoice = (id: string) => {
+    setDirty(true);
     setCustomSchedule(true);
     setInvoices(prev => relabelInvoices(prev.filter(i => i.id !== id), title, title));
   };
   const patchInvoice = (id: string, patch: Partial<PackageInvoice>) => {
+    setDirty(true);
     setCustomSchedule(true);
     setInvoices(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
   };
@@ -221,6 +243,16 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
 
   const save = async () => {
     if (!canSave) return;
+    // Sent / paid invoices can't be removed here — if one is missing, something went wrong: don't save
+    const lost = (initial?.invoices ?? []).filter(i => isSent(i) && !invoices.some(n => n.id === i.id));
+    if (lost.length > 0) {
+      toast({
+        title: 'Not saved',
+        description: `${lost.map(i => i.label).join(', ')} would be lost (already sent or paid). Close with Cancel and open the package again.`,
+        variant: 'destructive',
+      });
+      return;
+    }
     setSaving(true);
     try {
       await onSave({
@@ -251,6 +283,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   /** Clicked outside / Esc / ×: saved when complete, else kept as a draft */
   const dismiss = () => {
     if (saving) return;
+    // Nothing changed: just close (never save what was only shown)
+    if (!dirty) { onOpenChange(false); return; }
     if (canSave) { void save(); return; }
     const entered = !!initial || !!title.trim() || items.length > 0 || !!note.trim();
     if (entered) {
@@ -275,11 +309,11 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
             </div>
             <div className="space-y-1.5">
               <Label>App access from</Label>
-              <Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="w-40" />
+              <Input type="date" value={from} onChange={e => { setDirty(true); setFrom(e.target.value); }} className="w-40" />
             </div>
             <div className="space-y-1.5">
               <Label>until</Label>
-              <Input type="date" value={until} min={from || undefined} onChange={e => setUntil(e.target.value)} className="w-40" />
+              <Input type="date" value={until} min={from || undefined} onChange={e => { setDirty(true); setUntil(e.target.value); }} className="w-40" />
             </div>
           </div>
 
@@ -322,7 +356,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                       />
                     ))}
                     <span className="text-sm text-right tabular-nums">{formatMoney(Math.round(item.quantity * item.price))}</span>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove" onClick={() => setItems(prev => prev.filter(i => i.id !== item.id))}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove" onClick={() => { setDirty(true); setItems(prev => prev.filter(i => i.id !== item.id)); }}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -335,13 +369,13 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                 {discount.type === 'percent' ? (
                   <NumberInput
                     value={discount.value} max={100} aria-label="Discount in percent"
-                    onChange={n => setDiscount({ type: 'percent', value: n })}
+                    onChange={n => editDiscount({ type: 'percent', value: n })}
                     className="h-8 w-20" autoFocus
                   />
                 ) : (
-                  <MoneyInput cents={discount.value} onChange={c => setDiscount({ type: 'amount', value: c })} className="h-8 w-24" />
+                  <MoneyInput cents={discount.value} onChange={c => editDiscount({ type: 'amount', value: c })} className="h-8 w-24" />
                 )}
-                <Select value={discount.type} onValueChange={v => setDiscount({ type: v as PackageDiscount['type'], value: 0 })}>
+                <Select value={discount.type} onValueChange={v => editDiscount({ type: v as PackageDiscount['type'], value: 0 })}>
                   <SelectTrigger className="h-8 w-16" aria-label="Percent or amount"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="percent">%</SelectItem>
@@ -349,7 +383,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                   </SelectContent>
                 </Select>
                 <span className="text-sm tabular-nums w-[96px] text-right">−{formatMoney(discounted)}</span>
-                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove discount" onClick={() => setDiscount(undefined)}>
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove discount" onClick={() => editDiscount(undefined)}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -369,7 +403,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                   {activePrices.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => addItem()}>Custom service</DropdownMenuItem>
                   {!discount && items.length > 0 && (
-                    <DropdownMenuItem onClick={() => setDiscount({ type: 'percent', value: 0 })}>Discount</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => editDiscount({ type: 'percent', value: 0 })}>Discount</DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -389,11 +423,11 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                 <Label>Invoices</Label>
                 <div className="flex items-center gap-2">
                   {customSchedule && !anySent && (
-                    <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => setCustomSchedule(false)}>
+                    <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => { setDirty(true); setCustomSchedule(false); }}>
                       Recalculate
                     </Button>
                   )}
-                  <Select value={payMode} disabled={anySent} onValueChange={v => { setPayMode(v as PayMode); setCustomSchedule(false); }}>
+                  <Select value={payMode} disabled={anySent} onValueChange={v => { setDirty(true); setPayMode(v as PayMode); setCustomSchedule(false); }}>
                     <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="single">One invoice</SelectItem>
@@ -429,7 +463,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
 
           <div className="space-y-1.5">
             <Label>Note</Label>
-            <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Optional" />
+            <Textarea value={note} onChange={e => { setDirty(true); setNote(e.target.value); }} rows={2} placeholder="Optional" />
           </div>
         </div>
 
