@@ -64,20 +64,6 @@
         "desc": "Get started by creating your first training program",
         "cta": "Go to Training Programs"
       }
-    },
-    "features": {
-      "evidenceBased": {
-        "title": "Evidence-Informed",
-        "desc": "AI-powered suggestions based on current strength & conditioning research and best practices for optimal training outcomes."
-      },
-      "periodization": {
-        "title": "Complete Periodization",
-        "desc": "From macro-level planning to individual session design. Manage mesocycles, microcycles, and daily training with precision."
-      },
-      "export": {
-        "title": "Export & Share",
-        "desc": "Export training plans to PDF or Excel at any level of detail. Share macro overviews or detailed session plans."
-      }
     }
   },
   "coachProfile": {

@@ -149,51 +149,6 @@ export default function HomePage() {
           </Card>
         )}
       </div>
-
-      {/* System Features Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-8">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Target className="h-5 w-5 text-primary" />
-              <span>{t('home.features.evidenceBased.title')}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {t('home.features.evidenceBased.desc')}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Calendar className="h-5 w-5 text-primary" />
-              <span>{t('home.features.periodization.title')}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {t('home.features.periodization.desc')}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <FileText className="h-5 w-5 text-primary" />
-              <span>{t('home.features.export.title')}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {t('home.features.export.desc')}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 }

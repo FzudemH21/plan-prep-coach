@@ -64,20 +64,6 @@
         "desc": "Lege deinen ersten Trainingsplan an",
         "cta": "Zu den Trainingsplänen"
       }
-    },
-    "features": {
-      "evidenceBased": {
-        "title": "Evidenzbasiert",
-        "desc": "KI-gestützte Empfehlungen auf Basis aktueller Kraft- und Konditionsforschung für optimale Trainingsresultate."
-      },
-      "periodization": {
-        "title": "Vollständige Periodisierung",
-        "desc": "Von der Makroplanung bis zur Einheitengestaltung. Mesozyklen, Mikrozyklen und tägliches Training präzise steuern."
-      },
-      "export": {
-        "title": "Exportieren & Teilen",
-        "desc": "Trainingspläne als PDF oder Excel exportieren – von der Makroübersicht bis zum detaillierten Einheitenplan."
-      }
     }
   },
   "coachProfile": {
