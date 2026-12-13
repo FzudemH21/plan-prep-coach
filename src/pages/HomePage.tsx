@@ -226,7 +226,6 @@ export default function HomePage() {
       .filter(x => !q || x.name.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [athletes, isMine, athleteSearch, onlyMine, showCoachFilter, myId]);
-  const connectedIds = useMemo(() => new Set(chatConnections.map(c => c.athleteLocalId)), [chatConnections]);
 
   // ── Programs ──────────────────────────────────────────────────────────────
   const recentPrograms = getRecentPrograms(3);
@@ -468,15 +467,7 @@ export default function HomePage() {
                 className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-accent/60 transition-colors"
               >
                 <span className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0 text-xs font-medium">{initialsOf(name)}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm truncate">{name}</span>
-                  <span className="block text-xs text-muted-foreground truncate">
-                    {[
-                      (athlete.sports ?? (athlete.sport ? [athlete.sport] : [])).join(", "),
-                      connectedIds.has(athlete.id) ? t("home.athletes.app") : t("home.athletes.noApp"),
-                    ].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
+                <span className="flex-1 min-w-0 text-sm truncate">{name}</span>
               </button>
             ))}
           </div>
