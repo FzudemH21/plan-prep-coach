@@ -10,7 +10,7 @@ import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { useChat, useUnreadCounts } from '@/hooks/useChat';
 import type { ChatAttachment } from '@/hooks/useChat';
 import { useAuth } from '@/hooks/useAuth';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { uploadChatFile } from '@/lib/storage';
 import { ChatAttachmentDisplay } from '@/components/chat/ChatAttachmentDisplay';
 import { ChatQuote } from '@/components/chat/ChatQuote';
@@ -310,7 +310,11 @@ function ThreadView({
 
 export default function CoachMessagesPage() {
   const { connections, loading: connLoading } = useAthleteConnections();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Opened from elsewhere (start page): that athlete's chat
+  const location = useLocation();
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => (location.state as { openConnectionId?: string } | null)?.openConnectionId ?? null,
+  );
   const navigate = useNavigate();
 
   // Only connected athletes (have athlete_auth_user_id) — with several coaches, this coach's own

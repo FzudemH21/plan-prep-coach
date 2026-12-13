@@ -40,30 +40,35 @@
     "signOut": "Abmelden"
   },
   "home": {
-    "title": "Plan Prep Coach",
-    "tagline": "Evidenzbasierte Trainingsplanung mit KI-Unterstützung. Erstelle umfassende periodisierte Programme – von der Zielsetzung bis zur Trainingseinheit.",
-    "quickActions": {
-      "athletes": {
-        "title": "Athleten-Datenbank",
-        "desc": "Athleten verwalten"
-      },
-      "programs": {
-        "title": "Trainingspläne",
-        "desc": "Trainingspläne erstellen und verwalten"
-      },
-      "analytics": {
-        "title": "Analytik",
-        "desc": "Fortschritt und Ergebnisse verfolgen"
-      }
+    "today": "Heute",
+    "unknownAthlete": "Unbekannter Athlet",
+    "attention": {
+      "title": "Braucht deine Aufmerksamkeit",
+      "unreadMessages_one": "{{count}} ungelesene Nachricht",
+      "unreadMessages_other": "{{count}} ungelesene Nachrichten",
+      "moreNotifications_one": "{{count}} weitere in den Benachrichtigungen (Glocke)",
+      "moreNotifications_other": "{{count}} weitere in den Benachrichtigungen (Glocke)",
+      "overdue_one": "{{count}} Rechnung überfällig",
+      "overdue_other": "{{count}} Rechnungen überfällig",
+      "toSend_one": "{{count}} Rechnung zu versenden",
+      "toSend_other": "{{count}} Rechnungen zu versenden",
+      "noFollowing": "kein Folgepaket",
+      "accessUntil": "App-Zugang bis {{date}}",
+      "allDone": "Alles erledigt — gerade braucht dich nichts."
     },
-    "recentPlans": {
-      "title": "Zuletzt bearbeitete Trainingspläne",
-      "viewAll": "Alle Trainingspläne anzeigen",
-      "empty": {
-        "title": "Noch keine Trainingspläne",
-        "desc": "Lege deinen ersten Trainingsplan an",
-        "cta": "Zu den Trainingsplänen"
-      }
+    "todaySection": {
+      "title": "Heute",
+      "empty": "Heute noch keine Termine oder geloggten Einheiten.",
+      "checkins_one": "{{count}} Check-in heute",
+      "checkins_other": "{{count}} Check-ins heute"
+    },
+    "continue": {
+      "title": "Weiterarbeiten",
+      "newProgram": "Neues Programm",
+      "allPrograms": "Alle Programme",
+      "empty": "Noch keine Programme.",
+      "unassigned": "Nicht zugeordnet",
+      "edited": "bearbeitet {{when}}"
     }
   },
   "coachProfile": {

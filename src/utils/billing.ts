@@ -269,6 +269,16 @@ export type AccessState =
   | { state: 'paused'; reason: 'ended' | 'unpaid' | 'coach'; since?: string };
 
 /** The client's app access today (mirrors the database function app_access) */
+/** "No following package": active access ends within these days and no package starts later */
+export const ENDING_SOON_DAYS = 30;
+
+export function endsWithoutFollowing(client: ClientBilling | undefined, today = todayStr()): { until: string } | null {
+  const access = accessState(client, today);
+  if (access.state !== 'active') return null;
+  if (livePackages(client).some(p => p.accessFrom > today)) return null;
+  return access.until <= plusDays(today, ENDING_SOON_DAYS) ? { until: access.until } : null;
+}
+
 export function accessState(client: ClientBilling | undefined, today = todayStr()): AccessState {
   const mode = client?.accessMode ?? 'auto';
   if (mode === 'on') return { state: 'on' };

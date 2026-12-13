@@ -10,7 +10,7 @@ import { AlertTriangle, Bell, CheckCircle2, ClipboardList, HeartPulse, MessageSq
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { useCoachActivityFeed, type FeedItem } from '@/hooks/useCoachActivityFeed';
+import { feedItemNavState, useCoachActivityFeed, type FeedItem } from '@/hooks/useCoachActivityFeed';
 import type { AthleteConnection } from '@/hooks/useAthleteConnections';
 import { useMyAthletes } from '@/hooks/useMyAthletes';
 
@@ -30,15 +30,6 @@ function ItemIcon({ item }: { item: FeedItem }) {
   return <span className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0"><HeartPulse className="h-4 w-4 text-muted-foreground" /></span>;
 }
 
-/** The athlete profile tab an item belongs to */
-const TAB_FOR: Record<FeedItem['type'], string> = {
-  anamnesis_submitted: 'anamnesis',
-  session_complete: 'calendar',
-  session_feedback: 'calendar',
-  exercise_comment: 'calendar',
-  checkin: 'monitoring',
-};
-
 export function CoachActivityBell({ connections }: { connections: AthleteConnection[] }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -49,14 +40,8 @@ export function CoachActivityBell({ connections }: { connections: AthleteConnect
   const openItem = (item: FeedItem) => {
     markItemRead(item.id);
     setOpen(false);
-    navigate('/athletes', {
-      state: {
-        openAthleteId: item.athleteLocalId,
-        defaultTab: TAB_FOR[item.type],
-        // Session items open that session in the calendar (with its comments)
-        ...(item.date ? { defaultCalendarDate: item.date, defaultCalendarSessionName: item.sessionName } : {}),
-      },
-    });
+    // Session items open that session in the calendar (with its comments)
+    navigate('/athletes', { state: feedItemNavState(item) });
   };
 
   return (

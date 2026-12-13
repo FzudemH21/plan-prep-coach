@@ -61,6 +61,22 @@ function saveReadIds(ids: Set<string>): void {
 
 const READ_EVENT = 'ppc-activity-items-read';
 
+/** Where an item opens: the athlete profile tab it belongs to (session items: that session in the calendar) */
+const TAB_FOR: Record<FeedItemType, string> = {
+  anamnesis_submitted: 'anamnesis',
+  session_complete: 'calendar',
+  session_feedback: 'calendar',
+  exercise_comment: 'calendar',
+  checkin: 'monitoring',
+};
+export function feedItemNavState(item: FeedItem) {
+  return {
+    openAthleteId: item.athleteLocalId,
+    defaultTab: TAB_FOR[item.type],
+    ...(item.date ? { defaultCalendarDate: item.date, defaultCalendarSessionName: item.sessionName } : {}),
+  };
+}
+
 /** The bell's id of an athlete comment: session feedback (by session log) or an exercise comment */
 export const feedbackFeedId = (sessionLogId: string) => `fb-${sessionLogId}`;
 export const exerciseCommentFeedId = (commentId: string) => `exc-${commentId}`;
@@ -336,6 +352,8 @@ export function useCoachActivityFeed(connections: AthleteConnection[], isMine?: 
       return next;
     });
     shareReads([id]);
+    // The bell and the start page show the same feed — both drop the dot at once
+    window.dispatchEvent(new CustomEvent<string[]>(READ_EVENT, { detail: [id] }));
   }, [shareReads]);
 
   /** Mark every currently visible item as read (used by "Mark all as read" + onClose). */
@@ -347,6 +365,7 @@ export function useCoachActivityFeed(connections: AthleteConnection[], isMine?: 
       return next;
     });
     shareReads(items.map(item => item.id));
+    window.dispatchEvent(new CustomEvent<string[]>(READ_EVENT, { detail: items.map(item => item.id) }));
   }, [items, shareReads]);
 
   const unseenCount = items.filter(item => !readIds.has(item.id)).length;

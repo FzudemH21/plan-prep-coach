@@ -21,12 +21,9 @@ import { useAppointments } from '@/hooks/useAppointments';
 import { coverage, type Appointment } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
-  accessBadgeClass, accessLabel, accessState, currentPackage, formatDate, formatMoney, invoiceDetail, invoiceStatus, livePackages, plusDays,
+  accessBadgeClass, accessLabel, accessState, currentPackage, endsWithoutFollowing, formatDate, formatMoney, invoiceDetail, invoiceStatus, livePackages,
   todayStr, type AccessState, type BillingPackage, type InvoiceStatus, type PackageInvoice,
 } from '@/utils/billing';
-
-/** Access ending within this many days without a following package → flagged in the client list */
-const ENDING_SOON_DAYS = 30;
 
 interface InvoiceEntry {
   athlete: Athlete;
@@ -83,7 +80,6 @@ export default function BillingPage() {
       pkgs.forEach(pkg => pkg.invoices.forEach(invoice =>
         invoices.push({ athlete, pkg, invoice, status: invoiceStatus(invoice, today) })));
       const access = accessState(client, today);
-      const hasNext = pkgs.some(p => p.accessFrom > today);
       rows.push({
         athlete,
         pkg: currentPackage(client, today),
@@ -91,7 +87,7 @@ export default function BillingPage() {
         outstanding: pkgs.flatMap(p => p.invoices)
           .filter(i => (i.number || i.issuedAt) && !i.paidAt)
           .reduce((s, i) => s + i.amount, 0),
-        endingSoon: access.state === 'active' && !hasNext && access.until <= plusDays(today, ENDING_SOON_DAYS),
+        endingSoon: !!endsWithoutFollowing(client, today),
       });
     });
     const byDate = (key: (e: InvoiceEntry) => string) => (a: InvoiceEntry, b: InvoiceEntry) => key(a).localeCompare(key(b));
