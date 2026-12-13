@@ -59,8 +59,12 @@
     "todaySection": {
       "title": "Heute",
       "empty": "Heute noch keine Termine oder geloggten Einheiten.",
-      "checkins_one": "{{count}} Check-in heute",
-      "checkins_other": "{{count}} Check-ins heute"
+      "wellness": "Wohlbefinden {{value}}/5",
+      "checkedIn": "Eingecheckt",
+      "ill": "Krank",
+      "pain": "Schmerz",
+      "forDay": "für {{date}}",
+      "notCheckedIn": "Noch kein Check-in: {{names}}"
     },
     "continue": {
       "title": "Weiterarbeiten",
@@ -69,6 +73,15 @@
       "empty": "Noch keine Programme.",
       "unassigned": "Nicht zugeordnet",
       "edited": "bearbeitet {{when}}"
+    },
+    "athletes": {
+      "title": "Athleten",
+      "all": "Alle Athleten",
+      "search": "Athleten suchen…",
+      "noMatch": "Kein Athlet gefunden.",
+      "empty": "Noch keine Athleten.",
+      "app": "App",
+      "noApp": "Keine App"
     }
   },
   "coachProfile": {

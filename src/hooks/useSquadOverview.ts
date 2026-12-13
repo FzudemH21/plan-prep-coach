@@ -62,6 +62,10 @@ export interface AthleteSquadSummary {
   wellnessDate: string | null;
   hasPainFlag: boolean;
   hasIllnessFlag: boolean;
+  /** Where it hurts and how much (0–10) — the check-in of selectedDate */
+  painAreas: Array<{ label: string; severity: number }>;
+  /** How ill (0–10), when illness was reported */
+  illnessNrs: number | null;
   /** AU summed for the ISO week that contains selectedDate, up to selectedDate. */
   weekAU: number;
   /** Average weekly AU across complete prior ISO weeks in the 28-day window. */
@@ -98,6 +102,8 @@ interface CheckinRow {
   wellness_mood: number | null;
   has_pain: boolean;
   has_illness: boolean;
+  pain_areas?: Array<{ areaLabel?: string; severity?: number }> | null;
+  illness_nrs?: number | null;
 }
 
 interface LogRow {
@@ -206,7 +212,7 @@ export function useSquadOverview(
         // 1. Check-ins: 28-day window for z-score reference; exact todayStr for display value
         supabase
           .from('athlete_daily_checkins')
-          .select('athlete_connection_id, date, wellness_fatigue, wellness_sleep, wellness_soreness, wellness_stress, wellness_mood, has_pain, has_illness')
+          .select('athlete_connection_id, date, wellness_fatigue, wellness_sleep, wellness_soreness, wellness_stress, wellness_mood, has_pain, has_illness, pain_areas, illness_nrs')
           .in('athlete_connection_id', connectionIds)
           .gte('date', from28Str)
           .lte('date', todayStr)
@@ -359,6 +365,10 @@ export function useSquadOverview(
           wellnessDate:          checkin?.date ?? null,
           hasPainFlag:           checkin?.has_pain    ?? false,
           hasIllnessFlag:        checkin?.has_illness ?? false,
+          painAreas:             (Array.isArray(checkin?.pain_areas) ? checkin.pain_areas : [])
+            .filter(a => a && a.areaLabel)
+            .map(a => ({ label: a.areaLabel as string, severity: Number(a.severity) || 0 })),
+          illnessNrs:            checkin?.illness_nrs ?? null,
           weekAU,
           avgWeeklyAU,
           weekCompletedSessions: weekAdherence.done,

@@ -59,8 +59,12 @@
     "todaySection": {
       "title": "Today",
       "empty": "No appointments or logged sessions today yet.",
-      "checkins_one": "{{count}} check-in today",
-      "checkins_other": "{{count}} check-ins today"
+      "wellness": "Wellness {{value}}/5",
+      "checkedIn": "Checked in",
+      "ill": "Ill",
+      "pain": "Pain",
+      "forDay": "for {{date}}",
+      "notCheckedIn": "No check-in yet: {{names}}"
     },
     "continue": {
       "title": "Continue working",
@@ -69,6 +73,15 @@
       "empty": "No programs yet.",
       "unassigned": "Unassigned",
       "edited": "edited {{when}}"
+    },
+    "athletes": {
+      "title": "Athletes",
+      "all": "All athletes",
+      "search": "Search athletes…",
+      "noMatch": "No athlete found.",
+      "empty": "No athletes yet.",
+      "app": "App",
+      "noApp": "No app"
     }
   },
   "coachProfile": {
