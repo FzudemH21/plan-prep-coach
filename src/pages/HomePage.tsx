@@ -22,6 +22,7 @@ import { useTrainingPrograms } from "@/hooks/useTrainingPrograms";
 import { useAthletes } from "@/hooks/useAthletes";
 import { useAthleteConnections } from "@/hooks/useAthleteConnections";
 import { useMyAthletes } from "@/hooks/useMyAthletes";
+import { isAssignedTo, useCoachFilter, useOrgCoaches } from "@/hooks/useOrgCoaches";
 import { useUnreadCounts } from "@/hooks/useChat";
 import { feedItemNavState, useCoachActivityFeed, type FeedItem } from "@/hooks/useCoachActivityFeed";
 import { useBilling } from "@/hooks/useBilling";
@@ -185,7 +186,11 @@ export default function HomePage() {
   const { summaries, loading: squadLoading } = useSquadOverview(squadInput);
   const configOf = (connectionId: string): MonitoringConfig =>
     chatConnections.find(c => c.id === connectionId)?.monitoringConfig ?? DEFAULT_MONITORING_CONFIG;
-  const checkinEnabled = (connectionId: string) => configOf(connectionId).blocks.some(b => b.enabled);
+  /** The athlete gets the daily check-in — as the athlete app decides: Monitoring switched on for them
+   *  (athlete profile → Monitoring) and at least one part of the check-in enabled */
+  const checkinEnabled = (connectionId: string) =>
+    chatConnections.find(c => c.id === connectionId)?.monitoringEnabled === true
+    && configOf(connectionId).blocks.some(b => b.enabled);
   /** The coach's own check-in questions answered today ("Sleep 7 h") */
   const ownAnswersToday = (s: AthleteSquadSummary) => configOf(s.connectionId).blocks
     .filter(b => b.type === "custom_metric" && b.enabled && b.config)
@@ -207,14 +212,20 @@ export default function HomePage() {
 
   // ── Athletes ──────────────────────────────────────────────────────────────
   const [athleteSearch, setAthleteSearch] = useState("");
+  // Several coaches: owners choose "My athletes" (assigned to them — first, remembered) or "All", as in
+  // the athlete database; coaches only reach their own athletes anyway
+  const { myId, enabled: coachesEnabled, isOwner } = useOrgCoaches();
+  const showCoachFilter = coachesEnabled && isOwner;
+  const [coachFilter, setCoachFilter] = useCoachFilter("home", "mine");
+  const onlyMine = showCoachFilter && coachFilter === "mine";
   const myAthletes = useMemo(() => {
     const q = athleteSearch.trim().toLowerCase();
     return athletes
-      .filter(a => !a.isArchived && isMine(a.id))
+      .filter(a => !a.isArchived && (onlyMine ? isAssignedTo(a, myId) : showCoachFilter || isMine(a.id)))
       .map(a => ({ athlete: a, name: getAthleteDisplayName(a) }))
       .filter(x => !q || x.name.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [athletes, isMine, athleteSearch]);
+  }, [athletes, isMine, athleteSearch, onlyMine, showCoachFilter, myId]);
   const connectedIds = useMemo(() => new Set(chatConnections.map(c => c.athleteLocalId)), [chatConnections]);
 
   // ── Programs ──────────────────────────────────────────────────────────────
@@ -423,7 +434,24 @@ export default function HomePage() {
             </Button>
           }
         >
-          <div className="px-4 pb-2">
+          <div className="px-4 pb-2 space-y-2">
+            {showCoachFilter && (
+              <div className="flex gap-1">
+                {(["mine", "all"] as const).map(f => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setCoachFilter(f)}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                      coachFilter === f ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80",
+                    )}
+                  >
+                    {f === "mine" ? t("home.athletes.mine") : t("home.athletes.allFilter")}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
               <Input value={athleteSearch} onChange={e => setAthleteSearch(e.target.value)} placeholder={t("home.athletes.search")} className="h-8 pl-8 text-sm" />
