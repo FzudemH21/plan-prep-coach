@@ -375,6 +375,7 @@ export function AthleteGroupSidebar({
           size="icon"
           onClick={onCreateAthlete}
           title={selectedGroup ? `Create athlete in ${selectedGroup.name}` : 'Create athlete'}
+          data-tour="athlete-new"
         >
           <UserPlus className="h-4 w-4" />
         </Button>

@@ -224,7 +224,7 @@ export default function AthleteDatabase() {
   return (
     <div className="h-full flex gap-6">
       {/* Sidebar */}
-      <div className="w-80 shrink-0">
+      <div className="w-80 shrink-0" data-tour="athlete-list">
         <AthleteGroupSidebar
           loading={athleteData.isLoading}
           groups={athleteData.groups}

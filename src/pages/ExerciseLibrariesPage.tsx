@@ -35,10 +35,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useReadOnly } from "@/hooks/useDataScope";
 import { ViewOnlyBadge } from "@/components/shared/ViewOnlyBadge";
 import { exerciseLibrariesOnly } from "@/contexts/CustomLibrariesContext";
-import { useOnboardingMark } from "@/lib/onboarding";
 
 export default function ExerciseLibrariesPage() {
-  useOnboardingMark('exercises'); // start page "Getting started"
   const navigate = useNavigate();
   const readOnly = useReadOnly('libraries');
   const [isAddLibraryDialogOpen, setIsAddLibraryDialogOpen] = useState(false);
@@ -104,7 +102,7 @@ export default function ExerciseLibrariesPage() {
           <p className="text-muted-foreground">Manage your exercise libraries</p>
         </div>
         {!readOnly && (
-          <Button onClick={() => setIsAddLibraryDialogOpen(true)}>
+          <Button onClick={() => setIsAddLibraryDialogOpen(true)} data-tour="library-add">
             <Plus className="h-4 w-4 mr-2" />
             Add Library
           </Button>
@@ -116,7 +114,7 @@ export default function ExerciseLibrariesPage() {
       </div>
 
       {libraries.length > 0 ? (
-        <Card>
+        <Card data-tour="library-list">
           <Table>
             <TableHeader>
               <TableRow>
@@ -137,7 +135,7 @@ export default function ExerciseLibrariesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow className="cursor-pointer hover:bg-muted/50" onClick={() => navigate('/templates/circuits')}>
+              <TableRow className="cursor-pointer hover:bg-muted/50" onClick={() => navigate('/templates/circuits')} data-tour="library-circuits">
                 <TableCell className="font-medium">
                   <div className="flex items-center gap-2">
                     <Recycle className="h-4 w-4 text-primary" />
@@ -148,13 +146,14 @@ export default function ExerciseLibrariesPage() {
                 <TableCell>{circuitCount}</TableCell>
                 <TableCell />
               </TableRow>
-              {sortedLibraries.map((library) => {
+              {sortedLibraries.map((library, rowIndex) => {
                 const IconComponent = getLibraryIcon(library);
                 return (
                   <TableRow
                     key={library.id}
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => navigate(getLibraryRoute(library))}
+                    data-tour={rowIndex === 0 ? 'library-row' : undefined}
                   >
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">

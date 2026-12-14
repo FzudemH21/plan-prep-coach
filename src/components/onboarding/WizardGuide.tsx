@@ -3,17 +3,17 @@
  * what the current step is for, what you do there, what it builds on and feeds into, and an example
  * question for the AI — plus "How it fits together" (PlanningOverview).
  *
- * While the coach is getting started (start page checklist not hidden) the panel opens by itself
- * the first time each step is reached; a switch in the panel turns that off (or on for good).
+ * The panel opens by itself the first time a step is reached (once per step, on any device — never
+ * while an onboarding tour runs); after that only with the button.
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDownRight, ArrowUpRight, BookOpen, CheckCircle2, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { guideOpensByItself, markGuideSeen, markOnboarding, setGuideAuto, useOnboarding } from "@/lib/onboarding";
+import { markGuideSeen, markOnboarding, useOnboarding } from "@/lib/onboarding";
+import { useOnboardingMode } from "./onboardingContext";
 import { PlanningOverview } from "./PlanningOverview";
 
 export type WizardGuidePage = "macrocycle" | "mesocycle" | "microcycle";
@@ -26,11 +26,12 @@ export function WizardGuideButton({ page, step }: { page: WizardGuidePage; step:
   const key = `onboarding.guide.steps.${stepId}`;
   const hasGuide = i18n.exists(key);
   const { state, loaded } = useOnboarding();
+  const hold = useOnboardingMode()?.holdGuide ?? false;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"step" | "overview">("step");
 
-  // First visit of a step while getting started: open by itself (once per step, any device)
-  const autoOpen = loaded && hasGuide && guideOpensByItself(state) && !state.guideSeen[stepId];
+  // First visit of a step: open by itself (once per step, any device)
+  const autoOpen = loaded && hasGuide && !hold && !state.guideSeen[stepId];
   useEffect(() => {
     if (!autoOpen) return;
     setTab("step");
@@ -49,7 +50,7 @@ export function WizardGuideButton({ page, step }: { page: WizardGuidePage; step:
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={openGuide} data-open>
+      <Button variant="outline" size="sm" onClick={openGuide} data-open data-tour="wizard-guide">
         <BookOpen className="h-4 w-4 mr-2" />
         {t("onboarding.guide.button")}
       </Button>
@@ -125,10 +126,6 @@ export function WizardGuideButton({ page, step }: { page: WizardGuidePage; step:
             </TabsContent>
           </Tabs>
 
-          <label className="mt-6 pt-4 border-t flex items-center justify-between gap-3 text-sm text-muted-foreground cursor-pointer">
-            {t("onboarding.guide.auto")}
-            <Switch checked={guideOpensByItself(state)} onCheckedChange={setGuideAuto} />
-          </label>
         </SheetContent>
       </Sheet>
     </>

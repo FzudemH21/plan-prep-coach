@@ -1070,28 +1070,38 @@
       "title": "Erste Schritte",
       "progress": "{{done}} von {{total}} erledigt",
       "hide": "Ausblenden",
-      "extras": "Extras"
+      "extras": "Extras",
+      "learn": "Die App kennenlernen",
+      "do": "Dein erster Plan",
+      "start": "Onboarding starten",
+      "continue": "Onboarding fortsetzen",
+      "on": "Onboarding läuft",
+      "restart": "Von vorn beginnen"
     },
     "items": {
       "overview": {
         "title": "So funktioniert die Planung",
-        "meta": "Parameter, Training Toolbox, Übungen und der Wizard — wie alles zusammenhängt"
+        "meta": "Ein kurzer Rundgang: Bibliotheken, Wizard, Athleten-App"
+      },
+      "start": {
+        "title": "Die Startseite kennenlernen",
+        "meta": "Heute, deine Athleten, das Menü und Benachrichtigungen"
       },
       "parameters": {
-        "title": "Deine Parameter ansehen",
-        "meta": "Was du testest und verfolgst — die Ziele im Wizard bauen darauf auf"
+        "title": "Tour: Parameter-Datenbank",
+        "meta": "Was du testest und verfolgst — die Basis für Ziele und Fortschritt"
       },
       "toolbox": {
-        "title": "Deine Training Toolbox ansehen",
+        "title": "Tour: Training Toolbox",
         "meta": "Deine Trainingsmethoden und was du für jede vorgibst"
       },
       "exercises": {
-        "title": "Deine Übungen ansehen",
-        "meta": "Übungsbibliotheken — die Kategorie einer Übung verbindet sie mit den Methoden"
+        "title": "Tour: Übungsbibliotheken",
+        "meta": "Deine Übungen und wie sie in die Einheiten kommen"
       },
       "athlete": {
         "title": "Ersten Athleten anlegen",
-        "meta": "Athleten → Neuer Athlet"
+        "meta": "Athleten → + in der Liste"
       },
       "invite": {
         "title": "Einen Athleten in die App einladen",
@@ -1099,7 +1109,7 @@
       },
       "program": {
         "title": "Erstes Trainingsprogramm erstellen",
-        "meta": "Der Button „Anleitung“ im Wizard erklärt jeden Schritt"
+        "meta": "Trainingsprogramme → Create New Program"
       },
       "assign": {
         "title": "Ein Programm einem Athleten zuweisen",
@@ -1107,7 +1117,7 @@
       },
       "ai": {
         "title": "Dem KI-Assistenten eine Frage stellen",
-        "meta": "Runder Button unten rechts — im Wizard, in Parametern, Training Toolbox und im Athletenkalender"
+        "meta": "Runder Button unten rechts"
       },
       "document": {
         "title": "Ein Dokument in deine Wissensbasis hochladen",
@@ -1207,7 +1217,89 @@
         }
       ],
       "result": "Weise das Programm einem Athleten zu — sein Kalender und seine App zeigen jede Einheit mit Übungen, Sätzen, Wiederholungen und Intensitäten.",
-      "outro": "Änderst du etwas weiter oben — z. B. die Wiederholungen in der Periodisierungstabelle —, folgt alles darunter. Der KI-Assistent (runder Button unten rechts) kennt in jedem Schritt deinen Plan, den Athleten und deine Bibliotheken und kann Schritte für dich ausfüllen."
+      "outro": "Änderst du etwas weiter oben — z. B. die Wiederholungen in der Periodisierungstabelle —, folgt alles darunter. Der KI-Assistent (runder Button unten rechts) kennt in jedem Schritt deinen Plan, den Athleten und deine Bibliotheken und kann Schritte für dich ausfüllen.",
+      "pages": {
+        "intro": {
+          "title": "So funktioniert Plan Prep Coach",
+          "text": "Trainingsplanung ist eine Kette von Entscheidungen — vom Ziel bis zu jedem einzelnen Satz. Plan Prep Coach führt dich durch diese Kette.",
+          "points": [
+            "Deine Bibliotheken enthalten dein Wissen: Parameter, Trainingsmethoden, Übungen.",
+            "Der Wizard baut daraus ein Programm, Schritt für Schritt.",
+            "Alles wird nur einmal eingegeben und fließt bis in die Einheiten.",
+            "Der Athlet bekommt das Ergebnis in seinem Kalender und seiner App."
+          ]
+        },
+        "parameters": {
+          "title": "Parameter-Datenbank",
+          "text": "Was du testest und verfolgst.",
+          "points": [
+            "Kraft, Schnelligkeit, Ausdauer, Beweglichkeit, Körpermaße — z. B. Kniebeuge 1RM, 30-m-Sprint, VO2max.",
+            "Einheiten und Messgrößen, auch links / rechts; Testanleitung und Testvideo.",
+            "Verknüpfungen: welche Parameter zu anderen beitragen und welche Methoden sie entwickeln.",
+            "Die Werte der Athleten werden über die Zeit gespeichert — das ist ihr Fortschritt."
+          ]
+        },
+        "toolbox": {
+          "title": "Training Toolbox",
+          "text": "Deine Trainingsmethoden — wie du trainierst.",
+          "points": [
+            "Kategorie → Unterkategorie, z. B. Lower Body Resistance Training → Strength.",
+            "Pro Methode, was du vorgibst: Häufigkeit, Sätze, Wiederholungen, Intensität, Pause, Tempo …",
+            "Welche Übungskategorien sie nutzt (z. B. Squat, Hinge).",
+            "Vorlagen für typische Progressionen."
+          ]
+        },
+        "exercises": {
+          "title": "Übungsbibliotheken",
+          "text": "Deine Übungen.",
+          "points": [
+            "So viele Bibliotheken, wie du willst, mit eigenen Spalten.",
+            "Video, Beschreibung und eine Kategorie für jede Übung.",
+            "Viele Übungen auf einmal aus CSV / Excel importieren.",
+            "Zirkel: Übungsgruppen, die du einmal baust und wiederverwendest."
+          ]
+        },
+        "connect": {
+          "title": "Wie alles zusammenhängt",
+          "text": "Die Verknüpfungen zwischen deinen Bibliotheken lassen den Wizard für dich arbeiten.",
+          "links": [
+            {
+              "from": "Parameter",
+              "to": "Methode",
+              "text": "Eine mit einem Parameter verknüpfte Methode wird für jedes Ziel auf diesem Parameter vorgeschlagen."
+            },
+            {
+              "from": "Methode",
+              "to": "Übungen",
+              "text": "Übungen wählst du pro Methode; über ihre Übungskategorien lässt sie sich aufteilen (z. B. Squat und Hinge), jede mit eigenen Werten."
+            },
+            {
+              "from": "Methoden-Parameter",
+              "to": "Jede Übung",
+              "text": "Was du für eine Methode vorgibst, wird ihre Zeile in der Periodisierungstabelle — und Sätze, Wiederholungen und Intensität jeder ihrer Übungen."
+            }
+          ]
+        },
+        "wizard": "Der Wizard",
+        "phaseTexts": [
+          "Für wen, wie lange und mit welchem Ziel.",
+          "Struktur und Belastung — das Herzstück des Plans.",
+          "Von den Methoden zu konkreten Einheiten."
+        ],
+        "athlete": {
+          "title": "Zum Athleten",
+          "text": "Ein fertiges Programm wird einem Athleten zugewiesen — mit beliebigem Startdatum.",
+          "points": [
+            "Die Einheiten erscheinen im Kalender und in der App des Athleten: Übungen, Sätze, Wiederholungen, Intensitäten, Videos.",
+            "Der Athlet protokolliert seine Einheiten und bewertet sie auf derselben Borg-Skala — Soll gegen Ist.",
+            "Tägliche Check-ins (Wohlbefinden, Schmerz, Krankheit) und Nachrichten kommen zu dir zurück.",
+            "Im Kalender des Athleten kannst du den Plan jederzeit anpassen."
+          ]
+        },
+        "whole": {
+          "title": "Der ganze Ablauf"
+        }
+      }
     },
     "guide": {
       "button": "Anleitung",
@@ -1217,7 +1309,6 @@
       "from": "Baut auf",
       "to": "Fließt in",
       "ai": "Frag die KI, zum Beispiel",
-      "auto": "Bei jedem neuen Schritt von selbst öffnen",
       "steps": {
         "macrocycle-1": {
           "title": "Planaufbau & Ziele",
@@ -1352,6 +1443,224 @@
           "from": "Alles davor: Struktur, Intensitäten, Methoden, Übungen und ihre Werte.",
           "to": "Kalender und App des Athleten: Einheiten mit Übungen, Sätzen, Wiederholungen und Intensitäten, dazu die Tagesintensitäten.",
           "ai": "Prüf den Plan auf Wochen, die zu hart sind."
+        }
+      }
+    },
+    "mode": {
+      "label": "Onboarding",
+      "stepOf": "Schritt {{n}} von {{total}}",
+      "showMe": "Zeig es mir",
+      "skip": "Überspringen",
+      "leave": "Onboarding verlassen",
+      "close": "Schließen",
+      "back": "Zurück",
+      "next": "Weiter",
+      "gotIt": "Verstanden",
+      "done": "Fertig",
+      "nextItem": "Weiter: {{title}}",
+      "allDone": "Alles erledigt — das war das Onboarding.",
+      "finish": "Beenden"
+    },
+    "tours": {
+      "start": {
+        "name": "Startseite",
+        "today": {
+          "title": "Heute",
+          "body": "Deine Startseite: was dich braucht (ungelesene Nachrichten, Kommentare von Athleten, auffällige Check-ins, Rechnungen), die heutigen Termine und Check-ins und die Programme, an denen du zuletzt gearbeitet hast."
+        },
+        "athletes": {
+          "title": "Deine Athleten",
+          "body": "Such und öffne jeden Athleten direkt von hier."
+        },
+        "menu": {
+          "title": "Das Menü",
+          "body": "Alle Bereiche: Athleten, Trainingsprogramme, die Bibliotheken (Parameter, Training Toolbox, Übungen, Einheiten), Abrechnung und dein Coach-Profil."
+        },
+        "bell": {
+          "title": "Benachrichtigungen",
+          "body": "Alles, was Athleten dir schicken: absolvierte Einheiten, Kommentare zu Übungen, Anamnesebögen, auffällige Check-ins."
+        },
+        "messages": {
+          "title": "Nachrichten",
+          "body": "Deine Chats mit Athleten — sie schreiben dir aus der Athleten-App."
+        }
+      },
+      "parameters": {
+        "name": "Parameter-Datenbank",
+        "intro": {
+          "title": "Parameter-Datenbank",
+          "body": "Alles, was du testest und verfolgst: Kraft, Schnelligkeit, Ausdauer, Beweglichkeit, Körpermaße. Ziele im Wizard, Testtage und der Fortschritt der Athleten bauen auf diesen Parametern auf."
+        },
+        "list": {
+          "title": "Deine Parameter",
+          "body": "Nach Kategorie gruppiert — sortieren, nach Kategorie filtern oder nach Namen suchen. Markierungen zeigen Parameter, die pro Seite (L / R) oder auf mehrere Arten gemessen werden."
+        },
+        "open": {
+          "title": "Einen Parameter öffnen",
+          "body": "Klick auf eine Zeile, um alles zu sehen: Einheit und Messgrößen (z. B. Zeit und Schmerz, links / rechts), Testanleitung und Testvideo, zu welchen Parametern er beiträgt oder von welchen er verbessert wird und welche Trainingsmethoden ihn entwickeln."
+        },
+        "add": {
+          "title": "Einen Parameter anlegen",
+          "body": "Leg eigene Tests an. Verknüpfe sie mit Trainingsmethoden — so weiß der Wizard, welche Methoden er für ein Ziel auf diesem Parameter vorschlagen soll."
+        },
+        "ai": {
+          "title": "KI-Assistent",
+          "body": "Die KI kann Parameter anlegen, Verknüpfungen zwischen ihnen herstellen oder Methoden verbinden — sie sieht die ganze Datenbank."
+        },
+        "use": {
+          "title": "Wo sie genutzt werden",
+          "body": "Athletenprofile speichern Werte pro Parameter über die Zeit (Tab Leistung). Im Wizard werden Ziele und Teilziele auf Parametern gesetzt, und Testtage messen sie."
+        }
+      },
+      "toolbox": {
+        "name": "Training Toolbox",
+        "intro": {
+          "title": "Training Toolbox",
+          "body": "Deine Trainingsmethoden — das „Wie“ des Trainings. Jede Methode legt fest, was du vorgibst, wenn du sie einsetzt."
+        },
+        "list": {
+          "title": "Methoden",
+          "body": "Geordnet nach Kategorie → Unterkategorie, z. B. Lower Body Resistance Training → Strength. Nach Kategorie filtern oder suchen."
+        },
+        "edit": {
+          "title": "Die Parameter einer Methode",
+          "body": "Bearbeiten öffnet, was du für diese Methode vorgibst: Häufigkeit, Sätze, Wiederholungen, Intensität, Pause, Tempo, Organisation … Zahlen haben Einheiten (z. B. %1RM, RPE), Auswahlen haben Optionen, und manche Werte lassen sich berechnen (z. B. Gewicht = %1RM × e1RM). Hier legst du auch fest, welcher Parameter die Häufigkeit ist (Periodisierungstabelle) und welche die Sätze sind (Zeilen einer Übung)."
+        },
+        "categories": {
+          "title": "Übungskategorien",
+          "body": "Die Arten von Übungen, die eine Methode nutzt (z. B. Squat, Hinge). In der Periodisierungstabelle lässt sich eine Methode nach diesen Kategorien aufteilen, jede mit eigenen Werten."
+        },
+        "templates": {
+          "title": "Programmiervorlagen",
+          "body": "Speichere typische Progressionen für eine Methode (z. B. 4 Wochen linear). Im Wizard lädst du sie mit einem Klick in die Periodisierungstabelle."
+        },
+        "add": {
+          "title": "Eine Methode anlegen",
+          "body": "Leg eigene Methoden an — oder kopiere eine bestehende, um von ihren Parametern auszugehen."
+        },
+        "use": {
+          "title": "Wo sie genutzt werden",
+          "body": "Im Wizard wählst du Methoden für einen Plan, legst fest, wann jede aktiv ist, und füllst ihre Parameter pro Mikrozyklus in der Periodisierungstabelle aus. Diese Werte fließen zu jeder Übung der Methode."
+        }
+      },
+      "exercises": {
+        "name": "Übungsbibliotheken",
+        "intro": {
+          "title": "Übungsbibliotheken",
+          "body": "Deine Übungen, in so vielen Bibliotheken, wie du willst (z. B. Kraft, Plyometrie, Reha)."
+        },
+        "list": {
+          "title": "Bibliotheken",
+          "body": "Jede Bibliothek ist eine Tabelle mit eigenen Spalten: Name, Kategorie, Video, Beschreibung, Equipment …"
+        },
+        "open": {
+          "title": "Eine Bibliothek öffnen",
+          "body": "Klick auf eine Bibliothek, um ihre Übungen zu sehen. Füg sie einzeln hinzu oder importiere viele auf einmal aus CSV / Excel; klick auf eine Übung, um alle Felder zu bearbeiten; zieh Spalten in die gewünschte Reihenfolge."
+        },
+        "circuits": {
+          "title": "Zirkel",
+          "body": "Übungsgruppen, die du einmal baust und in Einheiten wiederverwendest."
+        },
+        "add": {
+          "title": "Eine Bibliothek anlegen",
+          "body": "Leg eine neue Bibliothek an — oder dupliziere eine, um sie anzupassen."
+        },
+        "use": {
+          "title": "Wo sie genutzt werden",
+          "body": "Im Wizard wählst du Übungen pro Methode und Mesozyklus aus diesen Bibliotheken; in den Einheiten bekommen sie Sätze, Wiederholungen und Intensität aus der Periodisierungstabelle. Der Athlet sieht Name, Video und Beschreibung in der App."
+        }
+      },
+      "athletes": {
+        "name": "Athleten",
+        "list": {
+          "title": "Deine Athleten",
+          "body": "Alle Athleten, auf Wunsch in Gruppen. Klick auf einen, um das Profil zu öffnen; ohne Auswahl siehst du die Gruppenübersicht."
+        },
+        "new": {
+          "title": "Einen Athleten anlegen",
+          "body": "Legt ein Profil an: Name, Geburtsdatum, Sportart … Einen Anamnesebogen kannst du danach schicken."
+        },
+        "tabs": {
+          "title": "Das Athletenprofil",
+          "body": "Alles zu einem Athleten: Profil und Anamnese, Monitoring (täglicher Check-in), Leistung (Testwerte über die Zeit), Kalender (zugewiesene Programme), Dokumente, Leistungen (Pakete und Rechnungen), Analyse, Chat und Einstellungen."
+        },
+        "task": {
+          "title": "Du bist dran",
+          "body": "Leg deinen ersten Athleten mit dem +-Button über der Liste an. Das Onboarding geht weiter, sobald der Athlet da ist."
+        }
+      },
+      "invite": {
+        "name": "Athleten-App",
+        "account": {
+          "title": "Die Athleten-App",
+          "body": "Create App Account erstellt einen Einladungslink, den du dem Athleten schickst. Sobald er verbunden ist, sieht er seine Einheiten, protokolliert sie, macht den täglichen Check-in und chattet mit dir."
+        },
+        "task": {
+          "title": "Du bist dran",
+          "body": "Erstelle das App-Konto für einen Athleten und schick ihm den Link."
+        }
+      },
+      "programs": {
+        "name": "Trainingsprogramme",
+        "list": {
+          "title": "Deine Programme",
+          "body": "Alle Trainingsprogramme: öffne eines, um weiterzuplanen, oder kopiere eines als Ausgangspunkt."
+        },
+        "new": {
+          "title": "Ein Programm erstellen",
+          "body": "Klick auf Create New Program. Der Wizard öffnet sich und eine kurze Tour zeigt dir alles — danach erklärt die Anleitung jeden Schritt."
+        }
+      },
+      "wizard": {
+        "name": "Wizard",
+        "intro": {
+          "title": "Der Wizard",
+          "body": "Hier baust du ein Programm in 11 Schritten auf drei Seiten: Planaufbau, Mesozyklus-Planung und Mikrozyklus-Planung. Alles wird automatisch gespeichert."
+        },
+        "progress": {
+          "title": "Wo du bist",
+          "body": "Der Schritt, in dem du bist, und wie weit du auf dieser Seite gekommen bist."
+        },
+        "guide": {
+          "title": "Anleitung",
+          "body": "Erklärt den aktuellen Schritt: was du machst, worauf er aufbaut und wohin seine Daten fließen. Sie öffnet sich beim ersten Mal in jedem Schritt von selbst — danach hier klicken."
+        },
+        "menu": {
+          "title": "Zu einem Schritt springen",
+          "body": "Alle Schritte der drei Seiten — spring, wohin du willst. Beim Zurückgehen geht nie etwas verloren."
+        },
+        "next": {
+          "title": "Weiter",
+          "body": "Geht zum nächsten Schritt; am Ende einer Seite weiter zur nächsten Seite."
+        },
+        "ai": {
+          "title": "KI-Assistent",
+          "body": "Besprich deinen Plan mit der KI. Sie kennt den Athleten, den bisherigen Plan und deine Bibliotheken — und kann Schritte für dich ausfüllen."
+        }
+      },
+      "assign": {
+        "name": "Programm zuweisen",
+        "calendar": {
+          "title": "Ein Programm zuweisen",
+          "body": "Klick auf den Tag, an dem das Programm starten soll. Wähle das Programm und welche Meso- / Mikrozyklen zugewiesen werden, und prüfe seine Tests und Events. Alle Termine verschieben sich auf den gewählten Starttag."
+        },
+        "after": {
+          "title": "Nach der Zuweisung",
+          "body": "Die Einheiten erscheinen im Kalender und in der App des Athleten. Klick auf eine Einheit, um sie zu ändern, kopiere und füge Tage oder Wochen ein, füge Tests und Events hinzu. Der Masterplanner zeigt den langen Überblick."
+        }
+      },
+      "ai": {
+        "name": "KI-Assistent",
+        "button": {
+          "title": "KI-Assistent",
+          "body": "Der runde Button öffnet die KI auf dieser Seite. Frag alles zum Training — sie kennt den Inhalt der Seite und deine Bibliotheken; im Wizard kann sie Schritte für dich ausfüllen. Probier es aus: stell eine Frage."
+        }
+      },
+      "documents": {
+        "name": "Wissensbasis",
+        "area": {
+          "title": "Deine Wissensbasis",
+          "body": "Lade Studien, eigene Pläne und Notizen hoch, in Ordnern. Die KI greift beim Antworten darauf zurück — im Wizard und überall sonst."
         }
       }
     }

@@ -3314,7 +3314,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2" data-tour="wizard-progress">
           <div className="flex justify-between text-sm">
             <span>Step {currentStep} of {totalSteps}: {stepTitles[currentStep - 1]}</span>
             <span>{Math.round(progress)}% Complete</span>
@@ -3333,7 +3333,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
             Previous
           </Button>
           
-          <Button data-nav 
+          <Button data-nav data-tour="wizard-next"
             size="sm"
             onClick={handleNext}
           >

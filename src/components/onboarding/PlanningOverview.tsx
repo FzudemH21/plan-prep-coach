@@ -1,11 +1,10 @@
 /**
- * "How planning works" — how the Parameter Database, the Training Toolbox, the exercise libraries
- * and the wizard connect, from the goals down to the athlete's sessions. Shown from the start page
- * checklist and in the wizard guide ("How it fits together").
+ * The whole process on one page — how the Parameter Database, the Training Toolbox, the exercise
+ * libraries and the wizard connect, from the goals down to the athlete's sessions. The last page of
+ * "How planning works" (OverviewPager) and "How it fits together" in the wizard guide.
  */
 import { useTranslation } from "react-i18next";
 import { ArrowDown, BarChart3, Dumbbell, Smartphone, Wrench } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface Item { title: string; text: string }
 interface Phase { title: string; steps: Item[] }
@@ -72,20 +71,5 @@ export function PlanningOverview() {
 
       <p className="text-muted-foreground">{t("onboarding.overview.outro")}</p>
     </div>
-  );
-}
-
-export function PlanningOverviewDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useTranslation();
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t("onboarding.overview.title")}</DialogTitle>
-          <DialogDescription className="sr-only">{t("onboarding.overview.intro")}</DialogDescription>
-        </DialogHeader>
-        <PlanningOverview />
-      </DialogContent>
-    </Dialog>
   );
 }

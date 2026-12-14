@@ -552,7 +552,7 @@ export function DocumentsSection() {
   const isEmpty = currentFolders.length === 0 && currentDocs.length === 0;
 
   return (
-    <Card>
+    <Card data-tour="documents">
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>

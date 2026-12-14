@@ -380,7 +380,7 @@ export function AthleteProfileView({
       {editGate.dialog}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 min-h-0 flex flex-col">
         {/* Ten tabs: when they don't fit, the bar scrolls on its own — a wider bar made the panel overflow, and clicking a tab on the right then shifted the whole panel sideways */}
-        <TabsList className="mx-1 mt-1 w-fit max-w-[calc(100%-0.5rem)] shrink-0 justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <TabsList data-tour="athlete-tabs" className="mx-1 mt-1 w-fit max-w-[calc(100%-0.5rem)] shrink-0 justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="profile" className="gap-1.5 px-2.5">
             <User className="h-4 w-4" />
             Profile

@@ -99,9 +99,9 @@ function urgency(s: AthleteSquadSummary): number {
   return 4;
 }
 
-function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+function Section({ title, children, action, tour }: { title: string; children: ReactNode; action?: ReactNode; tour?: string }) {
   return (
-    <Card>
+    <Card data-tour={tour}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-base">{title}</CardTitle>
         {action}
@@ -117,11 +117,11 @@ export default function HomePage() {
   const dateLocale = i18n.language?.startsWith("de") ? deLocale : undefined;
   const today = todayStr();
 
-  const { programs, isLoading: programsLoading, getRecentPrograms, loadProgramIntoSession, clearSession } = useTrainingPrograms();
-  const { athletes, calendarAssignments, isLoading: athletesLoading } = useAthletes();
+  const { getRecentPrograms, loadProgramIntoSession, clearSession } = useTrainingPrograms();
+  const { athletes } = useAthletes();
   const { loadWizardSession, resetWizardSession } = useWizardData();
   const aiChat = useAIChatContext();
-  const { connections, loading: connectionsLoading } = useAthleteConnections();
+  const { connections } = useAthleteConnections();
   // Several coaches: only this coach's athletes (as the bell and the chat badges)
   const { isMine } = useMyAthletes();
 
@@ -255,15 +255,7 @@ export default function HomePage() {
         <p className="text-sm text-muted-foreground">{format(new Date(), "EEEE, d MMMM yyyy", { locale: dateLocale })}</p>
       </div>
 
-      <GettingStartedCard
-        ready={!programsLoading && !athletesLoading && !connectionsLoading}
-        firstAthleteId={athletes.find(a => !a.isArchived && isMine(a.id))?.id ?? null}
-        hasAthlete={athletes.some(a => !a.isArchived)}
-        hasAppAccount={connections.length > 0}
-        hasProgram={programs.length > 0}
-        hasAssignment={calendarAssignments.length > 0}
-        onNewProgram={newProgram}
-      />
+      <GettingStartedCard />
 
       {/* Needs your attention */}
       {attentionCount > 0 ? (
@@ -334,7 +326,7 @@ export default function HomePage() {
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
         <div className="space-y-6 min-w-0">
         {/* Today */}
-        <Section title={t("home.todaySection.title")}>
+        <Section title={t("home.todaySection.title")} tour="home-today">
           {appointmentsToday.length === 0 && athletesToday.length === 0 && loggedOtherDay.length === 0 && (
             <p className="px-4 py-3 text-sm text-muted-foreground">
               {squadLoading ? t("common.loading") : t("home.todaySection.empty")}
@@ -438,6 +430,7 @@ export default function HomePage() {
         {/* Athletes */}
         <Section
           title={t("home.athletes.title")}
+          tour="home-athletes"
           action={
             <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => navigate("/athletes")}>
               {t("home.athletes.all")}

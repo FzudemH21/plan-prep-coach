@@ -1070,28 +1070,38 @@
       "title": "Getting started",
       "progress": "{{done}} of {{total}} done",
       "hide": "Hide",
-      "extras": "Extras"
+      "extras": "Extras",
+      "learn": "Get to know the app",
+      "do": "Your first plan",
+      "start": "Start onboarding",
+      "continue": "Continue onboarding",
+      "on": "Onboarding is on",
+      "restart": "Start over"
     },
     "items": {
       "overview": {
         "title": "See how planning works",
-        "meta": "Parameters, Training Toolbox, exercises and the wizard — how they connect"
+        "meta": "A short walk-through: libraries, wizard, athlete app"
+      },
+      "start": {
+        "title": "Get to know the start page",
+        "meta": "Today, your athletes, the menu and notifications"
       },
       "parameters": {
-        "title": "Look through your parameters",
-        "meta": "What you test and track — goals in the wizard are built on them"
+        "title": "Tour: Parameter Database",
+        "meta": "What you test and track — the base for goals and progress"
       },
       "toolbox": {
-        "title": "Look through your Training Toolbox",
+        "title": "Tour: Training Toolbox",
         "meta": "Your training methods and what you prescribe for each"
       },
       "exercises": {
-        "title": "Look through your exercises",
-        "meta": "Exercise libraries — each exercise's category links it to methods"
+        "title": "Tour: Exercise libraries",
+        "meta": "Your exercises and how they reach the sessions"
       },
       "athlete": {
         "title": "Add your first athlete",
-        "meta": "Athletes → New athlete"
+        "meta": "Athletes → + in the list"
       },
       "invite": {
         "title": "Invite an athlete to the app",
@@ -1099,7 +1109,7 @@
       },
       "program": {
         "title": "Create your first training program",
-        "meta": "The Guide button in the wizard explains every step"
+        "meta": "Training programs → Create New Program"
       },
       "assign": {
         "title": "Assign a program to an athlete",
@@ -1107,7 +1117,7 @@
       },
       "ai": {
         "title": "Ask the AI assistant something",
-        "meta": "Round button at the bottom right — in the wizard, Parameters, Training Toolbox and the athlete calendar"
+        "meta": "Round button at the bottom right"
       },
       "document": {
         "title": "Upload a document to your knowledge base",
@@ -1207,7 +1217,89 @@
         }
       ],
       "result": "Assign the program to an athlete — their calendar and app show every session with exercises, sets, reps and intensities.",
-      "outro": "Change something higher up — e.g. the reps in the periodization table — and everything below follows. The AI assistant (round button, bottom right) knows your plan, athlete and libraries on every step and can fill in steps for you."
+      "outro": "Change something higher up — e.g. the reps in the periodization table — and everything below follows. The AI assistant (round button, bottom right) knows your plan, athlete and libraries on every step and can fill in steps for you.",
+      "pages": {
+        "intro": {
+          "title": "How Plan Prep Coach works",
+          "text": "Training planning is a chain of decisions — from the goal down to every single set. Plan Prep Coach leads you through that chain.",
+          "points": [
+            "Your libraries hold your knowledge: parameters, training methods, exercises.",
+            "The wizard builds one program from them, step by step.",
+            "Everything is entered once and flows down to the sessions.",
+            "The athlete gets the result in their calendar and app."
+          ]
+        },
+        "parameters": {
+          "title": "Parameter Database",
+          "text": "What you test and track.",
+          "points": [
+            "Strength, speed, endurance, mobility, body measures — e.g. Squat 1RM, 30 m sprint, VO2max.",
+            "Units and measures, also left / right; test instructions and a test video.",
+            "Links: which parameters contribute to others, and which methods develop them.",
+            "Athletes' values are stored over time — that's their progress."
+          ]
+        },
+        "toolbox": {
+          "title": "Training Toolbox",
+          "text": "Your training methods — how you train.",
+          "points": [
+            "Category → sub-category, e.g. Lower Body Resistance Training → Strength.",
+            "Per method, what you prescribe: frequency, sets, reps, intensity, rest, tempo …",
+            "Which exercise categories it uses (e.g. Squat, Hinge).",
+            "Templates for typical progressions."
+          ]
+        },
+        "exercises": {
+          "title": "Exercise libraries",
+          "text": "Your exercises.",
+          "points": [
+            "As many libraries as you like, with your own columns.",
+            "Video, description and a category for every exercise.",
+            "Import many exercises at once from CSV / Excel.",
+            "Circuits: groups of exercises you build once and reuse."
+          ]
+        },
+        "connect": {
+          "title": "How they connect",
+          "text": "The links between your libraries are what make the wizard work for you.",
+          "links": [
+            {
+              "from": "Parameter",
+              "to": "Method",
+              "text": "A method linked to a parameter is suggested for every goal on that parameter."
+            },
+            {
+              "from": "Method",
+              "to": "Exercises",
+              "text": "You choose exercises per method; its exercise categories let you split it (e.g. Squat and Hinge), each with its own values."
+            },
+            {
+              "from": "Method parameters",
+              "to": "Every exercise",
+              "text": "What you prescribe for a method becomes its row in the periodization table — and the sets, reps and intensity of each of its exercises."
+            }
+          ]
+        },
+        "wizard": "The wizard",
+        "phaseTexts": [
+          "Who it's for, how long, and what it should achieve.",
+          "Structure and load — the heart of the plan.",
+          "From methods to concrete sessions."
+        ],
+        "athlete": {
+          "title": "To the athlete",
+          "text": "A finished program is assigned to an athlete — on any start date.",
+          "points": [
+            "The sessions appear in the athlete's calendar and app: exercises, sets, reps, intensities, videos.",
+            "The athlete logs sessions and rates them on the same Borg scale — planned vs. actual.",
+            "Daily check-ins (wellness, pain, illness) and messages come back to you.",
+            "You can adjust the plan in the athlete's calendar at any time."
+          ]
+        },
+        "whole": {
+          "title": "The whole process"
+        }
+      }
     },
     "guide": {
       "button": "Guide",
@@ -1217,7 +1309,6 @@
       "from": "Builds on",
       "to": "Feeds into",
       "ai": "Ask the AI, for example",
-      "auto": "Open by itself on each new step",
       "steps": {
         "macrocycle-1": {
           "title": "Plan Setup & Goals",
@@ -1352,6 +1443,224 @@
           "from": "Everything before: structure, intensities, methods, exercises and their values.",
           "to": "The athlete's calendar and app: sessions with exercises, sets, reps and intensities, plus the daily intensities.",
           "ai": "Check the plan for weeks that are too heavy."
+        }
+      }
+    },
+    "mode": {
+      "label": "Onboarding",
+      "stepOf": "Step {{n}} of {{total}}",
+      "showMe": "Show me",
+      "skip": "Skip",
+      "leave": "Leave onboarding",
+      "close": "Close",
+      "back": "Back",
+      "next": "Next",
+      "gotIt": "Got it",
+      "done": "Done",
+      "nextItem": "Next: {{title}}",
+      "allDone": "You're all set — that was the onboarding.",
+      "finish": "Finish"
+    },
+    "tours": {
+      "start": {
+        "name": "Start page",
+        "today": {
+          "title": "Today",
+          "body": "Your start page: what needs you (unread messages, athlete comments, flagged check-ins, invoices), today's appointments and check-ins, and the programs you worked on last."
+        },
+        "athletes": {
+          "title": "Your athletes",
+          "body": "Search and open any athlete straight from here."
+        },
+        "menu": {
+          "title": "The menu",
+          "body": "All areas: athletes, training programs, the libraries (parameters, Training Toolbox, exercises, sessions), billing and your coach profile."
+        },
+        "bell": {
+          "title": "Notifications",
+          "body": "Everything athletes send you: completed sessions, comments on exercises, anamnesis forms, check-in flags."
+        },
+        "messages": {
+          "title": "Messages",
+          "body": "Your chats with athletes — they write to you from the athlete app."
+        }
+      },
+      "parameters": {
+        "name": "Parameter Database",
+        "intro": {
+          "title": "Parameter Database",
+          "body": "Everything you test and track: strength, speed, endurance, mobility, body measures. Goals in the wizard, test days and athlete progress are all built on these parameters."
+        },
+        "list": {
+          "title": "Your parameters",
+          "body": "Grouped by category — sort, filter by category or search by name. Badges show parameters recorded per side (L / R) or measured in several ways."
+        },
+        "open": {
+          "title": "Open a parameter",
+          "body": "Click a row to see everything about it: unit and measures (e.g. time and pain, left / right), test instructions and a test video, which parameters it contributes to or is improved by, and which training methods develop it."
+        },
+        "add": {
+          "title": "Add a parameter",
+          "body": "Create your own tests. Link them to training methods — that's how the wizard knows which methods to suggest for a goal on this parameter."
+        },
+        "ai": {
+          "title": "AI assistant",
+          "body": "The AI can add parameters, set up links between them or connect methods for you — it sees the whole database."
+        },
+        "use": {
+          "title": "Where it's used",
+          "body": "Athlete profiles store values per parameter over time (Performance tab). In the wizard, goals and sub-goals are set on parameters, and test days measure them."
+        }
+      },
+      "toolbox": {
+        "name": "Training Toolbox",
+        "intro": {
+          "title": "Training Toolbox",
+          "body": "Your training methods — the \"how\" of training. Each method says what you prescribe when you use it."
+        },
+        "list": {
+          "title": "Methods",
+          "body": "Organized as category → sub-category, e.g. Lower Body Resistance Training → Strength. Filter by category or search."
+        },
+        "edit": {
+          "title": "A method's parameters",
+          "body": "Edit opens what you prescribe for this method: frequency, sets, reps, intensity, rest, tempo, organization … Numbers have units (e.g. %1RM, RPE), choices have options, and some values can be calculated (e.g. weight = %1RM × e1RM). Here you also mark which parameter is the frequency (periodization table) and which are the sets (rows of an exercise)."
+        },
+        "categories": {
+          "title": "Exercise categories",
+          "body": "The kinds of exercises a method uses (e.g. Squat, Hinge). In the periodization table a method can be split by these categories, each with its own values."
+        },
+        "templates": {
+          "title": "Programming templates",
+          "body": "Save typical progressions for a method (e.g. 4 weeks linear). In the wizard you load them into the periodization table with one click."
+        },
+        "add": {
+          "title": "Add a method",
+          "body": "Create your own methods — or copy an existing one to start from its parameters."
+        },
+        "use": {
+          "title": "Where it's used",
+          "body": "In the wizard you choose methods for a plan, decide when each one is active and fill in its parameters per microcycle in the periodization table. Those values flow to every exercise of the method."
+        }
+      },
+      "exercises": {
+        "name": "Exercise libraries",
+        "intro": {
+          "title": "Exercise libraries",
+          "body": "Your exercises, in as many libraries as you like (e.g. strength, plyometrics, rehab)."
+        },
+        "list": {
+          "title": "Libraries",
+          "body": "Each library is a table with your own columns: name, category, video, description, equipment …"
+        },
+        "open": {
+          "title": "Open a library",
+          "body": "Click a library to see its exercises. Add them one by one or import many at once from CSV / Excel; click an exercise to edit all its fields; drag columns into the order you like."
+        },
+        "circuits": {
+          "title": "Circuits",
+          "body": "Groups of exercises you build once and reuse in sessions."
+        },
+        "add": {
+          "title": "Add a library",
+          "body": "Start a new library — or duplicate one to adapt it."
+        },
+        "use": {
+          "title": "Where it's used",
+          "body": "In the wizard you pick exercises per method and mesocycle from these libraries; in the sessions they get their sets, reps and intensity from the periodization table. The athlete sees name, video and description in the app."
+        }
+      },
+      "athletes": {
+        "name": "Athletes",
+        "list": {
+          "title": "Your athletes",
+          "body": "All athletes, in groups if you like. Click one to open the profile; without a selection you see the group overview."
+        },
+        "new": {
+          "title": "Add an athlete",
+          "body": "Creates a profile: name, date of birth, sport … You can send an anamnesis form afterwards."
+        },
+        "tabs": {
+          "title": "The athlete profile",
+          "body": "Everything about one athlete: Profile and Anamnesis, Monitoring (daily check-in), Performance (test values over time), Calendar (assigned programs), Documents, Services (packages and invoices), Analysis, Chat and Settings."
+        },
+        "task": {
+          "title": "Your turn",
+          "body": "Add your first athlete with the + button above the list. The onboarding goes on once the athlete is there."
+        }
+      },
+      "invite": {
+        "name": "Athlete app",
+        "account": {
+          "title": "The athlete app",
+          "body": "Create App Account makes an invite link to send to the athlete. Once connected, they see their sessions, log them, check in daily and chat with you."
+        },
+        "task": {
+          "title": "Your turn",
+          "body": "Create the app account for one athlete and send them the link."
+        }
+      },
+      "programs": {
+        "name": "Training programs",
+        "list": {
+          "title": "Your programs",
+          "body": "All training programs: open one to keep planning, or copy one as a starting point."
+        },
+        "new": {
+          "title": "Create a program",
+          "body": "Click Create New Program. The wizard opens and a short tour shows you around — after that, the Guide explains every step."
+        }
+      },
+      "wizard": {
+        "name": "Wizard",
+        "intro": {
+          "title": "The wizard",
+          "body": "Here you build a program in 11 steps on three pages: Plan Setup, Mesocycle Planning and Microcycle Planning. Everything is saved automatically."
+        },
+        "progress": {
+          "title": "Where you are",
+          "body": "The step you're on and how far you've come on this page."
+        },
+        "guide": {
+          "title": "Guide",
+          "body": "Explains the current step: what you do, what it builds on and where its data goes. It opens by itself the first time you reach a step — after that, click here."
+        },
+        "menu": {
+          "title": "Jump to a step",
+          "body": "All steps of the three pages — jump anywhere. Going back never loses anything."
+        },
+        "next": {
+          "title": "Next",
+          "body": "Moves to the next step; at the end of a page it takes you on to the next page."
+        },
+        "ai": {
+          "title": "AI assistant",
+          "body": "Discuss your plan with the AI. It knows the athlete, the plan so far and your libraries — and can fill in steps for you."
+        }
+      },
+      "assign": {
+        "name": "Assign a program",
+        "calendar": {
+          "title": "Assign a program",
+          "body": "Click the day the program should start. Choose the program and which mesocycles / microcycles to assign, and review its tests and events. All dates shift to the start day you chose."
+        },
+        "after": {
+          "title": "After assigning",
+          "body": "The sessions appear in the calendar and in the athlete's app. Click a session to change it, copy and paste days or weeks, add tests and events. The Masterplanner shows the long view."
+        }
+      },
+      "ai": {
+        "name": "AI assistant",
+        "button": {
+          "title": "AI assistant",
+          "body": "The round button opens the AI on this page. Ask anything about training — it knows what's on the page and your libraries; in the wizard it can fill in steps for you. Try it: ask a question."
+        }
+      },
+      "documents": {
+        "name": "Knowledge base",
+        "area": {
+          "title": "Your knowledge base",
+          "body": "Upload studies, your own plans and notes, in folders. The AI draws on them when it answers — in the wizard and everywhere else."
         }
       }
     }

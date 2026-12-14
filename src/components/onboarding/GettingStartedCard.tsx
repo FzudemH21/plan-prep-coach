@@ -1,145 +1,126 @@
 /**
- * "Getting started" — the start page checklist for a new coach: how planning works, the libraries,
- * the first athlete and app invite, the first program and its assignment, plus a few extras.
- * Steps tick themselves off: from the coach's data (athletes, app accounts, programs, assignments,
- * documents) or when the page / feature was used (lib/onboarding). Hidden for good with "Hide", and
- * gone by itself once everything is done.
+ * "Getting started" on the start page: the onboarding's steps in three groups (get to know the
+ * app, your first plan, extras), each ticked off when done. "Start / Continue onboarding" turns on
+ * the onboarding mode, which leads through the steps one by one (OnboardingProvider); a click on a
+ * step shows just that step. "Hide" hides the card for good, "Start over" begins again. Gone by
+ * itself once everything is done.
  */
-import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  BarChart3, BookOpen, Check, CheckCircle2, ChevronRight, Circle, Copy, Dumbbell, FileUp, MessageSquare,
-  Rocket, Smartphone, UserPlus, Users, Wrench, X,
+  BarChart3, BookOpen, CheckCircle2, ChevronRight, Circle, Dumbbell, FileUp, GraduationCap, Home, MessageSquare,
+  MoreHorizontal, Rocket, RotateCcw, Smartphone, UserPlus, Users, Wrench, X,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { useCoachDocuments } from "@/hooks/useCoachDocuments";
-import { markOnboarding, setOnboardingDismissed, useOnboarding } from "@/lib/onboarding";
-import { PlanningOverviewDialog } from "./PlanningOverview";
+import { restartOnboarding, setOnboardingActive, setOnboardingDismissed } from "@/lib/onboarding";
+import { ITEMS, type ItemDef, type ItemId } from "./onboardingItems";
+import { useOnboardingProgress } from "./useOnboardingProgress";
+import { useOnboardingMode } from "./onboardingContext";
 
-interface Props {
-  /** The coach's data is loaded (otherwise steps would show as open for a moment) */
-  ready: boolean;
-  /** An athlete to open for the invite / assign steps (none: the athlete list) */
-  firstAthleteId: string | null;
-  hasAthlete: boolean;
-  hasAppAccount: boolean;
-  hasProgram: boolean;
-  hasAssignment: boolean;
-  onNewProgram: () => void;
-}
+const ICONS: Record<ItemId, ReactNode> = {
+  overview: <BookOpen />, start: <Home />, parameters: <BarChart3 />, toolbox: <Wrench />, exercises: <Dumbbell />,
+  athlete: <UserPlus />, invite: <Users />, program: <Rocket />, assign: <CheckCircle2 />,
+  ai: <MessageSquare />, document: <FileUp />, phone: <Smartphone />,
+};
 
-type ItemId = "overview" | "parameters" | "toolbox" | "exercises" | "athlete" | "invite" | "program" | "assign" | "ai" | "document" | "phone";
-
-interface Item { id: ItemId; icon: ReactNode; done: boolean; extra?: boolean; onClick: () => void }
-
-export function GettingStartedCard({ ready, firstAthleteId, hasAthlete, hasAppAccount, hasProgram, hasAssignment, onNewProgram }: Props) {
+export function GettingStartedCard() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const { state, loaded } = useOnboarding();
-  const { documents } = useCoachDocuments();
-  const [overviewOpen, setOverviewOpen] = useState(false);
-  const [phoneOpen, setPhoneOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const mode = useOnboardingMode();
+  const { ready, state, done, doneCount, total, active } = useOnboardingProgress();
 
-  const marked = (id: keyof typeof state.marks) => !!state.marks[id];
-  const openAthlete = (tab: string) => navigate("/athletes", firstAthleteId ? { state: { openAthleteId: firstAthleteId, defaultTab: tab } } : undefined);
+  if (!mode || !ready || state.dismissed || doneCount === total) return null;
 
-  const items: Item[] = [
-    { id: "overview", icon: <BookOpen />, done: marked("overview"), onClick: () => { setOverviewOpen(true); markOnboarding("overview"); } },
-    { id: "parameters", icon: <BarChart3 />, done: marked("parameters"), onClick: () => navigate("/templates/athleticism") },
-    { id: "toolbox", icon: <Wrench />, done: marked("toolbox"), onClick: () => navigate("/templates/toolbox") },
-    { id: "exercises", icon: <Dumbbell />, done: marked("exercises"), onClick: () => navigate("/templates/exercise-libraries") },
-    { id: "athlete", icon: <UserPlus />, done: hasAthlete, onClick: () => navigate("/athletes") },
-    { id: "invite", icon: <Users />, done: hasAppAccount, onClick: () => openAthlete("settings") },
-    { id: "program", icon: <Rocket />, done: hasProgram, onClick: onNewProgram },
-    { id: "assign", icon: <CheckCircle2 />, done: hasAssignment, onClick: () => openAthlete("calendar") },
-    { id: "ai", icon: <MessageSquare />, done: marked("ai"), extra: true, onClick: () => navigate("/templates/toolbox") },
-    { id: "document", icon: <FileUp />, done: documents.some(d => d.storagePath), extra: true, onClick: () => navigate("/coach-profile", { state: { tab: "documents" } }) },
-    { id: "phone", icon: <Smartphone />, done: marked("phone"), extra: true, onClick: () => setPhoneOpen(true) },
-  ];
-
-  const doneCount = items.filter(i => i.done).length;
-  if (!ready || !loaded || state.dismissed || doneCount === items.length) return null;
-
-  const phoneUrl = `${window.location.origin}/coach-mobile`;
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(phoneUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch { /* the link is shown to copy by hand */ }
+  const renderItem = (item: ItemDef) => {
+    const isDone = done[item.id];
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => mode.startItem(item.id)}
+        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-accent/60 transition-colors"
+      >
+        {isDone
+          ? <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+          : <Circle className="h-5 w-5 text-muted-foreground/50 shrink-0" />}
+        <span className={cn("w-7 h-7 rounded-full flex items-center justify-center shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5", isDone ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
+          {ICONS[item.id]}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className={cn("block text-sm truncate", isDone && "text-muted-foreground line-through")}>{t(`onboarding.items.${item.id}.title`)}</span>
+          {!isDone && <span className="block text-xs text-muted-foreground truncate">{t(`onboarding.items.${item.id}.meta`)}</span>}
+        </span>
+        <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+      </button>
+    );
   };
 
-  const renderItem = (item: Item) => (
-    <button
-      key={item.id}
-      type="button"
-      onClick={item.onClick}
-      className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-accent/60 transition-colors"
-    >
-      {item.done
-        ? <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
-        : <Circle className="h-5 w-5 text-muted-foreground/50 shrink-0" />}
-      <span className={cn("w-7 h-7 rounded-full flex items-center justify-center shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5", item.done ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
-        {item.icon}
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className={cn("block text-sm truncate", item.done && "text-muted-foreground line-through")}>{t(`onboarding.items.${item.id}.title`)}</span>
-        {!item.done && <span className="block text-xs text-muted-foreground truncate">{t(`onboarding.items.${item.id}.meta`)}</span>}
-      </span>
-      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-    </button>
+  const group = (g: ItemDef["group"]) => ITEMS.filter(i => i.group === g);
+  const groupLabel = (label: string) => (
+    <div className="px-4 pt-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
   );
 
   return (
-    <>
-      <Card>
-        <CardHeader className="space-y-2 pb-2">
-          <div className="flex items-center justify-between">
+    <Card>
+      <CardHeader className="space-y-3 pb-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="h-5 w-5 text-primary" />
             <CardTitle className="text-base">{t("onboarding.card.title")}</CardTitle>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-muted-foreground">{t("onboarding.card.progress", { done: doneCount, total: items.length })}</span>
-              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOnboardingDismissed(true)}>
-                <X className="h-3.5 w-3.5 mr-1" />
-                {t("onboarding.card.hide")}
+            <span className="text-xs text-muted-foreground">{t("onboarding.card.progress", { done: doneCount, total })}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            {active ? (
+              <Button variant="outline" size="sm" onClick={mode.leave}>
+                <X className="h-3.5 w-3.5 mr-1.5" />
+                {t("onboarding.mode.leave")}
               </Button>
-            </div>
+            ) : (
+              <Button size="sm" onClick={mode.enter}>
+                <GraduationCap className="h-3.5 w-3.5 mr-1.5" />
+                {doneCount > 0 ? t("onboarding.card.continue") : t("onboarding.card.start")}
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t("onboarding.card.title")}>
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => { restartOnboarding(); void setOnboardingActive(true); mode.startItem("overview"); }}>
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  {t("onboarding.card.restart")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { mode.leave(); setOnboardingDismissed(true); }}>
+                  <X className="h-4 w-4 mr-2" />
+                  {t("onboarding.card.hide")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          <Progress value={(doneCount / items.length) * 100} className="h-1.5" />
-        </CardHeader>
-        <CardContent className="p-0 pb-2">
-          <div className="grid lg:grid-cols-2 lg:divide-x">
-            <div className="divide-y">{items.filter(i => !i.extra).slice(0, 4).map(renderItem)}</div>
-            <div className="divide-y border-t lg:border-t-0">{items.filter(i => !i.extra).slice(4).map(renderItem)}</div>
+        </div>
+        <Progress value={(doneCount / total) * 100} className="h-1.5" />
+      </CardHeader>
+      <CardContent className="p-0 pb-2">
+        <div className="grid lg:grid-cols-2 lg:divide-x">
+          <div>
+            {groupLabel(t("onboarding.card.learn"))}
+            <div className="divide-y">{group("learn").map(renderItem)}</div>
           </div>
-          <div className="px-4 pt-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground border-t">{t("onboarding.card.extras")}</div>
-          <div className="grid lg:grid-cols-3">{items.filter(i => i.extra).map(renderItem)}</div>
-        </CardContent>
-      </Card>
-
-      <PlanningOverviewDialog open={overviewOpen} onOpenChange={setOverviewOpen} />
-
-      <Dialog open={phoneOpen} onOpenChange={setPhoneOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("onboarding.phone.title")}</DialogTitle>
-            <DialogDescription>{t("onboarding.phone.text")}</DialogDescription>
-          </DialogHeader>
-          <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
-            <span className="flex-1 min-w-0 truncate font-mono text-sm">{phoneUrl}</span>
-            <Button variant="outline" size="sm" onClick={copyLink}>
-              {copied ? <Check className="h-3.5 w-3.5 mr-1.5" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
-              {copied ? t("onboarding.phone.copied") : t("onboarding.phone.copy")}
-            </Button>
+          <div className="border-t lg:border-t-0">
+            {groupLabel(t("onboarding.card.do"))}
+            <div className="divide-y">{group("do").map(renderItem)}</div>
           </div>
-          <p className="text-xs text-muted-foreground">{t("onboarding.phone.tip")}</p>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+        <div className="border-t mt-1">
+          {groupLabel(t("onboarding.card.extras"))}
+          <div className="grid lg:grid-cols-3">{group("extra").map(renderItem)}</div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

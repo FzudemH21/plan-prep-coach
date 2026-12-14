@@ -228,7 +228,7 @@ const formatDuration = (program: ProgramSummary) => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={handleCreateNew}>
+          <Button onClick={handleCreateNew} data-tour="program-new">
             <Plus className="h-4 w-4 mr-2" />
             Create New Program
           </Button>
@@ -271,7 +271,7 @@ const formatDuration = (program: ProgramSummary) => {
 
       {/* Programs Table */}
       {sortedPrograms.length > 0 ? (
-        <Card>
+        <Card data-tour="program-list">
           <Table>
             <TableHeader>
               <TableRow>

@@ -1,19 +1,20 @@
 /**
- * onboarding — what a coach has already done of "Getting started" (start page checklist) and which
- * wizard steps' guide they have seen. Shared by the coach's devices in coach_settings ('onboarding');
- * this browser keeps a copy per user (localStorage `onboarding:<user id>`) so the checklist shows
- * at once and works without the table.
+ * onboarding — what a coach has already done of "Getting started" (start page checklist, guided
+ * tours) and which wizard steps' guide they have seen. Shared by the coach's devices in
+ * coach_settings ('onboarding'); this browser keeps a copy per user (localStorage
+ * `onboarding:<user id>`) so the checklist shows at once and works without the table.
  *
- * Marks only ever get added (a visit can't be undone); merging two copies keeps everything of both.
- * The two switches (checklist hidden, wizard guide opening by itself) take the coach's latest choice.
+ * Marks only ever get added; merging two copies keeps everything of both. "Restart" starts a new
+ * round (epoch + 1): the newer round replaces the older one on every device. Whether the onboarding
+ * mode is on (the bar that leads from step to step) is kept per device only.
  */
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { readCoachSetting, updateCoachSetting } from '@/lib/coachSettings';
 import { useAuth } from '@/hooks/useAuth';
 
-/** Steps that are done by visiting / using something (the others are read from the coach's data) */
-export type OnboardingMark = 'overview' | 'parameters' | 'toolbox' | 'exercises' | 'ai' | 'phone';
+/** Steps that are done by a tour / the overview / using something (the others come from the coach's data) */
+export type OnboardingMark = 'overview' | 'start' | 'parameters' | 'toolbox' | 'exercises' | 'wizard' | 'ai' | 'phone';
 
 export interface OnboardingState {
   /** When each step was first done ('yyyy-MM-dd') */
@@ -22,9 +23,8 @@ export interface OnboardingState {
   guideSeen: Record<string, true>;
   /** The start page checklist was hidden */
   dismissed?: boolean;
-  /** Whether the wizard guide opens by itself on a step not seen yet — the coach's own choice;
-   *  unset: while getting started (checklist not hidden). See guideOpensByItself. */
-  guideAuto?: boolean;
+  /** Round of the onboarding — "Restart" counts up and replaces the older round everywhere */
+  epoch?: number;
 }
 
 const SETTING_KEY = 'onboarding';
@@ -32,6 +32,7 @@ const CHANGED_EVENT = 'onboarding-changed';
 const EMPTY: OnboardingState = { marks: {}, guideSeen: {} };
 
 const lsKey = (uid: string) => `onboarding:${uid}`;
+const activeKey = (uid: string) => `onboarding-active:${uid}`;
 
 /** Any stored value (older, partial, broken) as a complete state */
 function normalize(value: unknown): OnboardingState {
@@ -41,16 +42,14 @@ function normalize(value: unknown): OnboardingState {
     marks: v.marks && typeof v.marks === 'object' ? { ...v.marks } : {},
     guideSeen: v.guideSeen && typeof v.guideSeen === 'object' ? { ...v.guideSeen } : {},
     ...(v.dismissed === true ? { dismissed: true } : {}),
-    ...(typeof v.guideAuto === 'boolean' ? { guideAuto: v.guideAuto } : {}),
+    ...(typeof v.epoch === 'number' && v.epoch > 0 ? { epoch: v.epoch } : {}),
   };
 }
 
-/** The wizard guide opens by itself on a step not seen yet */
-export const guideOpensByItself = (s: OnboardingState): boolean =>
-  s.guideAuto ?? !s.dismissed;
-
-/** Everything of both copies; for the switches "hidden" / "don't open" win */
+/** A newer round replaces an older one; in the same round everything of both (hidden wins) */
 function merge(a: OnboardingState, b: OnboardingState): OnboardingState {
+  const ea = a.epoch ?? 0; const eb = b.epoch ?? 0;
+  if (ea !== eb) return ea > eb ? a : b;
   const marks = { ...b.marks, ...a.marks };
   (Object.keys(b.marks) as OnboardingMark[]).forEach(k => {
     const x = a.marks[k]; const y = b.marks[k];
@@ -60,8 +59,7 @@ function merge(a: OnboardingState, b: OnboardingState): OnboardingState {
     marks,
     guideSeen: { ...a.guideSeen, ...b.guideSeen },
     ...(a.dismissed || b.dismissed ? { dismissed: true } : {}),
-    ...(a.guideAuto === false || b.guideAuto === false ? { guideAuto: false }
-      : a.guideAuto === true || b.guideAuto === true ? { guideAuto: true } : {}),
+    ...(ea > 0 ? { epoch: ea } : {}),
   };
 }
 
@@ -83,11 +81,13 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+type Mode = 'merge' | 'switch' | 'replace';
+
 /**
- * Changes the coach's onboarding state: here at once, then on the server (merged with what is
- * there, so another device's marks stay). `switches`: the change sets a switch — that choice wins.
+ * Changes the coach's onboarding state: here at once, then on the server. 'merge': added to what
+ * is there (another device's marks stay); 'switch': the "hidden" choice wins; 'replace': a restart.
  */
-async function update(change: (s: OnboardingState) => OnboardingState, switches = false): Promise<void> {
+async function update(change: (s: OnboardingState) => OnboardingState, mode: Mode = 'merge'): Promise<void> {
   const uid = await currentUid();
   if (!uid) return;
   const before = readLocal(uid);
@@ -95,16 +95,22 @@ async function update(change: (s: OnboardingState) => OnboardingState, switches 
   if (JSON.stringify(next) === JSON.stringify(before)) return; // nothing new — no write
   writeLocal(uid, next);
   await updateCoachSetting<OnboardingState>(SETTING_KEY, current => {
+    if (mode === 'replace') return next;
     const merged = merge(normalize(current), next);
-    if (!switches) return merged;
-    const { dismissed: _d, guideAuto: _g, ...rest } = merged;
-    return { ...rest, ...(next.dismissed ? { dismissed: true } : {}), ...(typeof next.guideAuto === 'boolean' ? { guideAuto: next.guideAuto } : {}) };
+    if (mode === 'merge') return merged;
+    const { dismissed: _d, ...rest } = merged;
+    return next.dismissed ? { ...rest, dismissed: true } : rest;
   });
 }
 
-/** A step done by visiting / using something (first time only) */
+/** A step done (first time only) */
 export function markOnboarding(mark: OnboardingMark): void {
   void update(s => (s.marks[mark] ? s : { ...s, marks: { ...s.marks, [mark]: today() } }));
+}
+
+/** Marks a step done when the component mounts (e.g. the phone app was opened) */
+export function useOnboardingMark(mark: OnboardingMark): void {
+  useEffect(() => { markOnboarding(mark); }, [mark]);
 }
 
 /** The guide of a wizard step was shown */
@@ -117,36 +123,43 @@ export function setOnboardingDismissed(dismissed: boolean): void {
   void update(s => {
     const { dismissed: _old, ...rest } = s;
     return dismissed ? { ...rest, dismissed: true } : rest;
-  }, true);
+  }, 'switch');
 }
 
-/** Whether the wizard guide opens by itself on a step not seen yet */
-export function setGuideAuto(auto: boolean): void {
-  void update(s => {
-    return { ...s, guideAuto: auto };
-  }, true);
+/** Starts the onboarding over: no step and no wizard guide seen (data steps like "first athlete" stay done) */
+export function restartOnboarding(): void {
+  void update(s => ({ marks: {}, guideSeen: {}, epoch: (s.epoch ?? 0) + 1 }), 'replace');
 }
 
-/** Marks a step done when the component mounts (e.g. a page was opened) */
-export function useOnboardingMark(mark: OnboardingMark): void {
-  useEffect(() => { markOnboarding(mark); }, [mark]);
+/** The onboarding mode (bar that leads from step to step) on this device */
+export async function setOnboardingActive(active: boolean): Promise<void> {
+  const uid = await currentUid();
+  if (!uid) return;
+  try {
+    if (active) localStorage.setItem(activeKey(uid), '1');
+    else localStorage.removeItem(activeKey(uid));
+  } catch { /* not remembered */ }
+  window.dispatchEvent(new CustomEvent(CHANGED_EVENT));
 }
 
 /**
  * The signed-in coach's onboarding state. `loaded`: the server copy was read (or couldn't be) —
- * until then the state is this browser's copy only.
+ * until then the state is this browser's copy only. `active`: onboarding mode on this device.
  */
-export function useOnboarding(): { state: OnboardingState; loaded: boolean } {
+export function useOnboarding(): { state: OnboardingState; loaded: boolean; active: boolean } {
   const { user } = useAuth();
   const uid = user?.id ?? null;
   const [state, setState] = useState<OnboardingState>(EMPTY);
+  const [active, setActive] = useState(false);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!uid) return;
     let cancelled = false;
+    const readActive = () => { try { return localStorage.getItem(activeKey(uid)) === '1'; } catch { return false; } };
     setState(readLocal(uid));
-    const onChange = () => setState(readLocal(uid));
+    setActive(readActive());
+    const onChange = () => { setState(readLocal(uid)); setActive(readActive()); };
     window.addEventListener(CHANGED_EVENT, onChange);
     readCoachSetting<OnboardingState>(SETTING_KEY).then(server => {
       if (cancelled) return;
@@ -158,5 +171,5 @@ export function useOnboarding(): { state: OnboardingState; loaded: boolean } {
     return () => { cancelled = true; window.removeEventListener(CHANGED_EVENT, onChange); };
   }, [uid]);
 
-  return { state, loaded: !!uid && loadedFor === uid };
+  return { state, loaded: !!uid && loadedFor === uid, active };
 }

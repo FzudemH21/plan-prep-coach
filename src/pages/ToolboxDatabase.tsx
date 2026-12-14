@@ -24,7 +24,6 @@ import { WizardAIAssistant, type ApplySuggestion } from "@/components/wizard/Wiz
 import { useGlobalAIContext } from "@/hooks/useGlobalAIContext";
 import { useCoachMemory } from "@/hooks/useCoachMemory";
 import { useRAGRetrieval } from "@/hooks/useRAGRetrieval";
-import { useOnboardingMark } from "@/lib/onboarding";
 
 interface SubCategoryData {
   category: string;
@@ -34,7 +33,6 @@ interface SubCategoryData {
 }
 
 export default function ToolboxDatabase() {
-  useOnboardingMark('toolbox'); // start page "Getting started"
   const navigate = useNavigate();
   const readOnly = useReadOnly('libraries');
   const { toast } = useToast();
@@ -471,7 +469,7 @@ export default function ToolboxDatabase() {
             if (!open) resetAddDialog();
           }}>
             <DialogTrigger asChild>
-              <Button>
+              <Button data-tour="toolbox-add">
                 <Plus className="h-4 w-4 mr-2" />
                 Add Training Method
               </Button>
@@ -520,7 +518,7 @@ export default function ToolboxDatabase() {
       </div>
 
       {/* Sub-Categories Table */}
-      <Card>
+      <Card data-tour="toolbox-list">
         <CardContent className="p-0">
           <TooltipProvider>
             <Table containerClassName="border rounded-lg max-h-[70vh]">
@@ -551,12 +549,12 @@ export default function ToolboxDatabase() {
                   </div>
                 </TableHead>
                 <TableHead className="w-1/6 sticky top-0 bg-background/95 backdrop-blur-sm z-10 border-b">Parameters</TableHead>
-                <TableHead className="w-1/6 sticky top-0 bg-background/95 backdrop-blur-sm z-10 border-b">Exercise Categories</TableHead>
+                <TableHead className="w-1/6 sticky top-0 bg-background/95 backdrop-blur-sm z-10 border-b" data-tour="toolbox-categories">Exercise Categories</TableHead>
                 <TableHead className="w-1/6 sticky top-0 bg-background/95 backdrop-blur-sm z-10 border-b">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {subCategoryData.map((item) => (
+              {subCategoryData.map((item, rowIndex) => (
                 <>
                   <TableRow key={item.key} className="border-b">
                     <TableCell className="font-medium">{item.category}</TableCell>
@@ -597,6 +595,7 @@ export default function ToolboxDatabase() {
                           size="sm"
                           onClick={() => handleOpenParameterDialog(item.category, item.subCategory)}
                           title={readOnly ? 'View Parameters' : 'Edit Parameters'}
+                          data-tour={rowIndex === 0 ? 'toolbox-edit' : undefined}
                         >
                           {readOnly ? <Eye className="h-4 w-4" /> : <Edit className="h-4 w-4" />}
                         </Button>
@@ -622,6 +621,7 @@ export default function ToolboxDatabase() {
                           variant="ghost"
                           size="sm"
                           title="Templates"
+                          data-tour={rowIndex === 0 ? 'toolbox-templates' : undefined}
                           onClick={() => setExpandedTemplatesKey(
                             expandedTemplatesKey === item.key ? null : item.key
                           )}

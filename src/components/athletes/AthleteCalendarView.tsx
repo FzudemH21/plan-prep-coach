@@ -3642,7 +3642,7 @@ export function AthleteCalendarView({ athlete, initialDate, autoOpenSession, onA
 
               {/* Week Rows */}
               <DragDropContext onDragStart={handleSessionDragStart} onDragEnd={handleSessionDragEnd}>
-                <div className="space-y-4">
+                <div className="space-y-4" data-tour="athlete-calendar">
                   {weeks.map((week, idx) => (
                     <AthleteCalendarWeekRow
                       key={`week-${idx}`}

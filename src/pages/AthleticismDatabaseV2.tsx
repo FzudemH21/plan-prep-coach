@@ -42,14 +42,12 @@ import { AddParameterDialogV2 } from '@/components/goals/AddParameterDialogV2';
 import { EditParameterDialogV2 } from '@/components/goals/EditParameterDialogV2';
 import { useReadOnly } from '@/hooks/useDataScope';
 import { ViewOnlyBadge } from '@/components/shared/ViewOnlyBadge';
-import { useOnboardingMark } from "@/lib/onboarding";
 
 type SortColumn = 'category' | 'parameter';
 type SortDirection = 'asc' | 'desc';
 
 
 export default function AthleticismDatabaseV2() {
-  useOnboardingMark('parameters'); // start page "Getting started"
   const { toast } = useToast();
   const readOnly = useReadOnly('libraries');
   const {
@@ -281,7 +279,7 @@ export default function AthleticismDatabaseV2() {
       <div className="container mx-auto px-4 py-4">
         <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-end">
           <div className="flex gap-2">
-            {!readOnly && <Button size="sm" onClick={() => setShowAddDialog(true)}>
+            {!readOnly && <Button size="sm" onClick={() => setShowAddDialog(true)} data-tour="param-add">
               <Plus className="h-4 w-4 mr-1" />
               Add Parameter
             </Button>}
@@ -291,7 +289,7 @@ export default function AthleticismDatabaseV2() {
 
       {/* Table */}
       <div className="container mx-auto px-4 pb-8">
-        <div className="border rounded-lg bg-card">
+        <div className="border rounded-lg bg-card" data-tour="param-list">
           <ScrollArea className="h-[calc(100vh-250px)]">
             <Table>
               <TableHeader>
@@ -424,11 +422,11 @@ export default function AthleticismDatabaseV2() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredParameters.map((parameter) => {
+                  filteredParameters.map((parameter, rowIndex) => {
                     const categoryLabel = PARAMETER_CATEGORIES.find((c) => c.value === parameter.category)?.label || parameter.category;
 
                     return (
-                      <TableRow key={parameter.id} className="cursor-pointer" onClick={() => setEditingParameter(parameter)}>
+                      <TableRow key={parameter.id} className="cursor-pointer" onClick={() => setEditingParameter(parameter)} data-tour={rowIndex === 0 ? 'param-row' : undefined}>
                         <TableCell>
                           {categoryLabel ? (
                             <Badge variant="secondary" className="text-xs">

@@ -13,7 +13,6 @@ import { useGlobalAIContext } from '@/hooks/useGlobalAIContext';
 import { useCoachMemory } from '@/hooks/useCoachMemory';
 import { useRAGRetrieval } from '@/hooks/useRAGRetrieval';
 import { CIRCUIT_LIBRARY_ID } from '@/contexts/CustomLibrariesContext';
-import { useOnboardingMark } from "@/lib/onboarding";
 
 // Convert library name to URL-safe slug
 const createSlug = (name: string): string => {
@@ -36,7 +35,6 @@ const findLibraryBySlug = (libraries: any[], slug: string) => {
 };
 
 export default function LibraryPage() {
-  useOnboardingMark('exercises'); // start page "Getting started"
   const { libraryName } = useParams<{ libraryName: string }>();
   const navigate = useNavigate();
   const readOnly = useReadOnly('libraries');

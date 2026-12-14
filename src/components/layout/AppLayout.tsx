@@ -17,6 +17,7 @@ import { useMyAthletes } from '@/hooks/useMyAthletes';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useCoachPhoneView } from '@/hooks/useCoachPhoneView';
 import { useBillingPreload } from '@/hooks/useBilling';
+import { OnboardingProvider } from '@/components/onboarding/OnboardingProvider';
 
 interface AppLayoutProps {
   children?: React.ReactNode;
@@ -51,6 +52,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const brandingLogo = orgBranding.logoBase64 || "";
 
   return (
+    <OnboardingProvider>
     <div className="h-screen w-full bg-background overflow-hidden flex flex-col">
       {/* Top Navigation Bar */}
       <header className="border-b bg-card shadow-sm">
@@ -61,6 +63,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               size="sm"
               onClick={() => setNavOpen(true)}
               className="h-9 w-9 p-0"
+              data-tour="app-menu"
             >
               <Menu className="h-5 w-5" />
             </Button>
@@ -83,7 +86,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
           <div className="flex items-center space-x-2">
               {/* Athlete activity: anamnesis forms, completed sessions, check-ins */}
-              <CoachActivityBell connections={connections} />
+              <span data-tour="app-bell" className="inline-flex"><CoachActivityBell connections={connections} /></span>
               {/* Messages */}
               <Button
                 variant="outline"
@@ -91,6 +94,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 className="relative h-9 w-9 p-0"
                 onClick={() => navigate('/messages')}
                 aria-label="Messages"
+                data-tour="app-messages"
               >
                 <MessageCircle className="h-4 w-4" />
                 {totalUnread > 0 && (
@@ -116,5 +120,6 @@ export function AppLayout({ children }: AppLayoutProps) {
       {/* Navigation Sidebar */}
       <NavigationSidebar open={navOpen} onOpenChange={setNavOpen} />
     </div>
+    </OnboardingProvider>
   );
 }
