@@ -14,8 +14,10 @@ import { useBiometricsMigration } from '@/hooks/useBiometricsMigration';
 import { useMonitoringSideSync } from '@/hooks/useMonitoringSideSync';
 import { useMyAthletes } from '@/hooks/useMyAthletes';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { useOnboardingMark } from "@/lib/onboarding";
 
 export function CoachMobileLayout() {
+  useOnboardingMark('phone'); // start page "Getting started"
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();

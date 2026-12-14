@@ -11,6 +11,7 @@ import { useCoachProfile } from "@/hooks/useCoachProfile";
 import { useSpeechInput } from "@/hooks/useSpeechInput";
 import { useAIChatContext, WIZARD_CHAT_ID } from "@/contexts/AIChatContext";
 import { useRAGRetrieval } from "@/hooks/useRAGRetrieval";
+import { markOnboarding } from "@/lib/onboarding";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1205,6 +1206,7 @@ export function WizardAIAssistant({
     if (!preset && isTranscribing) return;
     const text = (preset ?? inputRef.current).trim();
     if (!text) return;
+    markOnboarding('ai'); // start page "Getting started"
 
     const newMessages: Message[] = [...messagesRef.current, { role: "user" as const, content: text }];
     setChatMessages?.(resolvedChatId, newMessages);

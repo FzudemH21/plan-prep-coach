@@ -42,12 +42,14 @@ import { AddParameterDialogV2 } from '@/components/goals/AddParameterDialogV2';
 import { EditParameterDialogV2 } from '@/components/goals/EditParameterDialogV2';
 import { useReadOnly } from '@/hooks/useDataScope';
 import { ViewOnlyBadge } from '@/components/shared/ViewOnlyBadge';
+import { useOnboardingMark } from "@/lib/onboarding";
 
 type SortColumn = 'category' | 'parameter';
 type SortDirection = 'asc' | 'desc';
 
 
 export default function AthleticismDatabaseV2() {
+  useOnboardingMark('parameters'); // start page "Getting started"
   const { toast } = useToast();
   const readOnly = useReadOnly('libraries');
   const {

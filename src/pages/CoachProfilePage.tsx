@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { SUPPORTED_LANGUAGES } from "@/i18n";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -922,6 +922,8 @@ function SettingsTab() {
 
 export default function CoachProfilePage() {
   const { t } = useTranslation();
+  // A link can open a tab directly (start page "Getting started" → Documents)
+  const openTab = (useLocation().state as { tab?: string } | null)?.tab;
   return (
     <div className="h-full overflow-y-auto">
     <div className="max-w-2xl mx-auto space-y-6 py-6">
@@ -931,7 +933,7 @@ export default function CoachProfilePage() {
         {t('coachProfile.title')}
       </h1>
 
-      <Tabs defaultValue="profile">
+      <Tabs defaultValue={openTab ?? "profile"}>
         <TabsList className="mb-2">
           <TabsTrigger value="profile" className="flex items-center gap-1.5">
             <User className="h-3.5 w-3.5" />

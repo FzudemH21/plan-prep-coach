@@ -1064,5 +1064,296 @@
       },
       "legend": "Coaches see the athletes assigned to them and change their own programs, owners everything. Ticked: Programs = may change every program, Libraries = may change them, Health = may change health data, AI on."
     }
+  },
+  "onboarding": {
+    "card": {
+      "title": "Getting started",
+      "progress": "{{done}} of {{total}} done",
+      "hide": "Hide",
+      "extras": "Extras"
+    },
+    "items": {
+      "overview": {
+        "title": "See how planning works",
+        "meta": "Parameters, Training Toolbox, exercises and the wizard — how they connect"
+      },
+      "parameters": {
+        "title": "Look through your parameters",
+        "meta": "What you test and track — goals in the wizard are built on them"
+      },
+      "toolbox": {
+        "title": "Look through your Training Toolbox",
+        "meta": "Your training methods and what you prescribe for each"
+      },
+      "exercises": {
+        "title": "Look through your exercises",
+        "meta": "Exercise libraries — each exercise's category links it to methods"
+      },
+      "athlete": {
+        "title": "Add your first athlete",
+        "meta": "Athletes → New athlete"
+      },
+      "invite": {
+        "title": "Invite an athlete to the app",
+        "meta": "Athlete profile → Settings → Create App Account"
+      },
+      "program": {
+        "title": "Create your first training program",
+        "meta": "The Guide button in the wizard explains every step"
+      },
+      "assign": {
+        "title": "Assign a program to an athlete",
+        "meta": "Athlete profile → Calendar → click the start day"
+      },
+      "ai": {
+        "title": "Ask the AI assistant something",
+        "meta": "Round button at the bottom right — in the wizard, Parameters, Training Toolbox and the athlete calendar"
+      },
+      "document": {
+        "title": "Upload a document to your knowledge base",
+        "meta": "Coach Profile → Documents — the AI can draw on it"
+      },
+      "phone": {
+        "title": "Open the app on your phone",
+        "meta": "Same account, made for the phone"
+      }
+    },
+    "phone": {
+      "title": "Open the app on your phone",
+      "text": "Open this address in your phone's browser and sign in with the same account. The phone version opens by itself.",
+      "tip": "Tip: add it to your home screen (Share → Add to Home Screen) so it opens like an app.",
+      "copy": "Copy link",
+      "copied": "Copied"
+    },
+    "overview": {
+      "title": "How planning works",
+      "intro": "Plan Prep Coach plans training as a chain of decisions. You enter everything once — it flows down from the goals to every single set.",
+      "librariesTitle": "Your libraries",
+      "librariesText": "Set up once, used in every program.",
+      "libraries": [
+        {
+          "title": "Parameter Database",
+          "text": "What you test and track — e.g. Squat 1RM, 30 m sprint, VO2max. Athletes' values are stored over time. Parameters are linked to each other and to the methods that develop them."
+        },
+        {
+          "title": "Training Toolbox",
+          "text": "Your training methods (category → sub-category, e.g. Lower Body Resistance Training → Strength). For each method you set what you prescribe — frequency, sets, reps, intensity, rest and more — and which exercise categories it uses."
+        },
+        {
+          "title": "Exercise libraries",
+          "text": "Your exercises with video, description and a category (e.g. Squat). The category connects an exercise to the methods."
+        }
+      ],
+      "wizardTitle": "The wizard — one program, step by step",
+      "phases": [
+        {
+          "title": "Plan Setup",
+          "steps": [
+            {
+              "title": "Goals",
+              "text": "SMART goals on parameters, with the athlete's current values"
+            },
+            {
+              "title": "Sub-goals & tests",
+              "text": "contributing parameters, test dates, events"
+            },
+            {
+              "title": "Methods",
+              "text": "suggested from the goals' parameters, plus your own"
+            }
+          ]
+        },
+        {
+          "title": "Mesocycle Planning",
+          "steps": [
+            {
+              "title": "Structure",
+              "text": "mesocycles and microcycles of any length"
+            },
+            {
+              "title": "Daily intensities",
+              "text": "the load wave, Borg CR10 per day"
+            },
+            {
+              "title": "Methods per mesocycle",
+              "text": "each block's purpose and active methods"
+            },
+            {
+              "title": "Periodization table",
+              "text": "frequency, sets, reps, intensity … per method and microcycle"
+            },
+            {
+              "title": "Exercises",
+              "text": "per method and mesocycle"
+            }
+          ]
+        },
+        {
+          "title": "Microcycle Planning",
+          "steps": [
+            {
+              "title": "Training days",
+              "text": "methods onto days"
+            },
+            {
+              "title": "Sessions",
+              "text": "exercises with their values filled in automatically"
+            },
+            {
+              "title": "Training calendar",
+              "text": "the finished plan, day by day"
+            }
+          ]
+        }
+      ],
+      "result": "Assign the program to an athlete — their calendar and app show every session with exercises, sets, reps and intensities.",
+      "outro": "Change something higher up — e.g. the reps in the periodization table — and everything below follows. The AI assistant (round button, bottom right) knows your plan, athlete and libraries on every step and can fill in steps for you."
+    },
+    "guide": {
+      "button": "Guide",
+      "thisStep": "This step",
+      "bigPicture": "How it fits together",
+      "doHere": "What you do here",
+      "from": "Builds on",
+      "to": "Feeds into",
+      "ai": "Ask the AI, for example",
+      "auto": "Open by itself on each new step",
+      "steps": {
+        "macrocycle-1": {
+          "title": "Plan Setup & Goals",
+          "intro": "Every program starts with who it's for, how long it runs and what it should achieve.",
+          "do": [
+            "Choose the athlete — their latest test values from the Parameter Database load automatically.",
+            "Name the plan and pick start and end date in the calendar (days with a test or an event are framed).",
+            "Set SMART goals. Each goal is tied to a parameter (e.g. Squat 1RM 140 → 160 kg), so progress can be measured.",
+            "Optional: write the plan strategy — your reasoning in your own words; brainstorm it with the AI chat."
+          ],
+          "from": "Athlete Database (the athlete and their values) and Parameter Database (what a goal can measure).",
+          "to": "The goals decide which methods are suggested in step 3 and which tests are planned in step 2.",
+          "ai": "Suggest two SMART goals for a 12-week pre-season for this athlete."
+        },
+        "macrocycle-2": {
+          "title": "Sub-Goals & Testing",
+          "intro": "Break the goals into measurable sub-goals and decide when you test.",
+          "do": [
+            "Add sub-goals. Parameters that contribute to a goal (linked in the Parameter Database) are offered as derived sub-goals.",
+            "Set test dates so you measure progress during the plan, not only at the end.",
+            "Add events such as competitions or camps."
+          ],
+          "from": "The goals of step 1 and the links between parameters.",
+          "to": "Test dates and events become part of the program and, once it's assigned, of the athlete's calendar.",
+          "ai": "Which sub-goals support the squat goal, and when should we retest?"
+        },
+        "macrocycle-3": {
+          "title": "Training Methods",
+          "intro": "Choose how the goals will be trained.",
+          "do": [
+            "Methods linked to your goals' parameters are suggested — the links come from the Parameter Database.",
+            "Add more methods from the Training Toolbox and note why (rationale); it goes into the plan's explanation.",
+            "Only the methods chosen here are available in the following steps."
+          ],
+          "from": "Goals (steps 1–2), parameter → method links, methods of the Training Toolbox.",
+          "to": "Mesocycle Planning: when each method is active and how it is loaded.",
+          "ai": "Which methods fit a goal of more sprint speed, and why?"
+        },
+        "mesocycle-1": {
+          "title": "Mesocycle Setup",
+          "intro": "Split the plan's duration into blocks (mesocycles) and those into microcycles.",
+          "do": [
+            "Set the number of mesocycles and their microcycles.",
+            "A microcycle can last any number of days, and they can differ within a mesocycle (e.g. 7 + 7 + 7 + 5).",
+            "The days of all mesocycles must add up to the plan's duration — a warning shows when they don't."
+          ],
+          "from": "The plan duration (Plan Setup, step 1).",
+          "to": "Every later step works in this grid: intensities per day, values per microcycle, training days.",
+          "ai": "Split 16 weeks into three mesocycles with a deload in the last microcycle of each."
+        },
+        "mesocycle-2": {
+          "title": "Daily Training Intensity Planning",
+          "intro": "Plan the load wave: how hard each day should be.",
+          "do": [
+            "Set an intensity for every day on the Borg CR10 scale (0 = rest … 10 = maximal).",
+            "Shape waves across the microcycles — hard days, easy days, rest days.",
+            "Athletes rate their sessions on the same scale, so planned and actual load can be compared."
+          ],
+          "from": "The mesocycle and microcycle structure (step 1).",
+          "to": "The daily intensities show in the training calendar and in the athlete app.",
+          "ai": "Set a 3:1 loading pattern with Sundays off."
+        },
+        "mesocycle-3": {
+          "title": "Mesocycle Characterization",
+          "intro": "Give every mesocycle its purpose and decide which methods run in it.",
+          "do": [
+            "Describe what each mesocycle is for (e.g. general preparation, max strength, peaking).",
+            "Assign the methods from Plan Setup to the mesocycles — not every method has to run in every block.",
+            "Use the notes icon for your own notes on a mesocycle."
+          ],
+          "from": "The methods chosen in Plan Setup (step 3).",
+          "to": "Only the methods active in a mesocycle appear in its periodization table, exercise selection and training days.",
+          "ai": "Which methods should run in the first block and which later?"
+        },
+        "mesocycle-4": {
+          "title": "Method Periodization",
+          "intro": "The heart of the plan: for every method and microcycle you set what is prescribed.",
+          "do": [
+            "Fill in frequency, sets, reps and intensity per method and microcycle, plus the method's own parameters (rest, tempo, organization …). Which ones a method has is set in the Training Toolbox.",
+            "Load a programming template for a method to fill its row at once, or save your values as a new template.",
+            "Split a method by exercise category (e.g. Squat and Hinge) when they need different values.",
+            "You never type these values again: they flow down to the exercises and the training calendar."
+          ],
+          "from": "The active methods per mesocycle (step 3) and their parameters (Training Toolbox).",
+          "to": "Every exercise of a method gets these values automatically in the sessions — sets as rows, parameters as columns.",
+          "ai": "Periodize strength: three microcycles from 75 to 85 % 1RM, then a deload."
+        },
+        "mesocycle-5": {
+          "title": "Exercise Selection",
+          "intro": "Choose the exercises for each method and mesocycle.",
+          "do": [
+            "Pick the exercises for each method from your exercise libraries — a split method gets its exercises per category.",
+            "Create a new exercise right in the picker if it's missing.",
+            "The choice can change from mesocycle to mesocycle, e.g. more specific variations towards competition."
+          ],
+          "from": "The active methods (step 3) and your exercise libraries.",
+          "to": "Microcycle Planning: these exercises are ready to place in the sessions.",
+          "ai": "Pick two squat and two hinge variations for the strength block."
+        },
+        "microcycle-1": {
+          "title": "Method Distribution to Training Days",
+          "intro": "Decide on which days each method is trained.",
+          "do": [
+            "Drag methods onto the training days of a microcycle — several methods per session are fine.",
+            "The frequency indicator shows how often a method is planned in this microcycle (periodization table) and warns when you go over.",
+            "Copy a day, a microcycle or a whole mesocycle to save time — methods not active in the target are left out with a warning."
+          ],
+          "from": "The active methods with their frequency (periodization table) and the daily intensities.",
+          "to": "Each method placed on a day becomes part of that day's session.",
+          "ai": "Spread strength, speed and plyometrics over three days without two heavy days in a row."
+        },
+        "microcycle-2": {
+          "title": "Exercise Distribution",
+          "intro": "Build the sessions: which exercises, in which order.",
+          "do": [
+            "Drag exercises from your selection (Mesocycle Planning, step 5) into the sessions, or add them with +.",
+            "Sets, reps, intensity and the other values appear automatically from the periodization table.",
+            "Arrange sections (warm-up, main part, cool-down), build supersets and copy sessions."
+          ],
+          "from": "The exercise selection (Mesocycle Planning, step 5) and the periodization table (step 4).",
+          "to": "The training calendar and — once assigned — the athlete's sessions in the app.",
+          "ai": "Put the plyometrics before the strength work in each session."
+        },
+        "microcycle-3": {
+          "title": "Training Calendar",
+          "intro": "The finished plan, day by day.",
+          "do": [
+            "Check every day's sessions, intensities, tests and events.",
+            "Open a session to see its exercises and values.",
+            "Then assign the program: athlete profile → Calendar → click the start day → choose the program. Any start date works — all sessions shift with it."
+          ],
+          "from": "Everything before: structure, intensities, methods, exercises and their values.",
+          "to": "The athlete's calendar and app: sessions with exercises, sets, reps and intensities, plus the daily intensities.",
+          "ai": "Check the plan for weeks that are too heavy."
+        }
+      }
+    }
   }
 }

@@ -1064,5 +1064,296 @@
       },
       "legend": "Coaches sehen die ihnen zugewiesenen Athleten und ändern ihre eigenen Programme, Owner alles. Angehakt: Programme = darf alle Programme ändern, Bibliotheken = darf sie ändern, Gesundheit = darf Gesundheitsdaten ändern, KI an."
     }
+  },
+  "onboarding": {
+    "card": {
+      "title": "Erste Schritte",
+      "progress": "{{done}} von {{total}} erledigt",
+      "hide": "Ausblenden",
+      "extras": "Extras"
+    },
+    "items": {
+      "overview": {
+        "title": "So funktioniert die Planung",
+        "meta": "Parameter, Training Toolbox, Übungen und der Wizard — wie alles zusammenhängt"
+      },
+      "parameters": {
+        "title": "Deine Parameter ansehen",
+        "meta": "Was du testest und verfolgst — die Ziele im Wizard bauen darauf auf"
+      },
+      "toolbox": {
+        "title": "Deine Training Toolbox ansehen",
+        "meta": "Deine Trainingsmethoden und was du für jede vorgibst"
+      },
+      "exercises": {
+        "title": "Deine Übungen ansehen",
+        "meta": "Übungsbibliotheken — die Kategorie einer Übung verbindet sie mit den Methoden"
+      },
+      "athlete": {
+        "title": "Ersten Athleten anlegen",
+        "meta": "Athleten → Neuer Athlet"
+      },
+      "invite": {
+        "title": "Einen Athleten in die App einladen",
+        "meta": "Athletenprofil → Einstellungen → Create App Account"
+      },
+      "program": {
+        "title": "Erstes Trainingsprogramm erstellen",
+        "meta": "Der Button „Anleitung“ im Wizard erklärt jeden Schritt"
+      },
+      "assign": {
+        "title": "Ein Programm einem Athleten zuweisen",
+        "meta": "Athletenprofil → Kalender → auf den Starttag klicken"
+      },
+      "ai": {
+        "title": "Dem KI-Assistenten eine Frage stellen",
+        "meta": "Runder Button unten rechts — im Wizard, in Parametern, Training Toolbox und im Athletenkalender"
+      },
+      "document": {
+        "title": "Ein Dokument in deine Wissensbasis hochladen",
+        "meta": "Coach-Profil → Dokumente — die KI kann darauf zurückgreifen"
+      },
+      "phone": {
+        "title": "Die App auf dem Handy öffnen",
+        "meta": "Gleiches Konto, fürs Handy gemacht"
+      }
+    },
+    "phone": {
+      "title": "Die App auf dem Handy öffnen",
+      "text": "Öffne diese Adresse im Browser deines Handys und melde dich mit demselben Konto an. Die Handy-Version öffnet sich von selbst.",
+      "tip": "Tipp: Zum Home-Bildschirm hinzufügen (Teilen → Zum Home-Bildschirm), dann öffnet sie sich wie eine App.",
+      "copy": "Link kopieren",
+      "copied": "Kopiert"
+    },
+    "overview": {
+      "title": "So funktioniert die Planung",
+      "intro": "Plan Prep Coach plant Training als Kette von Entscheidungen. Du gibst alles nur einmal ein — es fließt von den Zielen bis zu jedem einzelnen Satz nach unten.",
+      "librariesTitle": "Deine Bibliotheken",
+      "librariesText": "Einmal eingerichtet, in jedem Programm genutzt.",
+      "libraries": [
+        {
+          "title": "Parameter-Datenbank",
+          "text": "Was du testest und verfolgst — z. B. Kniebeuge 1RM, 30-m-Sprint, VO2max. Die Werte der Athleten werden über die Zeit gespeichert. Parameter sind untereinander und mit den Methoden verknüpft, die sie entwickeln."
+        },
+        {
+          "title": "Training Toolbox",
+          "text": "Deine Trainingsmethoden (Kategorie → Unterkategorie, z. B. Lower Body Resistance Training → Strength). Für jede Methode legst du fest, was du vorgibst — Häufigkeit, Sätze, Wiederholungen, Intensität, Pausen und mehr — und welche Übungskategorien sie nutzt."
+        },
+        {
+          "title": "Übungsbibliotheken",
+          "text": "Deine Übungen mit Video, Beschreibung und einer Kategorie (z. B. Squat). Die Kategorie verbindet eine Übung mit den Methoden."
+        }
+      ],
+      "wizardTitle": "Der Wizard — ein Programm, Schritt für Schritt",
+      "phases": [
+        {
+          "title": "Planaufbau",
+          "steps": [
+            {
+              "title": "Ziele",
+              "text": "SMART-Ziele auf Parametern, mit den aktuellen Werten des Athleten"
+            },
+            {
+              "title": "Teilziele & Tests",
+              "text": "beitragende Parameter, Testtermine, Events"
+            },
+            {
+              "title": "Methoden",
+              "text": "vorgeschlagen aus den Parametern der Ziele, plus deine eigenen"
+            }
+          ]
+        },
+        {
+          "title": "Mesozyklus-Planung",
+          "steps": [
+            {
+              "title": "Struktur",
+              "text": "Meso- und Mikrozyklen beliebiger Länge"
+            },
+            {
+              "title": "Tagesintensitäten",
+              "text": "die Belastungswelle, Borg CR10 pro Tag"
+            },
+            {
+              "title": "Methoden pro Mesozyklus",
+              "text": "Zweck und aktive Methoden jedes Blocks"
+            },
+            {
+              "title": "Periodisierungstabelle",
+              "text": "Häufigkeit, Sätze, Wiederholungen, Intensität … pro Methode und Mikrozyklus"
+            },
+            {
+              "title": "Übungen",
+              "text": "pro Methode und Mesozyklus"
+            }
+          ]
+        },
+        {
+          "title": "Mikrozyklus-Planung",
+          "steps": [
+            {
+              "title": "Trainingstage",
+              "text": "Methoden auf die Tage verteilen"
+            },
+            {
+              "title": "Einheiten",
+              "text": "Übungen, deren Werte automatisch ausgefüllt werden"
+            },
+            {
+              "title": "Trainingskalender",
+              "text": "der fertige Plan, Tag für Tag"
+            }
+          ]
+        }
+      ],
+      "result": "Weise das Programm einem Athleten zu — sein Kalender und seine App zeigen jede Einheit mit Übungen, Sätzen, Wiederholungen und Intensitäten.",
+      "outro": "Änderst du etwas weiter oben — z. B. die Wiederholungen in der Periodisierungstabelle —, folgt alles darunter. Der KI-Assistent (runder Button unten rechts) kennt in jedem Schritt deinen Plan, den Athleten und deine Bibliotheken und kann Schritte für dich ausfüllen."
+    },
+    "guide": {
+      "button": "Anleitung",
+      "thisStep": "Dieser Schritt",
+      "bigPicture": "Wie alles zusammenhängt",
+      "doHere": "Was du hier machst",
+      "from": "Baut auf",
+      "to": "Fließt in",
+      "ai": "Frag die KI, zum Beispiel",
+      "auto": "Bei jedem neuen Schritt von selbst öffnen",
+      "steps": {
+        "macrocycle-1": {
+          "title": "Planaufbau & Ziele",
+          "intro": "Jedes Programm beginnt damit, für wen es ist, wie lange es läuft und was es erreichen soll.",
+          "do": [
+            "Wähle den Athleten — seine letzten Testwerte aus der Parameter-Datenbank werden automatisch geladen.",
+            "Gib dem Plan einen Namen und wähle Start- und Enddatum im Kalender (Tage mit Test oder Event sind umrahmt).",
+            "Setze SMART-Ziele. Jedes Ziel hängt an einem Parameter (z. B. Kniebeuge 1RM 140 → 160 kg), damit der Fortschritt messbar ist.",
+            "Optional: Schreib die Planstrategie — deine Überlegungen in eigenen Worten; im KI-Chat kannst du sie durchdenken."
+          ],
+          "from": "Athleten-Datenbank (der Athlet und seine Werte) und Parameter-Datenbank (was ein Ziel messen kann).",
+          "to": "Die Ziele bestimmen, welche Methoden in Schritt 3 vorgeschlagen und welche Tests in Schritt 2 geplant werden.",
+          "ai": "Schlag zwei SMART-Ziele für eine 12-wöchige Vorbereitung dieses Athleten vor."
+        },
+        "macrocycle-2": {
+          "title": "Teilziele & Tests",
+          "intro": "Teile die Ziele in messbare Teilziele auf und lege fest, wann du testest.",
+          "do": [
+            "Füge Teilziele hinzu. Parameter, die zu einem Ziel beitragen (verknüpft in der Parameter-Datenbank), werden als abgeleitete Teilziele angeboten.",
+            "Lege Testtermine fest, damit du den Fortschritt während des Plans misst, nicht erst am Ende.",
+            "Füge Events wie Wettkämpfe oder Trainingslager hinzu."
+          ],
+          "from": "Die Ziele aus Schritt 1 und die Verknüpfungen zwischen Parametern.",
+          "to": "Testtermine und Events werden Teil des Programms und nach der Zuweisung Teil des Athletenkalenders.",
+          "ai": "Welche Teilziele unterstützen das Kniebeuge-Ziel, und wann sollten wir erneut testen?"
+        },
+        "macrocycle-3": {
+          "title": "Trainingsmethoden",
+          "intro": "Wähle, wie die Ziele trainiert werden.",
+          "do": [
+            "Methoden, die mit den Parametern deiner Ziele verknüpft sind, werden vorgeschlagen — die Verknüpfungen kommen aus der Parameter-Datenbank.",
+            "Füge weitere Methoden aus der Training Toolbox hinzu und notiere, warum (Begründung); sie fließt in die Erklärung des Plans ein.",
+            "Nur die hier gewählten Methoden stehen in den folgenden Schritten zur Verfügung."
+          ],
+          "from": "Ziele (Schritte 1–2), Verknüpfungen Parameter → Methode, Methoden der Training Toolbox.",
+          "to": "Mesozyklus-Planung: wann jede Methode aktiv ist und wie sie belastet wird.",
+          "ai": "Welche Methoden passen zum Ziel, schneller zu sprinten, und warum?"
+        },
+        "mesocycle-1": {
+          "title": "Mesozyklus-Aufbau",
+          "intro": "Teile die Dauer des Plans in Blöcke (Mesozyklen) und diese in Mikrozyklen.",
+          "do": [
+            "Lege die Anzahl der Mesozyklen und ihrer Mikrozyklen fest.",
+            "Ein Mikrozyklus kann beliebig viele Tage dauern, auch unterschiedlich innerhalb eines Mesozyklus (z. B. 7 + 7 + 7 + 5).",
+            "Die Tage aller Mesozyklen müssen zusammen die Dauer des Plans ergeben — sonst erscheint eine Warnung."
+          ],
+          "from": "Die Plandauer (Planaufbau, Schritt 1).",
+          "to": "Jeder weitere Schritt arbeitet in diesem Raster: Intensitäten pro Tag, Werte pro Mikrozyklus, Trainingstage.",
+          "ai": "Teile 16 Wochen in drei Mesozyklen mit einem Deload im letzten Mikrozyklus jedes Blocks."
+        },
+        "mesocycle-2": {
+          "title": "Planung der Tagesintensität",
+          "intro": "Plane die Belastungswelle: wie hart jeder Tag sein soll.",
+          "do": [
+            "Lege für jeden Tag eine Intensität auf der Borg-CR10-Skala fest (0 = Ruhe … 10 = maximal).",
+            "Forme Wellen über die Mikrozyklen — harte Tage, leichte Tage, Ruhetage.",
+            "Athleten bewerten ihre Einheiten auf derselben Skala, so lassen sich geplante und tatsächliche Belastung vergleichen."
+          ],
+          "from": "Die Struktur aus Meso- und Mikrozyklen (Schritt 1).",
+          "to": "Die Tagesintensitäten erscheinen im Trainingskalender und in der Athleten-App.",
+          "ai": "Setz ein 3:1-Belastungsmuster mit freien Sonntagen."
+        },
+        "mesocycle-3": {
+          "title": "Charakterisierung der Mesozyklen",
+          "intro": "Gib jedem Mesozyklus seinen Zweck und lege fest, welche Methoden darin laufen.",
+          "do": [
+            "Beschreibe, wofür jeder Mesozyklus da ist (z. B. allgemeine Vorbereitung, Maximalkraft, Peaking).",
+            "Ordne die Methoden aus dem Planaufbau den Mesozyklen zu — nicht jede Methode muss in jedem Block laufen.",
+            "Über das Notiz-Symbol schreibst du eigene Notizen zu einem Mesozyklus."
+          ],
+          "from": "Die im Planaufbau gewählten Methoden (Schritt 3).",
+          "to": "Nur die in einem Mesozyklus aktiven Methoden erscheinen in seiner Periodisierungstabelle, Übungsauswahl und seinen Trainingstagen.",
+          "ai": "Welche Methoden sollten im ersten Block laufen und welche später?"
+        },
+        "mesocycle-4": {
+          "title": "Periodisierung der Methoden",
+          "intro": "Das Herzstück des Plans: Für jede Methode und jeden Mikrozyklus legst du fest, was vorgegeben wird.",
+          "do": [
+            "Trage Häufigkeit, Sätze, Wiederholungen und Intensität pro Methode und Mikrozyklus ein, dazu die eigenen Parameter der Methode (Pause, Tempo, Organisation …). Welche eine Methode hat, legst du in der Training Toolbox fest.",
+            "Lade eine Programmiervorlage für eine Methode, um ihre Zeile auf einmal zu füllen, oder speichere deine Werte als neue Vorlage.",
+            "Teile eine Methode nach Übungskategorie auf (z. B. Squat und Hinge), wenn sie unterschiedliche Werte brauchen.",
+            "Diese Werte tippst du nie wieder ein: Sie fließen zu den Übungen und in den Trainingskalender."
+          ],
+          "from": "Die aktiven Methoden pro Mesozyklus (Schritt 3) und ihre Parameter (Training Toolbox).",
+          "to": "Jede Übung einer Methode bekommt diese Werte in den Einheiten automatisch — Sätze als Zeilen, Parameter als Spalten.",
+          "ai": "Periodisiere Kraft: drei Mikrozyklen von 75 auf 85 % 1RM, dann ein Deload."
+        },
+        "mesocycle-5": {
+          "title": "Übungsauswahl",
+          "intro": "Wähle die Übungen für jede Methode und jeden Mesozyklus.",
+          "do": [
+            "Wähle die Übungen für jede Methode aus deinen Übungsbibliotheken — eine aufgeteilte Methode bekommt ihre Übungen pro Kategorie.",
+            "Fehlt eine Übung, lege sie direkt in der Auswahl an.",
+            "Die Auswahl kann sich von Mesozyklus zu Mesozyklus ändern, z. B. spezifischere Varianten Richtung Wettkampf."
+          ],
+          "from": "Die aktiven Methoden (Schritt 3) und deine Übungsbibliotheken.",
+          "to": "Mikrozyklus-Planung: Diese Übungen stehen bereit, um sie in die Einheiten zu setzen.",
+          "ai": "Wähle zwei Squat- und zwei Hinge-Varianten für den Kraftblock."
+        },
+        "microcycle-1": {
+          "title": "Methoden auf Trainingstage verteilen",
+          "intro": "Lege fest, an welchen Tagen jede Methode trainiert wird.",
+          "do": [
+            "Zieh Methoden auf die Trainingstage eines Mikrozyklus — mehrere Methoden pro Einheit sind möglich.",
+            "Die Häufigkeitsanzeige zeigt, wie oft eine Methode in diesem Mikrozyklus geplant ist (Periodisierungstabelle), und warnt, wenn du darüber liegst.",
+            "Kopiere einen Tag, einen Mikrozyklus oder einen ganzen Mesozyklus, um Zeit zu sparen — Methoden, die im Ziel nicht aktiv sind, werden mit Hinweis ausgelassen."
+          ],
+          "from": "Die aktiven Methoden mit ihrer Häufigkeit (Periodisierungstabelle) und die Tagesintensitäten.",
+          "to": "Jede Methode auf einem Tag wird Teil der Einheit dieses Tages.",
+          "ai": "Verteile Kraft, Schnelligkeit und Plyometrie auf drei Tage, ohne zwei harte Tage hintereinander."
+        },
+        "microcycle-2": {
+          "title": "Übungsverteilung",
+          "intro": "Baue die Einheiten: welche Übungen, in welcher Reihenfolge.",
+          "do": [
+            "Zieh Übungen aus deiner Auswahl (Mesozyklus-Planung, Schritt 5) in die Einheiten oder füge sie mit + hinzu.",
+            "Sätze, Wiederholungen, Intensität und die übrigen Werte erscheinen automatisch aus der Periodisierungstabelle.",
+            "Ordne Abschnitte (Aufwärmen, Hauptteil, Cool-down), baue Supersätze und kopiere Einheiten."
+          ],
+          "from": "Die Übungsauswahl (Mesozyklus-Planung, Schritt 5) und die Periodisierungstabelle (Schritt 4).",
+          "to": "Der Trainingskalender und — nach der Zuweisung — die Einheiten des Athleten in der App.",
+          "ai": "Setz die Plyometrie in jeder Einheit vor das Krafttraining."
+        },
+        "microcycle-3": {
+          "title": "Trainingskalender",
+          "intro": "Der fertige Plan, Tag für Tag.",
+          "do": [
+            "Prüfe die Einheiten, Intensitäten, Tests und Events jedes Tages.",
+            "Öffne eine Einheit, um ihre Übungen und Werte zu sehen.",
+            "Dann weise das Programm zu: Athletenprofil → Kalender → auf den Starttag klicken → Programm wählen. Jedes Startdatum geht — alle Einheiten verschieben sich mit."
+          ],
+          "from": "Alles davor: Struktur, Intensitäten, Methoden, Übungen und ihre Werte.",
+          "to": "Kalender und App des Athleten: Einheiten mit Übungen, Sätzen, Wiederholungen und Intensitäten, dazu die Tagesintensitäten.",
+          "ai": "Prüf den Plan auf Wochen, die zu hart sind."
+        }
+      }
+    }
   }
 }

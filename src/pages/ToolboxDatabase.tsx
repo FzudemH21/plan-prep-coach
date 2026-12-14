@@ -24,6 +24,7 @@ import { WizardAIAssistant, type ApplySuggestion } from "@/components/wizard/Wiz
 import { useGlobalAIContext } from "@/hooks/useGlobalAIContext";
 import { useCoachMemory } from "@/hooks/useCoachMemory";
 import { useRAGRetrieval } from "@/hooks/useRAGRetrieval";
+import { useOnboardingMark } from "@/lib/onboarding";
 
 interface SubCategoryData {
   category: string;
@@ -33,6 +34,7 @@ interface SubCategoryData {
 }
 
 export default function ToolboxDatabase() {
+  useOnboardingMark('toolbox'); // start page "Getting started"
   const navigate = useNavigate();
   const readOnly = useReadOnly('libraries');
   const { toast } = useToast();

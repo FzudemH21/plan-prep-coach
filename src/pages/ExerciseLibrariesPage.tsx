@@ -35,8 +35,10 @@ import { useToast } from "@/hooks/use-toast";
 import { useReadOnly } from "@/hooks/useDataScope";
 import { ViewOnlyBadge } from "@/components/shared/ViewOnlyBadge";
 import { exerciseLibrariesOnly } from "@/contexts/CustomLibrariesContext";
+import { useOnboardingMark } from "@/lib/onboarding";
 
 export default function ExerciseLibrariesPage() {
+  useOnboardingMark('exercises'); // start page "Getting started"
   const navigate = useNavigate();
   const readOnly = useReadOnly('libraries');
   const [isAddLibraryDialogOpen, setIsAddLibraryDialogOpen] = useState(false);

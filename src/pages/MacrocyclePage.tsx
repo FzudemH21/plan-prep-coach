@@ -62,6 +62,7 @@ import { useWizardData } from "@/contexts/WizardDataContext";
 import { usePersistentSet } from '@/hooks/usePersistentState';
 import { usePlannerProgram } from "@/hooks/useProgramAccess";
 import { AthleteGlimpseButton } from "@/components/athletes/AthleteGlimpse";
+import { WizardGuideButton } from "@/components/onboarding/WizardGuide";
 
 // Type for manually added methods with rationale
 interface ManuallyAddedMethod {
@@ -2923,6 +2924,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
             <AutoSaveIndicator status={autoSaveStatus} />
             <SaveProgramButton />
             <AthleteGlimpseButton athleteId={selectedAthleteId} />
+            <WizardGuideButton page="macrocycle" step={currentStep} />
             <ResourcesButton />
             <PlanningNavigationMenu currentPage="macrocycle" currentPageStep={currentStep} onChangeCurrentPageStep={setCurrentStep} />
           </div>
@@ -3306,6 +3308,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
             <AutoSaveIndicator status={autoSaveStatus} />
             <SaveProgramButton />
             <AthleteGlimpseButton athleteId={selectedAthleteId} />
+            <WizardGuideButton page="macrocycle" step={currentStep} />
             <ResourcesButton />
             <PlanningNavigationMenu currentPage="macrocycle" currentPageStep={currentStep} onChangeCurrentPageStep={setCurrentStep} />
           </div>

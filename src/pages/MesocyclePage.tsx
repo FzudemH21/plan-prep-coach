@@ -75,6 +75,7 @@ import { useAnamnesisAIContext } from '@/hooks/useAnamnesisAIContext';
 import { usePersistentSet } from '@/hooks/usePersistentState';
 import { usePlannerProgram } from "@/hooks/useProgramAccess";
 import { AthleteGlimpseButton } from "@/components/athletes/AthleteGlimpse";
+import { WizardGuideButton } from "@/components/onboarding/WizardGuide";
 
 /** Width of one session's cell in a split microcycle (periodization table) */
 const SESSION_CELL_WIDTH = 120;
@@ -5835,6 +5836,7 @@ export default function MesocyclePage() {
             <AutoSaveIndicator status={autoSaveStatus} />
             <SaveProgramButton />
             <AthleteGlimpseButton athleteId={macrocycleData?.selectedAthleteId} />
+            <WizardGuideButton page="mesocycle" step={currentStep} />
             <ResourcesButton />
             <PlanningNavigationMenu currentPage="mesocycle" currentPageStep={currentStep} onChangeCurrentPageStep={setCurrentStep} />
           </div>

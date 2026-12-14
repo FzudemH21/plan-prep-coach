@@ -34,6 +34,7 @@ import { getAthleteDisplayName } from "@/types/athlete";
 import { endsWithoutFollowing, formatDate, formatMoney, invoiceStatus, livePackages, todayStr } from "@/utils/billing";
 import { useWizardData } from "@/contexts/WizardDataContext";
 import { useAIChatContext } from "@/contexts/AIChatContext";
+import { GettingStartedCard } from "@/components/onboarding/GettingStartedCard";
 
 /** Athlete notifications shown here before "… more in the notifications" */
 const MAX_NOTIFICATIONS = 6;
@@ -116,11 +117,11 @@ export default function HomePage() {
   const dateLocale = i18n.language?.startsWith("de") ? deLocale : undefined;
   const today = todayStr();
 
-  const { getRecentPrograms, loadProgramIntoSession, clearSession } = useTrainingPrograms();
-  const { athletes } = useAthletes();
+  const { programs, isLoading: programsLoading, getRecentPrograms, loadProgramIntoSession, clearSession } = useTrainingPrograms();
+  const { athletes, calendarAssignments, isLoading: athletesLoading } = useAthletes();
   const { loadWizardSession, resetWizardSession } = useWizardData();
   const aiChat = useAIChatContext();
-  const { connections } = useAthleteConnections();
+  const { connections, loading: connectionsLoading } = useAthleteConnections();
   // Several coaches: only this coach's athletes (as the bell and the chat badges)
   const { isMine } = useMyAthletes();
 
@@ -253,6 +254,16 @@ export default function HomePage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t("home.today")}</h1>
         <p className="text-sm text-muted-foreground">{format(new Date(), "EEEE, d MMMM yyyy", { locale: dateLocale })}</p>
       </div>
+
+      <GettingStartedCard
+        ready={!programsLoading && !athletesLoading && !connectionsLoading}
+        firstAthleteId={athletes.find(a => !a.isArchived && isMine(a.id))?.id ?? null}
+        hasAthlete={athletes.some(a => !a.isArchived)}
+        hasAppAccount={connections.length > 0}
+        hasProgram={programs.length > 0}
+        hasAssignment={calendarAssignments.length > 0}
+        onNewProgram={newProgram}
+      />
 
       {/* Needs your attention */}
       {attentionCount > 0 ? (

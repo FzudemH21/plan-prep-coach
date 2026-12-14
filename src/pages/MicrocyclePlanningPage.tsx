@@ -55,6 +55,7 @@ import { SaveToLibraryDialog } from '@/components/session-library/SaveToLibraryD
 import { syncCircuitPlacements } from '@/utils/circuitLibrarySync';
 import { usePlannerProgram } from "@/hooks/useProgramAccess";
 import { AthleteGlimpseButton } from "@/components/athletes/AthleteGlimpse";
+import { WizardGuideButton } from "@/components/onboarding/WizardGuide";
 
 // Using ExerciseDistribution, SessionSection, and SupersetMapping from types file
 
@@ -5513,6 +5514,7 @@ Exception: if the coach's request already specifies a section (e.g. "put RDL in 
             <AutoSaveIndicator status={autoSaveStatus} />
             <SaveProgramButton />
             <AthleteGlimpseButton athleteId={selectedAthleteId} />
+            <WizardGuideButton page="microcycle" step={currentStep} />
             <ResourcesButton />
             <PlanningNavigationMenu currentPage="microcycle" currentPageStep={currentStep} onChangeCurrentPageStep={setCurrentStep} />
           </div>
