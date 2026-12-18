@@ -402,11 +402,13 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                   ))}
                   {activePrices.length > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={() => addItem()}>Custom service</DropdownMenuItem>
-                  {!discount && items.length > 0 && (
-                    <DropdownMenuItem onClick={() => editDiscount({ type: 'percent', value: 0 })}>Discount</DropdownMenuItem>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
+              {!discount && items.length > 0 && (
+                <Button variant="ghost" size="sm" className="gap-1.5 mr-auto ml-1 text-muted-foreground" onClick={() => editDiscount({ type: 'percent', value: 0 })}>
+                  <Plus className="h-3.5 w-3.5" />Add discount
+                </Button>
+              )}
               {items.length > 0 && (
                 <div className="text-right">
                   <div className="text-sm font-semibold tabular-nums">{formatMoney(total)}</div>
