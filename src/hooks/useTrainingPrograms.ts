@@ -168,6 +168,44 @@ export class ProgramIncompleteError extends Error {
   }
 }
 
+/** Refused save: exercises would lose sections they use (see sectionsLostBy) */
+export class ProgramInconsistentError extends Error {
+  constructor(count: number) {
+    super(`Not saved: ${count} exercises would lose their section — the stored program stays as it was`);
+    this.name = 'ProgramInconsistentError';
+  }
+}
+
+type SectionRef = { id?: string };
+type ExerciseRef = { sectionId?: string | null };
+const asArray = <T,>(value: unknown): T[] => (Array.isArray(value) ? value as T[] : []);
+
+/**
+ * Exercises that point to a section the stored program has and the new one doesn't. Deleting a
+ * section deletes its exercises, so a real edit never does this — it means part of the program
+ * is missing here (2026-12-14: a program saved without its sections). Same rule in the database
+ * (20261218_program_records_guard.sql).
+ */
+function sectionsLostBy(next: Partial<TrainingProgram>, stored: TrainingProgram): number {
+  const storedIds = new Set(asArray<SectionRef>(stored.sessionSections).map(s => s.id));
+  if (storedIds.size === 0) return 0;
+  const nextIds = new Set(asArray<SectionRef>(next.sessionSections ?? stored.sessionSections).map(s => s.id));
+  const exercises = asArray<ExerciseRef>(next.exerciseDistribution ?? stored.exerciseDistribution);
+  return exercises.filter(e => !!e.sectionId && storedIds.has(e.sectionId) && !nextIds.has(e.sectionId)).length;
+}
+
+let inconsistentWarned = false;
+function warnInconsistent(count: number) {
+  if (inconsistentWarned) return;
+  inconsistentWarned = true;
+  toast({
+    title: 'Not saved — part of the program is missing here',
+    description: `${count} exercises would lose their section, so this change was not saved (the stored program stays as it was). Reload the page to open the program again.`,
+    variant: 'destructive',
+    duration: 15000,
+  });
+}
+
 let incompleteWarned = false;
 function warnIncomplete() {
   if (incompleteWarned) return;
@@ -497,6 +535,13 @@ export function useTrainingPrograms() {
         const kept = PLAN_KEYS.filter(key => programData[key] == null && stored[key] != null && !(overrideData && key in overrideData));
         kept.forEach(key => { delete programData[key]; });
         if (kept.length > 0) console.warn(`[programs] not in this browser, the stored version is kept: ${kept.join(', ')}`);
+        // Exercises must keep the sections they use
+        const lost = sectionsLostBy(programData, stored);
+        if (lost > 0) {
+          console.error(`[programs] save refused — ${lost} exercises would lose their section`);
+          warnInconsistent(lost);
+          throw new ProgramInconsistentError(lost);
+        }
       }
     }
 

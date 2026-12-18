@@ -244,6 +244,16 @@ async function drain(userId: string, id: string) {
       } catch (err) {
         unsavedPrograms.add(id);
         console.error('[programStore] save failed:', err);
+        // Refused by the database guard (20261218_program_records_guard.sql): part of the program
+        // is missing in this tab — the stored program is kept as it was
+        if (/program_guard/.test((err as { message?: string })?.message ?? '')) {
+          toast({
+            title: 'Not saved — part of the program is missing here',
+            description: `"${entry.program.name}" would have lost sections its exercises use, so the stored program was kept as it was. Reload the page to open it again.`,
+            variant: 'destructive',
+            duration: 15000,
+          });
+        }
         entry.waiters.forEach(w => w.reject(err));
       }
     }

@@ -14,6 +14,7 @@ const REASON_LABEL: Record<string, string> = {
   edit: 'Saved',
   deleted: 'Before deleting',
   'before-restore': 'Before a restore',
+  safety: 'Safety copy — a save emptied part of the program',
 };
 
 interface Props {

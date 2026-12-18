@@ -11,10 +11,18 @@ import type { TrainingProgram } from '@/hooks/useTrainingPrograms';
 const TABLE = 'program_versions';
 /** While a program is being edited, at most one version per hour */
 const MIN_INTERVAL_MS = 60 * 60 * 1000;
-/** Versions kept per program (oldest are removed) */
-const KEEP_PER_PROGRAM = 15;
+/**
+ * What is kept per program: the newest 15 'edit' versions, and besides them the last version of
+ * every day for 60 days (a program edited a lot still has a version from weeks ago). Versions kept
+ * for a reason (before deleting / restoring, safety copies of the database guard) stay 90 days.
+ */
+const KEEP_RECENT = 15;
+const KEEP_DAILY_DAYS = 60;
+const KEEP_SPECIAL_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type VersionReason = 'edit' | 'deleted' | 'before-restore';
+/** 'safety': kept by the database when a save emptied a main part of the program (20261218_program_records_guard.sql) */
+export type VersionReason = 'edit' | 'deleted' | 'before-restore' | 'safety';
 
 export interface ProgramVersionSummary {
   id: string;
@@ -51,16 +59,47 @@ async function latestSavedAt(userId: string, programId: string): Promise<number>
   return at;
 }
 
+/** The versions to remove (see KEEP_RECENT …), from all of a program's versions, newest first */
+export function versionsToPrune(versions: Array<{ id: string; reason: string; saved_at: string }>, now = Date.now()): string[] {
+  const remove: string[] = [];
+  const daysKept = new Set<string>();
+  let recent = 0;
+  for (const v of versions) {
+    const at = new Date(v.saved_at).getTime();
+    const age = now - at;
+    if (v.reason !== 'edit') {
+      if (age > KEEP_SPECIAL_DAYS * DAY_MS) remove.push(v.id);
+      continue;
+    }
+    const day = v.saved_at.slice(0, 10);
+    if (recent < KEEP_RECENT) {
+      recent++;
+      daysKept.add(day);
+      continue;
+    }
+    // Beyond the newest ones: the last version of each day, for 60 days
+    if (age <= KEEP_DAILY_DAYS * DAY_MS && !daysKept.has(day)) {
+      daysKept.add(day);
+      continue;
+    }
+    remove.push(v.id);
+  }
+  return remove;
+}
+
 async function pruneOldVersions(userId: string, programId: string) {
   const { data, error } = await supabase
     .from(TABLE)
-    .select('id')
+    .select('id, reason, saved_at')
     .eq('coach_user_id', userId)
     .eq('program_id', programId)
-    .order('saved_at', { ascending: false })
-    .range(KEEP_PER_PROGRAM, KEEP_PER_PROGRAM + 100);
-  if (error || !data || data.length === 0) return;
-  await supabase.from(TABLE).delete().in('id', data.map(row => row.id));
+    .order('saved_at', { ascending: false });
+  if (error || !data) return;
+  const remove = versionsToPrune(data as Array<{ id: string; reason: string; saved_at: string }>);
+  if (remove.length === 0) return;
+  for (let i = 0; i < remove.length; i += 100) {
+    await supabase.from(TABLE).delete().in('id', remove.slice(i, i + 100));
+  }
 }
 
 /**
