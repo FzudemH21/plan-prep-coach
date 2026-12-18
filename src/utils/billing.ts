@@ -59,6 +59,12 @@ export interface PackageItem {
   taxRate: number;
   /** Who delivers it (services that aren't appointments — e.g. who writes the training plan) */
   team?: TeamMember[];
+  /**
+   * Added from the calendar: the appointments this line is for (its quantity is their number). Kept
+   * up to date while the package isn't invoiced (utils/appointments syncCalendarPackage); a line
+   * changed by hand loses it and stays as it is.
+   */
+  appointmentIds?: string[];
 }
 
 export interface PackageInvoice {
@@ -81,9 +87,14 @@ export interface PackageDiscount { type: 'percent' | 'amount'; value: number }
 export interface BillingPackage {
   id: string;
   title: string;
-  /** The period the app access covers (yyyy-MM-dd) */
+  /**
+   * The period the app access covers (yyyy-MM-dd). Both empty: no app access — the package only
+   * counts its services (e.g. a prescription's sessions, booked over time)
+   */
   accessFrom: string;
   accessUntil: string;
+  /** Created by the app for appointments no package covered (removed again while still empty and untouched) */
+  fromCalendar?: true;
   items: PackageItem[];
   discount?: PackageDiscount;
   invoices: PackageInvoice[];
@@ -250,12 +261,34 @@ export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
 export const livePackages = (client: ClientBilling | undefined) =>
   (client?.packages ?? []).filter(p => !p.deletedAt);
 
+/** With app access for a period (else it only counts its services) */
+export const hasAccessPeriod = (p: Pick<BillingPackage, 'accessFrom' | 'accessUntil'>) => !!p.accessFrom && !!p.accessUntil;
+
+export const isSentInvoice = (i: PackageInvoice) => !!(i.number || i.issuedAt || i.paidAt);
+
+/** An invoice of it has been sent (or paid): its services are fixed */
+export const isInvoicedPackage = (p: BillingPackage) => p.invoices.some(isSentInvoice);
+
+/** The day a package counts from: the start of its app access, else the day it was made */
+export const packageDate = (p: BillingPackage) => p.accessFrom || p.createdAt.slice(0, 10);
+
+/** The package's invoices are still the calculated ones (or empty amounts) — they keep following the services */
+export function invoicesFollowTotal(pkg: BillingPackage, mode: 'single' | 'monthly'): boolean {
+  if (pkg.invoices.some(isSentInvoice)) return false;
+  if (pkg.invoices.every(i => i.amount === 0)) return true;
+  const built = buildInvoices(packageTotal(pkg), mode, pkg.accessFrom, pkg.accessUntil);
+  return built.length === pkg.invoices.length && built.every((b, n) =>
+    b.amount === pkg.invoices[n].amount && b.issueOn === pkg.invoices[n].issueOn);
+}
+
 /** The package covering today, else the next one starting, else the last one */
 export function currentPackage(client: ClientBilling | undefined, today = todayStr()): BillingPackage | null {
-  const pkgs = livePackages(client).slice().sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
+  const pkgs = livePackages(client).filter(hasAccessPeriod).sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
   return pkgs.find(p => p.accessFrom <= today && today <= p.accessUntil)
     ?? pkgs.find(p => p.accessFrom > today)
     ?? pkgs[pkgs.length - 1]
+    // Only packages without app access: the newest
+    ?? livePackages(client).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
     ?? null;
 }
 
@@ -345,7 +378,7 @@ export function packageAsText(pkg: BillingPackage, athleteName: string): string 
     `${i.quantity} × ${i.name}${i.unit ? ` (${i.unit})` : ''} à ${formatMoney(i.price)} = ${formatMoney(itemTotal(i))}`);
   return [
     `${athleteName} · ${pkg.title}`,
-    `Period: ${formatDate(pkg.accessFrom)} – ${formatDate(pkg.accessUntil)}`,
+    ...(hasAccessPeriod(pkg) ? [`Period: ${formatDate(pkg.accessFrom)} – ${formatDate(pkg.accessUntil)}`] : []),
     ...lines,
     ...(pkg.discount && discountAmount(pkg) > 0
       ? [`Discount${pkg.discount.type === 'percent' ? ` ${discountLabel(pkg.discount)}` : ''} = −${formatMoney(discountAmount(pkg))}`]
@@ -396,7 +429,7 @@ function fillEmptyInvoices(pkg: BillingPackage): BillingPackage {
   const total = packageTotal(pkg);
   const inv = pkg.invoices;
   if (total <= 0 || inv.length === 0 || inv.some(i => i.amount !== 0 || i.number || i.issuedAt || i.paidAt)) return pkg;
-  const built = buildInvoices(total, inv.length > 1 ? 'monthly' : 'single', pkg.accessFrom, pkg.accessUntil, pkg.title);
+  const built = buildInvoices(total, inv.length > 1 && hasAccessPeriod(pkg) ? 'monthly' : 'single', pkg.accessFrom, pkg.accessUntil, pkg.title);
   if (built.length !== inv.length) return { ...pkg, invoices: built };
   return { ...pkg, invoices: inv.map((i, n) => ({ ...i, amount: built[n].amount })) };
 }
@@ -419,6 +452,7 @@ export function normalizeClient(raw: unknown): ClientBilling {
         price: num(i.price),
         taxRate: num(i.taxRate, DEFAULT_TAX_RATE),
         ...(normalizeTeam(i.team).length > 0 ? { team: normalizeTeam(i.team) } : {}),
+        ...(Array.isArray(i.appointmentIds) ? { appointmentIds: arr(i.appointmentIds).filter((x): x is string => typeof x === 'string') } : {}),
       })),
       invoices: arr(p.invoices).map(obj).map(i => ({
         id: str(i.id) || newId('inv'),
@@ -433,6 +467,7 @@ export function normalizeClient(raw: unknown): ClientBilling {
       ...(normalizeDiscount(p.discount) ? { discount: normalizeDiscount(p.discount) } : {}),
       ...(optStr(p.note) ? { note: p.note as string } : {}),
       createdAt: str(p.createdAt),
+      ...(p.fromCalendar === true ? { fromCalendar: true as const } : {}),
       ...(optStr(p.deletedAt) ? { deletedAt: p.deletedAt as string } : {}),
     })).map(fillEmptyInvoices),
     ...(mode ? { accessMode: mode } : {}),

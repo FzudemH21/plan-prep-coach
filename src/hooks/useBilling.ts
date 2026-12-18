@@ -13,6 +13,7 @@ import {
   normalizeClient, normalizePrices,
   type AccessMode, type BillingData, type BillingPackage, type ClientBilling, type PriceItem,
 } from '@/utils/billing';
+import { syncCalendarPackage, type Appointment } from '@/utils/appointments';
 
 const PRICES_ID = '_prices';
 const CLIENT_PREFIX = '_a:';
@@ -98,7 +99,22 @@ export function useBilling() {
       return next;
     }), [updateClient]);
 
-  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode };
+  /**
+   * The client's appointments into the open package (utils/appointments syncCalendarPackage) — after
+   * an appointment was booked, changed or deleted. `appointments`: all of the client's, loaded.
+   */
+  const syncFromCalendar = useCallback(async (athleteId: string, appointments: Appointment[]) => {
+    const state = billingStore.getState();
+    if (state.status !== 'loaded') return;
+    // Nothing to change on the data shown: no save
+    if (!syncCalendarPackage(state.data.clients[athleteId], state.data.prices, appointments)) return;
+    await update(d => {
+      const next = syncCalendarPackage(d.clients[athleteId], d.prices, appointments);
+      return next ? { ...d, clients: { ...d.clients, [athleteId]: next } } : d;
+    });
+  }, []);
+
+  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar };
 }
 
 /** Loads the billing data in the background (app layout) — the Services tab and Billing page then open at once */

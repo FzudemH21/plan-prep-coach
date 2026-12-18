@@ -20,7 +20,7 @@ import { CoachRevenueOverview } from '@/components/billing/CoachRevenueOverview'
 import { useAppointments } from '@/hooks/useAppointments';
 import { coverage, type Appointment } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
-import {
+import { hasAccessPeriod,
   accessBadgeClass, accessLabel, accessState, currentPackage, endsWithoutFollowing, formatDate, formatMoney, invoiceDetail, invoiceStatus, livePackages,
   todayStr, type AccessState, type BillingPackage, type InvoiceStatus, type PackageInvoice,
 } from '@/utils/billing';
@@ -192,7 +192,7 @@ export default function BillingPage() {
                           </button>
                           <div className="text-sm min-w-0">
                             <div className="truncate">{r.pkg?.title ?? '—'}</div>
-                            {r.pkg && <div className="text-xs text-muted-foreground">{formatDate(r.pkg.accessFrom)} – {formatDate(r.pkg.accessUntil)}</div>}
+                            {r.pkg && hasAccessPeriod(r.pkg) && <div className="text-xs text-muted-foreground">{formatDate(r.pkg.accessFrom)} – {formatDate(r.pkg.accessUntil)}</div>}
                           </div>
                           <div className="min-w-0">
                             <Badge variant="outline" className={cn('font-normal', accessBadgeClass(r.access))}>{accessLabel(r.access)}</Badge>

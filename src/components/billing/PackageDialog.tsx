@@ -24,35 +24,29 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { CoachPicker } from '@/components/shared/CoachPicker';
 import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { useToast } from '@/hooks/use-toast';
 import { isAppointmentLine } from '@/utils/coachRevenue';
 import { addMonths, format, parseISO } from 'date-fns';
 import {
-  buildInvoices, discountAmount, formatMoney, invoiceLabel, moneyInput, newId, packageTotal, packageVat, parseMoney, relabelInvoices, teamFromIds, todayStr, withCurrentTax,
+  buildInvoices, discountAmount, formatMoney, hasAccessPeriod, invoiceLabel, invoicesFollowTotal, isSentInvoice, moneyInput, newId, packageTotal,
+  packageVat, parseMoney, relabelInvoices, teamFromIds, todayStr, withCurrentTax,
   usualTaxRate, type BillingPackage, type PackageDiscount, type PackageInvoice, type PackageItem, type PriceItem,
 } from '@/utils/billing';
 
 type PayMode = 'single' | 'monthly';
 
 interface Draft {
-  title: string; from: string; until: string; items: PackageItem[]; discount?: PackageDiscount;
+  title: string; withAccess: boolean; from: string; until: string; items: PackageItem[]; discount?: PackageDiscount;
   invoices: PackageInvoice[]; payMode: PayMode; customSchedule: boolean; note: string;
 }
 /** Unfinished packages closed by clicking outside (per client and package, until the page reloads) */
 const drafts = new Map<string, Draft>();
 
-const isSent = (i: PackageInvoice) => !!(i.number || i.issuedAt || i.paidAt);
-
-/** The package's invoices are still the calculated ones (or empty amounts) — they keep following the services */
-function followsTotal(pkg: BillingPackage, mode: PayMode): boolean {
-  if (pkg.invoices.some(isSent)) return false;
-  if (pkg.invoices.every(i => i.amount === 0)) return true;
-  const built = buildInvoices(packageTotal(pkg), mode, pkg.accessFrom, pkg.accessUntil);
-  return built.length === pkg.invoices.length && built.every((b, n) =>
-    b.amount === pkg.invoices[n].amount && b.issueOn === pkg.invoices[n].issueOn);
-}
+const isSent = isSentInvoice;
+const followsTotal = invoicesFollowTotal;
 
 /** A money input that keeps what is typed until it leaves the field */
 function MoneyInput({ cents, onChange, className }: { cents: number; onChange: (c: number) => void; className?: string }) {
@@ -118,6 +112,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   onSave: (pkg: BillingPackage) => Promise<void> | void;
 }) {
   const [title, setTitle] = useState('');
+  /** App access for a period — off: the package only counts its services (e.g. a prescription's sessions) */
+  const [withAccess, setWithAccess] = useState(true);
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [items, setItems] = useState<PackageItem[]>([]);
@@ -142,7 +138,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     setLoadedKey(key);
     const draft = drafts.get(key);
     if (draft) {
-      setTitle(draft.title); setFrom(draft.from); setUntil(draft.until); setItems(draft.items);
+      setTitle(draft.title); setWithAccess(draft.withAccess); setFrom(draft.from); setUntil(draft.until); setItems(draft.items);
       setDiscount(draft.discount); setInvoices(draft.invoices); setPayMode(draft.payMode);
       setCustomSchedule(draft.customSchedule); setNote(draft.note);
       setDirty(true);
@@ -150,14 +146,15 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     }
     setDirty(false);
     setTitle(initial?.title ?? '');
-    setFrom(initial?.accessFrom ?? todayStr());
+    setWithAccess(initial ? hasAccessPeriod(initial) : true);
+    setFrom(initial?.accessFrom || todayStr());
     setUntil(initial?.accessUntil ?? '');
     // VAT rates as in the price list now (saved with the package)
     setItems(withCurrentTax(initial?.items ?? [], prices));
     setDiscount(initial?.discount);
     // Names the app gave follow the invoice number (also older ones like "Invoice")
     setInvoices(relabelInvoices(initial?.invoices ?? [], initial?.title ?? '', initial?.title ?? ''));
-    const mode: PayMode = (initial?.invoices.length ?? 0) > 1 ? 'monthly' : 'single';
+    const mode: PayMode = (initial?.invoices.length ?? 0) > 1 && (!initial || hasAccessPeriod(initial)) ? 'monthly' : 'single';
     setPayMode(mode);
     setCustomSchedule(!!initial && !followsTotal(initial, mode));
     setNote(initial?.note ?? '');
@@ -169,13 +166,17 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   const vat = packageVat({ items, discount });
   const discounted = discountAmount({ items, discount });
   const anySent = invoices.some(isSent);
+  // Without app access: no period — one invoice (or instalments by hand)
+  const periodFrom = withAccess ? from : '';
+  const periodUntil = withAccess ? until : '';
+  const mode: PayMode = withAccess ? payMode : 'single';
 
   // The invoices follow total, period and payment until changed by hand or one has been sent.
   // Not in the render that loads the package: there the values are still the previous package's.
   useEffect(() => {
     if (!open || loadedKey !== key || customSchedule || anySent) return;
-    setInvoices(buildInvoices(total, payMode, from, until, title));
-  }, [open, loadedKey, key, customSchedule, anySent, total, payMode, from, until, title]);
+    setInvoices(buildInvoices(total, mode, periodFrom, periodUntil, title));
+  }, [open, loadedKey, key, customSchedule, anySent, total, mode, periodFrom, periodUntil, title]);
 
   const editDiscount = (next: PackageDiscount | undefined) => { setDirty(true); setDiscount(next); };
 
@@ -204,7 +205,13 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   }]); };
   const patchItem = (id: string, patch: Partial<PackageItem>) => {
     setDirty(true);
-    setItems(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
+    setItems(prev => prev.map(i => {
+      if (i.id !== id) return i;
+      const next = { ...i, ...patch };
+      // A line from the calendar changed by hand: from now on it stays as entered
+      if (next.appointmentIds && (next.quantity !== i.quantity || next.price !== i.price)) delete next.appointmentIds;
+      return next;
+    }));
   };
   /**
    * Another instalment by hand, a month after the last one: what the invoices don't cover yet — or,
@@ -215,7 +222,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     setCustomSchedule(true);
     setInvoices(prev => {
       const last = prev[prev.length - 1];
-      const issueOn = last?.issueOn ? format(addMonths(parseISO(`${last.issueOn}T12:00:00`), 1), 'yyyy-MM-dd') : (from || todayStr());
+      const issueOn = last?.issueOn ? format(addMonths(parseISO(`${last.issueOn}T12:00:00`), 1), 'yyyy-MM-dd') : (periodFrom || todayStr());
       const added: PackageInvoice = { id: newId('inv'), label: invoiceLabel(title, prev.length, prev.length + 1), amount: 0, issueOn };
       const remaining = total - prev.reduce((sum, i) => sum + i.amount, 0);
       if (remaining > 0) return relabelInvoices([...prev, { ...added, amount: remaining }], title, title);
@@ -238,7 +245,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     setInvoices(prev => prev.map(i => (i.id === id ? { ...i, ...patch } : i)));
   };
 
-  const periodOk = !!from && !!until && until >= from;
+  const periodOk = !withAccess || (!!from && !!until && until >= from);
   const canSave = periodOk && items.length > 0 && items.every(i => i.name.trim()) && !saving;
 
   const save = async () => {
@@ -258,8 +265,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
       await onSave({
         id: initial?.id ?? newId('pkg'),
         title: title.trim() || 'Package',
-        accessFrom: from,
-        accessUntil: until,
+        accessFrom: periodFrom,
+        accessUntil: periodUntil,
         items: items.map(({ team, ...i }) => ({
           ...i, name: i.name.trim(), unit: i.unit.trim(), ...(team?.length ? { team } : {}),
         })),
@@ -288,7 +295,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
     if (canSave) { void save(); return; }
     const entered = !!initial || !!title.trim() || items.length > 0 || !!note.trim();
     if (entered) {
-      drafts.set(key, { title, from, until, items, discount, invoices, payMode, customSchedule, note });
+      drafts.set(key, { title, withAccess, from, until, items, discount, invoices, payMode, customSchedule, note });
       toast({ title: 'Package not complete yet', description: 'What you entered is kept — open it again to finish.' });
     }
     onOpenChange(false);
@@ -302,20 +309,28 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
         </DialogHeader>
 
         <div className="space-y-5">
-          <div className="grid grid-cols-[1fr_auto_auto] gap-3 items-end">
+          <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
             <div className="space-y-1.5">
               <Label>Invoice number</Label>
               <Input value={title} onChange={e => changeTitle(e.target.value)} placeholder="e.g. RE-2026-001" autoFocus={!initial} />
             </div>
-            <div className="space-y-1.5">
-              <Label>App access from</Label>
-              <Input type="date" value={from} onChange={e => { setDirty(true); setFrom(e.target.value); }} className="w-40" />
-            </div>
-            <div className="space-y-1.5">
-              <Label>until</Label>
-              <Input type="date" value={until} min={from || undefined} onChange={e => { setDirty(true); setUntil(e.target.value); }} className="w-40" />
-            </div>
+            <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
+              <Switch checked={withAccess} onCheckedChange={v => { setDirty(true); setWithAccess(v); }} />
+              App access
+            </label>
           </div>
+          {withAccess && (
+            <div className="grid grid-cols-[auto_auto] justify-start gap-3">
+              <div className="space-y-1.5">
+                <Label>App access from</Label>
+                <Input type="date" value={from} onChange={e => { setDirty(true); setFrom(e.target.value); }} className="w-40" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>until</Label>
+                <Input type="date" value={until} min={from || undefined} onChange={e => { setDirty(true); setUntil(e.target.value); }} className="w-40" />
+              </div>
+            </div>
+          )}
 
           {/* Line items */}
           <div className="space-y-2">
@@ -330,7 +345,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                     {item.priceItemId ? (
                       <div className="min-w-0 px-1">
                         <div className="text-sm truncate">{item.name}</div>
-                        <div className="text-xs text-muted-foreground tabular-nums">{formatMoney(item.price)}{item.unit ? ` / ${item.unit}` : ''}</div>
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          {formatMoney(item.price)}{item.unit ? ` / ${item.unit}` : ''}{item.appointmentIds ? ' · from the calendar' : ''}
+                        </div>
                       </div>
                     ) : (
                       <div className="min-w-0 space-y-1">
@@ -429,13 +446,13 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
                       Recalculate
                     </Button>
                   )}
-                  <Select value={payMode} disabled={anySent} onValueChange={v => { setDirty(true); setPayMode(v as PayMode); setCustomSchedule(false); }}>
+                  {withAccess && <Select value={payMode} disabled={anySent} onValueChange={v => { setDirty(true); setPayMode(v as PayMode); setCustomSchedule(false); }}>
                     <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="single">One invoice</SelectItem>
                       <SelectItem value="monthly">Monthly instalments</SelectItem>
                     </SelectContent>
-                  </Select>
+                  </Select>}
                 </div>
               </div>
               <div className="rounded-md border divide-y">

@@ -7,7 +7,11 @@
  * that service, in date order up to its quantity. What no package covers and has been charged
  * (done, cancelled late, no-show) is to be invoiced on its own.
  */
-import { normalizeTeam, type BillingPackage, type PackageDiscount, type PackageItem, type PriceItem, type TeamMember } from '@/utils/billing';
+import {
+  buildInvoices, hasAccessPeriod, invoicesFollowTotal, isInvoicedPackage, livePackages, newId, packageTotal, todayStr,
+  normalizeTeam, usualTaxRate,
+  type BillingPackage, type ClientBilling, type PackageDiscount, type PackageItem, type PriceItem, type TeamMember,
+} from '@/utils/billing';
 
 export type { TeamMember };
 
@@ -114,12 +118,16 @@ export const lineKey = (packageId: string, itemId: string) => `${packageId}/${it
 
 /**
  * Which appointments the packages cover (in date order, up to each line's quantity). An appointment
- * on a day no package runs (e.g. the anamnesis before the package starts) counts for the next package.
+ * added to a line from the calendar (appointmentIds) counts there. Others: a package running that
+ * day; on a day none runs (e.g. the anamnesis before the package starts) the next package; then a
+ * package without app access (it counts its services whenever they happen, oldest first).
  */
 export function coverage(packages: BillingPackage[], appointments: Appointment[]): Coverage {
-  const live = packages.filter(p => !p.deletedAt).slice().sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
+  const all = packages.filter(p => !p.deletedAt);
+  const live = all.filter(hasAccessPeriod).sort((a, b) => a.accessFrom.localeCompare(b.accessFrom));
+  const undated = all.filter(p => !hasAccessPeriod(p)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const usage = new Map<string, LineUsage>();
-  live.forEach(p => p.items.forEach(i => usage.set(lineKey(p.id, i.id), { used: 0, planned: 0, quantity: i.quantity })));
+  all.forEach(p => p.items.forEach(i => usage.set(lineKey(p.id, i.id), { used: 0, planned: 0, quantity: i.quantity })));
   const uncovered: Appointment[] = [];
   const plannedUncovered: Appointment[] = [];
   const coveredBy = new Map<string, string>();
@@ -128,8 +136,8 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
   const counted = appointments
     .filter(a => a.status !== 'cancelled' && !a.invoiceNumber)
     .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? '')));
-  const place = (a: Appointment, p: BillingPackage): boolean => {
-    const item = p.items.find(i => itemMatches(i, a) && (() => {
+  const place = (a: Appointment, p: BillingPackage, only?: PackageItem): boolean => {
+    const item = (only ? [only] : p.items).find(i => itemMatches(i, a) && (() => {
       const u = usage.get(lineKey(p.id, i.id))!;
       return u.used + u.planned < u.quantity;
     })());
@@ -140,7 +148,16 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
     lineOf.set(a.id, item);
     return true;
   };
+  // Added to a line from the calendar: counts there first
+  const placedIds = new Set<string>();
   for (const a of counted) {
+    for (const p of all) {
+      const line = p.items.find(i => i.appointmentIds?.includes(a.id));
+      if (line && place(a, p, line)) { placedIds.add(a.id); break; }
+    }
+  }
+  for (const a of counted) {
+    if (placedIds.has(a.id)) continue;
     const running = live.filter(p => p.accessFrom <= a.date && a.date <= p.accessUntil);
     let placed = running.some(p => place(a, p));
     // Before a package starts (e.g. the anamnesis ahead of it) on a day no package runs: the next package
@@ -148,6 +165,8 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
       const next = live.find(p => p.accessFrom > a.date);
       placed = !!next && place(a, next);
     }
+    // A package without app access counts its services on any day
+    if (!placed) placed = undated.some(p => place(a, p));
     if (!placed) (isCharged(a.status) ? uncovered : plannedUncovered).push(a);
   }
   return { usage, uncovered, plannedUncovered, coveredBy, lineOf };
@@ -156,11 +175,12 @@ export function coverage(packages: BillingPackage[], appointments: Appointment[]
 /** Left in the client's packages for a service on a date (null: no package line for it) */
 export function leftOn(packages: BillingPackage[], c: Coverage, service: Pick<Appointment, 'serviceId' | 'serviceName'>, date: string): number | null {
   let left: number | null = null;
-  const live = packages.filter(p => !p.deletedAt);
+  const live = packages.filter(p => !p.deletedAt && hasAccessPeriod(p));
   const running = live.filter(p => p.accessFrom <= date && date <= p.accessUntil);
-  // No package that day: the next one (as in coverage)
+  // No package that day: the next one (as in coverage); packages without app access on any day
   const next = live.filter(p => p.accessFrom > date).sort((a, b) => a.accessFrom.localeCompare(b.accessFrom))[0];
-  (running.length > 0 ? running : next ? [next] : []).forEach(p =>
+  const undated = packages.filter(p => !p.deletedAt && !hasAccessPeriod(p));
+  [...(running.length > 0 ? running : next ? [next] : []), ...undated].forEach(p =>
     p.items.filter(i => itemMatches(i, service)).forEach(i => {
       const u = c.usage.get(lineKey(p.id, i.id));
       if (u) left = (left ?? 0) + Math.max(0, u.quantity - u.used - u.planned);
@@ -187,6 +207,99 @@ export function appointmentDiscountAmount(price: number, discount: PackageDiscou
 export function appointmentCharge(prices: PriceItem[], a: Pick<Appointment, 'serviceId' | 'serviceName' | 'discount'>): number | null {
   const price = appointmentPrice(prices, a);
   return price === null ? null : price - appointmentDiscountAmount(price, a.discount);
+}
+
+/**
+ * The package appointments go into by themselves: the newest one not invoiced yet that still runs
+ * (or has no app access period). Null: none — one is made when needed.
+ */
+export function openCalendarPackage(client: ClientBilling | undefined, today = todayStr()): BillingPackage | null {
+  return livePackages(client)
+    .filter(p => !isInvoicedPackage(p) && (!hasAccessPeriod(p) || p.accessUntil >= today))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+}
+
+const sameLines = (a: PackageItem[], b: PackageItem[]) =>
+  a.length === b.length && a.every((x, n) => x.id === b[n].id && x.quantity === b[n].quantity && x.price === b[n].price
+    && (x.appointmentIds ?? []).join(',') === (b[n].appointmentIds ?? []).join(','));
+
+/**
+ * Brings the open package up to date with the calendar: every appointment no package covers (held,
+ * charged or booked — not cancelled in time, not invoiced on its own) gets a line there, per service
+ * and price; appointments no longer needing it (cancelled, deleted, covered elsewhere) come out again.
+ * Lines entered by hand are never changed. No open package: one without app access is made. Only
+ * packages not invoiced yet change — a sent invoice stays as it was. Null: nothing to change.
+ *
+ * `appointments`: all of the client's appointments (only call it once they are loaded).
+ */
+export function syncCalendarPackage(
+  client: ClientBilling | undefined, prices: PriceItem[], appointments: Appointment[],
+  today = todayStr(), now = new Date().toISOString(),
+): ClientBilling | null {
+  const base: ClientBilling = client ?? { packages: [] };
+  const open = openCalendarPackage(base, today);
+  // What no package covers without the open package's calendar lines
+  const others = livePackages(base).map(p => (open && p.id === open.id ? { ...p, items: p.items.filter(i => !i.appointmentIds) } : p));
+  const cov = coverage(others, appointments);
+  const pending = [...cov.uncovered, ...cov.plannedUncovered]
+    .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? '')));
+
+  const previous = open?.items.filter(i => i.appointmentIds) ?? [];
+  const lines = new Map<string, PackageItem>();
+  for (const a of pending) {
+    const priceItem = prices.find(x => x.id === a.serviceId)
+      ?? prices.find(x => x.name.trim().toLowerCase() === a.serviceName.trim().toLowerCase());
+    const full = priceItem?.price ?? 0;
+    const price = full - appointmentDiscountAmount(full, a.discount);
+    const name = priceItem?.name ?? a.serviceName;
+    const key = `${priceItem?.id ?? name.trim().toLowerCase()}|${price}`;
+    let line = lines.get(key);
+    if (!line) {
+      const before = previous.find(i => `${i.priceItemId ?? i.name.trim().toLowerCase()}|${i.price}` === key);
+      line = {
+        id: before?.id ?? newId('item'),
+        ...(priceItem ? { priceItemId: priceItem.id } : {}),
+        name,
+        quantity: 0,
+        unit: priceItem?.unit ?? before?.unit ?? '',
+        price,
+        taxRate: priceItem?.taxRate ?? before?.taxRate ?? usualTaxRate(prices),
+        appointmentIds: [],
+      };
+      lines.set(key, line);
+    }
+    line.quantity += 1;
+    line.appointmentIds = [...(line.appointmentIds ?? []), a.id];
+  }
+  const next = [...lines.values()];
+  if (sameLines(previous, next)) return null;
+
+  if (!open) {
+    if (next.length === 0) return null;
+    const pkg: BillingPackage = {
+      id: newId('pkg'), title: '', accessFrom: '', accessUntil: '', items: next, invoices: [],
+      createdAt: now, fromCalendar: true,
+    };
+    pkg.invoices = buildInvoices(packageTotal(pkg), 'single', '', '', '');
+    return { ...base, packages: [...base.packages, pkg] };
+  }
+
+  const items = [...open.items.filter(i => !i.appointmentIds), ...next];
+  const mode = open.invoices.length > 1 && hasAccessPeriod(open) ? 'monthly' : 'single';
+  let updated: BillingPackage = { ...open, items };
+  // Invoices still calculated from the services: they follow the new total
+  if (invoicesFollowTotal(open, mode)) {
+    const built = buildInvoices(packageTotal(updated), mode, open.accessFrom, open.accessUntil, open.title);
+    updated = {
+      ...updated,
+      invoices: built.length === open.invoices.length
+        ? open.invoices.map((inv, n) => ({ ...inv, amount: built[n].amount }))
+        : built,
+    };
+  }
+  // Made by the app and nothing left in it: removed again
+  if (items.length === 0 && open.fromCalendar) updated = { ...updated, deletedAt: now };
+  return { ...base, packages: base.packages.map(p => (p.id === open.id ? updated : p)) };
 }
 
 function parseDiscount(v: unknown): PackageDiscount | undefined {

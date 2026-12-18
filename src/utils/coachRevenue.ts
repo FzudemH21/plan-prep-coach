@@ -11,7 +11,7 @@
  */
 import { appointmentCharge, coverage, isCharged, type Appointment } from '@/utils/appointments';
 import {
-  itemTotal, livePackages, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
+  itemTotal, livePackages, packageDate, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
 } from '@/utils/billing';
 
 /** One time a service was delivered: an appointment, or a package line */
@@ -113,10 +113,11 @@ export function revenueByCoach(
 
   // Other services: in full when the package starts
   Object.entries(clients).forEach(([athleteId, client]) => livePackages(client).forEach(pkg => {
-    if (!pkg.accessFrom || pkg.accessFrom < from || pkg.accessFrom > to) return;
+    const day = packageDate(pkg);
+    if (!day || day < from || day > to) return;
     const factor = packageFactor(pkg);
     pkg.items.filter(i => !isAppointmentLine(i, prices)).forEach(item => {
-      add(item.team ?? [], itemTotal(item) * factor, item.name, athleteId, item.quantity, { date: pkg.accessFrom, invoice: pkg.title });
+      add(item.team ?? [], itemTotal(item) * factor, item.name, athleteId, item.quantity, { date: day, invoice: pkg.title });
     });
   }));
 

@@ -50,9 +50,9 @@ export function AppointmentDialog({
 }: AppointmentDialogProps) {
   const { toast } = useToast();
   const { user } = useAuth();
-  const { data } = useBilling();
+  const { data, syncFromCalendar } = useBilling();
   const { coaches } = useOrgCoaches();
-  const { appointments, saveAppointment, deleteAppointment } = useAppointments(athleteId);
+  const { appointments, loaded, saveAppointment, deleteAppointment } = useAppointments(athleteId);
   // Every athlete's appointments: the places used before, as suggestions
   const { appointments: allAppointments } = useAppointments();
 
@@ -133,6 +133,20 @@ export function AppointmentDialog({
   const canSave = !!serviceName && !!date && durationOk && !saving;
   const lateHint = status === 'cancelled' && !!date && isLateCancellation({ date, startTime: startTime || undefined });
 
+  /** The open package follows the calendar (only with every appointment of the client loaded) */
+  const syncPackage = async (next: Appointment[]) => {
+    if (!loaded) return;
+    try {
+      await syncFromCalendar(athleteId, next);
+    } catch (err) {
+      toast({
+        title: 'Appointment saved — the package was not updated',
+        description: err instanceof Error ? err.message : 'Open Services to add it.',
+        variant: 'destructive',
+      });
+    }
+  };
+
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
@@ -157,6 +171,7 @@ export function AppointmentDialog({
     try {
       await saveAppointment(a);
       onOpenChange(false);
+      void syncPackage([...appointments.filter(x => x.id !== a.id), a]);
     } catch (err) {
       toast({ title: 'Not saved', description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
     } finally {
@@ -169,6 +184,7 @@ export function AppointmentDialog({
     try {
       await deleteAppointment(initial.id);
       onOpenChange(false);
+      void syncPackage(appointments.filter(x => x.id !== initial.id));
     } catch (err) {
       toast({ title: 'Not deleted', description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
     }

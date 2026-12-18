@@ -25,19 +25,22 @@ import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppo
 import { useAppointments } from '@/hooks/useAppointments';
 import { isAppointmentLine } from '@/utils/coachRevenue';
 import {
-  appointmentPrice, coverage, lineKey, timeRange,
+  appointmentCharge, coverage, lineKey, timeRange,
   type Appointment, type Coverage,
 } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
-  accessBadgeClass, accessLabel, accessState, discountAmount, discountLabel, formatDate, formatMoney, itemTotal, livePackages, packageAsText, packageTotal,
+  accessBadgeClass, accessLabel, accessState, discountAmount, discountLabel, formatDate, formatMoney, hasAccessPeriod,
+  isInvoicedPackage, itemTotal, livePackages, packageAsText, packageDate, packageTotal,
   packageVat, todayStr, withCurrentTax, type AccessMode, type BillingPackage, type PackageInvoice, type PriceItem,
 } from '@/utils/billing';
 
-function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvoiceChange }: {
+function PackageCard({ pkg, athleteName, usage, dateOf, prices, onEdit, onDelete, onInvoiceChange }: {
   pkg: BillingPackage;
   athleteName: string;
   usage: Coverage['usage'];
+  /** Appointment id → its day (for the lines added from the calendar) */
+  dateOf: Map<string, string>;
   /** To tell the appointment services (counted per appointment) */
   prices: PriceItem[];
   onEdit: () => void;
@@ -46,7 +49,10 @@ function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvo
 }) {
   const { toast } = useToast();
   const today = todayStr();
-  const phase = pkg.accessUntil < today ? 'Ended' : pkg.accessFrom > today ? 'Upcoming' : 'Current';
+  const dated = hasAccessPeriod(pkg);
+  const invoiced = isInvoicedPackage(pkg);
+  const phase = !dated ? (invoiced ? 'Invoiced' : 'Not invoiced yet')
+    : pkg.accessUntil < today ? 'Ended' : pkg.accessFrom > today ? 'Upcoming' : 'Current';
 
   const copy = async () => {
     try {
@@ -63,12 +69,16 @@ function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvo
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="font-semibold truncate">{pkg.title}</h3>
-              <Badge variant="outline" className={cn('font-normal', phase === 'Current' ? 'border-primary/40 text-primary' : 'text-muted-foreground')}>
+              <h3 className="font-semibold truncate">{pkg.title || 'Package'}</h3>
+              <Badge variant="outline" className={cn('font-normal',
+                phase === 'Current' ? 'border-primary/40 text-primary'
+                  : phase === 'Not invoiced yet' ? 'border-amber-500/40 text-amber-700' : 'text-muted-foreground')}>
                 {phase}
               </Badge>
             </div>
-            <p className="text-sm text-muted-foreground">App access {formatDate(pkg.accessFrom)} – {formatDate(pkg.accessUntil)}</p>
+            <p className="text-sm text-muted-foreground">
+              {dated ? `App access ${formatDate(pkg.accessFrom)} – ${formatDate(pkg.accessUntil)}` : 'No app access'}
+            </p>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -95,7 +105,12 @@ function PackageCard({ pkg, athleteName, usage, prices, onEdit, onDelete, onInvo
                 <span className="min-w-0 truncate">
                   <span className="tabular-nums text-muted-foreground">{i.quantity} ×</span> {i.name}
                   {i.unit && <span className="text-muted-foreground"> · {formatMoney(i.price)} / {i.unit}</span>}
-                  {counted && (
+                  {i.appointmentIds ? (
+                    // Added from the calendar: the appointments it is for
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {i.appointmentIds.map(id => dateOf.get(id)).filter((x): x is string => !!x).sort().map(formatDate).join(', ')}
+                    </span>
+                  ) : counted && (
                     <span className={cn('ml-2 text-xs tabular-nums', left === 0 ? 'text-amber-700' : 'text-primary')}>
                       {left} of {u.quantity} left{u.planned > 0 ? ` · ${u.planned} planned` : ''}
                     </span>
@@ -147,8 +162,9 @@ function UpcomingRow({ appointment: a, covered }: { appointment: Appointment; co
 }
 
 export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
-  const { data, ready, failed: loadFailed, savePackage, deletePackage, setAccessMode } = useBilling();
-  const { appointments, saveAppointment } = useAppointments(athlete.id);
+  const { data, ready, failed: loadFailed, savePackage, deletePackage, setAccessMode, syncFromCalendar } = useBilling();
+  const { appointments, loaded: appointmentsLoaded, saveAppointment } = useAppointments(athlete.id);
+  const [adding, setAdding] = useState(false);
   const { toast } = useToast();
   const client = data.clients[athlete.id];
   const athleteName = getAthleteDisplayName(athlete);
@@ -158,12 +174,33 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
 
   const today = todayStr();
   const access = accessState(client);
-  const { current, earlier } = useMemo(() => {
-    const pkgs = livePackages(client).slice().sort((a, b) => b.accessFrom.localeCompare(a.accessFrom));
-    return { current: pkgs.filter(p => p.accessUntil >= today), earlier: pkgs.filter(p => p.accessUntil < today) };
-  }, [client, today]);
-
   const cov = useMemo(() => coverage(livePackages(client), appointments), [client, appointments]);
+  const dateOf = useMemo(() => new Map(appointments.map(a => [a.id, a.date])), [appointments]);
+  // Held or booked, no package covers it (normally added by itself when booked — e.g. booked before)
+  const notInPackage = useMemo(() => [...cov.uncovered, ...cov.plannedUncovered]
+    .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? ''))), [cov]);
+  const { current, earlier } = useMemo(() => {
+    const pkgs = livePackages(client).slice().sort((a, b) => packageDate(b).localeCompare(packageDate(a)));
+    // Without app access: over once every invoice is paid and its sessions are used
+    const over = (p: BillingPackage) => (hasAccessPeriod(p)
+      ? p.accessUntil < today
+      : p.invoices.length > 0 && p.invoices.every(i => i.paidAt)
+        && p.items.every(i => { const u = cov.usage.get(lineKey(p.id, i.id)); return !u || u.used >= u.quantity; }));
+    return { current: pkgs.filter(p => !over(p)), earlier: pkgs.filter(over) };
+  }, [client, today, cov]);
+
+  /** Appointments no package covers yet into the open package (or a new one) */
+  const addToPackage = async () => {
+    if (!appointmentsLoaded) return;
+    setAdding(true);
+    try {
+      await syncFromCalendar(athlete.id, appointments);
+    } catch (err) {
+      failed(err);
+    } finally {
+      setAdding(false);
+    }
+  };
   const upcoming = useMemo(
     () => appointments.filter(a => a.date >= today && a.status === 'planned')
       .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? ''))).slice(0, 5),
@@ -183,6 +220,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
       pkg={pkg}
       athleteName={athleteName}
       usage={cov.usage}
+      dateOf={dateOf}
       prices={data.prices}
       onEdit={() => { setEditing(pkg); setDialogOpen(true); }}
       onDelete={() => setDeleting(pkg)}
@@ -228,20 +266,24 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
       )}
       {current.map(card)}
 
-      {(cov.uncovered.length > 0 || upcoming.length > 0) && (
+      {(notInPackage.length > 0 || upcoming.length > 0) && (
         <Card>
           <CardContent className="p-4 space-y-3">
-            {cov.uncovered.length > 0 && (
+            {notInPackage.length > 0 && (
               <div>
-                <h3 className="text-sm font-semibold">Appointments to invoice</h3>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold">Not in a package yet</h3>
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={addToPackage} disabled={adding || !appointmentsLoaded}>
+                    <Plus className="h-3.5 w-3.5" />{adding ? 'Adding…' : 'Add to package'}
+                  </Button>
+                </div>
                 <div className="divide-y">
-                  {cov.uncovered.map(a => (
+                  {notInPackage.map(a => (
                     <UncoveredAppointmentRow
                       key={a.id}
                       appointment={a}
-                      price={appointmentPrice(data.prices, a)}
+                      price={appointmentCharge(data.prices, a)}
                       onInvoiced={x => saveAppointment(x).catch(err => { failed(err); throw err; })}
-                      onDiscount={x => saveAppointment(x).catch(err => { failed(err); throw err; })}
                     />
                   ))}
                 </div>
