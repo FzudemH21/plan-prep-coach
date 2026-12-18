@@ -310,7 +310,7 @@ export default function MesocyclePage() {
       >
         {currentStep <= 1 ? "Back to Macrocycle" : "Previous"}
       </Button>
-      <Button data-nav
+      <Button data-nav data-tour="wizard-next"
         disabled={currentStep === 1 && daysMismatch && !plannerReadOnly}
         onClick={() => {
           if (currentStep >= totalSteps) {
@@ -976,7 +976,7 @@ export default function MesocyclePage() {
             </p>
           </div>
         )}
-        <div className="space-y-2">
+        <div className="space-y-2" data-tour="w-meso-count">
           <Label htmlFor="numMesocycles">Number of Mesocycles</Label>
             <Input
               id="numMesocycles"
@@ -1044,7 +1044,7 @@ export default function MesocyclePage() {
                 {mesocycles.map((meso, index) => (
                   // Each mesocycle a clearly separate card: thicker border, a little shadow, and a bar in
                   // its intensity colour on the left
-                  <div key={meso.id} className="border-2 rounded-lg shadow-sm overflow-hidden"
+                  <div key={meso.id} className="border-2 rounded-lg shadow-sm overflow-hidden" data-tour={index === 0 ? "w-meso-first" : undefined}
                     style={{ borderLeftWidth: 6, borderLeftColor: getBorgBg(meso.intensity) }}>
                     {/* Mesocycle header: number, name and intensity (the microcycles open below the aim) */}
                     <div className="p-4 border-b bg-muted/30">
@@ -1183,7 +1183,7 @@ export default function MesocyclePage() {
             </div>
 
             {/* Microcycle Intensity Planning Chart */}
-            <div className="mt-6">
+            <div className="mt-6" data-tour="w-meso-wave">
               <h4 className="font-semibold mb-4">Microcycle Intensity Configuration</h4>
               <MicrocycleIntensityPlanning
                 mesocycles={mesocycles}
@@ -1737,7 +1737,7 @@ export default function MesocyclePage() {
 
     return (
       <>
-        <Card>
+        <Card data-tour="w-allocation">
         <CardHeader>
           <div className="flex items-start justify-between">
             <div>
@@ -3359,7 +3359,7 @@ export default function MesocyclePage() {
 
     return (
       <>
-      <Card className="w-full" data-step="5">
+      <Card className="w-full" data-step="5" data-tour="w-periodization">
         <CardHeader>
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
@@ -3784,7 +3784,7 @@ export default function MesocyclePage() {
                                                    </Button>
                                                    {/* Load Template button - visible for base and category-split rows */}
                                                    {methodTemplates.length > 0 && (
-                                                     <Button
+                                                     <Button data-tour="w-template"
                                                        variant="ghost"
                                                        size="sm"
                                                        className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -4254,7 +4254,7 @@ export default function MesocyclePage() {
 
   const renderExerciseSelection = () => (
     <>
-      <Card className="w-full" data-step="6">
+      <Card className="w-full" data-step="6" data-tour="w-exercise-selection">
         <CardHeader>
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
@@ -4975,7 +4975,7 @@ export default function MesocyclePage() {
     const currentMesoTrainingDays = trainingDays.filter(day => day.mesocycleId === currentMeso?.id);
     
     return (
-      <Card>
+      <Card data-tour="w-daily">
         <CardHeader>
           <div className="flex items-start justify-between">
             <div>
@@ -5842,7 +5842,7 @@ export default function MesocyclePage() {
           </div>
         </div>
         
-        <div className="space-y-2">
+        <div className="space-y-2" data-tour="wizard-progress">
           <div className="flex justify-between text-sm">
             <span>Step {currentStep} of {totalSteps}: {stepTitles[currentStep - 1]}</span>
             <span>{Math.round(progress)}% Complete</span>

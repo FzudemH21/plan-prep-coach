@@ -4,7 +4,8 @@
  * question for the AI — plus "How it fits together" (PlanningOverview).
  *
  * The panel opens by itself the first time a step is reached (once per step, on any device — never
- * while an onboarding tour runs); after that only with the button.
+ * while an onboarding tour runs); after that only with the button. In onboarding mode the step's
+ * tour runs instead (highlights what the step does to the plan) and counts as seen.
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { markGuideSeen, markOnboarding, useOnboarding } from "@/lib/onboarding";
 import { useOnboardingMode } from "./onboardingContext";
+import { isWizardStepId } from "./onboardingItems";
 import { PlanningOverview } from "./PlanningOverview";
 
 export type WizardGuidePage = "macrocycle" | "mesocycle" | "microcycle";
@@ -25,13 +27,22 @@ export function WizardGuideButton({ page, step }: { page: WizardGuidePage; step:
   const stepId = `${page}-${step}`;
   const key = `onboarding.guide.steps.${stepId}`;
   const hasGuide = i18n.exists(key);
-  const { state, loaded } = useOnboarding();
-  const hold = useOnboardingMode()?.holdGuide ?? false;
+  const { state, loaded, active } = useOnboarding();
+  const mode = useOnboardingMode();
+  const hold = mode?.holdGuide ?? false;
+  const startStepTour = mode?.startStepTour;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"step" | "overview">("step");
+  const unseen = loaded && !state.guideSeen[stepId];
 
-  // First visit of a step: open by itself (once per step, any device)
-  const autoOpen = loaded && hasGuide && !hold && !state.guideSeen[stepId];
+  // Onboarding mode: the step's tour the first time the step is reached
+  const tourDue = unseen && active && !hold && !!startStepTour && isWizardStepId(stepId);
+  useEffect(() => {
+    if (tourDue && startStepTour && isWizardStepId(stepId)) startStepTour(stepId);
+  }, [tourDue, startStepTour, stepId]);
+
+  // Otherwise: the guide opens by itself the first time (once per step, any device)
+  const autoOpen = unseen && hasGuide && !hold && !(active && isWizardStepId(stepId));
   useEffect(() => {
     if (!autoOpen) return;
     setTab("step");

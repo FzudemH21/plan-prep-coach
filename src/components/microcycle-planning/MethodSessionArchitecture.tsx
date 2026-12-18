@@ -822,7 +822,7 @@ export function MethodSessionArchitecture({
         <div className="flex h-full w-full">
 
           {/* ── LEFT PANEL: method list ─────────────────────────────────────── */}
-          <div className="w-[220px] shrink-0 border-r flex flex-col max-h-[calc(100vh-220px)] sticky top-0">
+          <div className="w-[220px] shrink-0 border-r flex flex-col max-h-[calc(100vh-220px)] sticky top-0" data-tour="w-method-pool">
             <div className="p-3 border-b bg-muted/30 shrink-0">
               <h3 className="text-sm font-semibold">Training Methods</h3>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -1129,7 +1129,7 @@ export function MethodSessionArchitecture({
               })()}
 
               {/* Day columns — only selected microcycle */}
-              <div className="flex gap-4">
+              <div className="flex gap-4" data-tour="w-day-sessions">
                 {selectedEntry && (() => {
                   const [, { days }] = selectedEntry;
                   return days.map(day => {

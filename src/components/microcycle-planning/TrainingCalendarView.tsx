@@ -553,7 +553,7 @@ export function TrainingCalendarView({
   const dayHeaders = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   return (
-    <div className="h-full flex flex-col gap-4">
+    <div className="h-full flex flex-col gap-4" data-tour="w-calendar">
       {/* Header Controls */}
       <Card>
         <CardHeader>

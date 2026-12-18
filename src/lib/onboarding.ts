@@ -72,7 +72,11 @@ function writeLocal(uid: string, state: OnboardingState) {
   window.dispatchEvent(new CustomEvent(CHANGED_EVENT));
 }
 
+/** The signed-in coach, once known (useOnboarding) — changes then apply at once, not a moment later */
+let knownUid: string | null = null;
+
 async function currentUid(): Promise<string | null> {
+  if (knownUid) return knownUid;
   try { return (await supabase.auth.getSession()).data.session?.user.id ?? null; } catch { return null; }
 }
 
@@ -88,7 +92,8 @@ type Mode = 'merge' | 'switch' | 'replace';
  * is there (another device's marks stay); 'switch': the "hidden" choice wins; 'replace': a restart.
  */
 async function update(change: (s: OnboardingState) => OnboardingState, mode: Mode = 'merge'): Promise<void> {
-  const uid = await currentUid();
+  // Known coach: applied here in the same moment (a tour that just ended must not start again)
+  const uid = knownUid ?? await currentUid();
   if (!uid) return;
   const before = readLocal(uid);
   const next = change(before);
@@ -133,7 +138,7 @@ export function restartOnboarding(): void {
 
 /** The onboarding mode (bar that leads from step to step) on this device */
 export async function setOnboardingActive(active: boolean): Promise<void> {
-  const uid = await currentUid();
+  const uid = knownUid ?? await currentUid();
   if (!uid) return;
   try {
     if (active) localStorage.setItem(activeKey(uid), '1');
@@ -155,6 +160,7 @@ export function useOnboarding(): { state: OnboardingState; loaded: boolean; acti
 
   useEffect(() => {
     if (!uid) return;
+    knownUid = uid;
     let cancelled = false;
     const readActive = () => { try { return localStorage.getItem(activeKey(uid)) === '1'; } catch { return false; } };
     setState(readLocal(uid));

@@ -3,12 +3,13 @@
  * app, your first plan, extras), each ticked off when done. "Start / Continue onboarding" turns on
  * the onboarding mode, which leads through the steps one by one (OnboardingProvider); a click on a
  * step shows just that step. "Hide" hides the card for good, "Start over" begins again. Gone by
- * itself once everything is done.
+ * itself once everything is done. While the mode is on, the list is folded (the bar leads) — it can
+ * be opened with the arrow.
  */
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  BarChart3, BookOpen, CheckCircle2, ChevronRight, Circle, Dumbbell, FileUp, GraduationCap, Home, MessageSquare,
+  BarChart3, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Circle, Dumbbell, FileUp, GraduationCap, Home, MessageSquare,
   MoreHorizontal, Rocket, RotateCcw, Smartphone, UserPlus, Users, Wrench, X,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +32,9 @@ export function GettingStartedCard() {
   const { t } = useTranslation();
   const mode = useOnboardingMode();
   const { ready, state, done, doneCount, total, active } = useOnboardingProgress();
+  // The list: folded while the onboarding mode leads, open otherwise (the arrow overrides)
+  const [listOpen, setListOpen] = useState<boolean | null>(null);
+  const showList = listOpen ?? !active;
 
   if (!mode || !ready || state.dismissed || doneCount === total) return null;
 
@@ -65,7 +69,7 @@ export function GettingStartedCard() {
 
   return (
     <Card>
-      <CardHeader className="space-y-3 pb-2">
+      <CardHeader className={cn("space-y-3", showList ? "pb-2" : "pb-5")}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <GraduationCap className="h-5 w-5 text-primary" />
@@ -73,6 +77,16 @@ export function GettingStartedCard() {
             <span className="text-xs text-muted-foreground">{t("onboarding.card.progress", { done: doneCount, total })}</span>
           </div>
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => setListOpen(!showList)}
+              aria-label={showList ? t("onboarding.card.hideSteps") : t("onboarding.card.showSteps")}
+              title={showList ? t("onboarding.card.hideSteps") : t("onboarding.card.showSteps")}
+            >
+              <ChevronDown className={cn("h-4 w-4 transition-transform", showList && "rotate-180")} />
+            </Button>
             {active ? (
               <Button variant="outline" size="sm" onClick={mode.leave}>
                 <X className="h-3.5 w-3.5 mr-1.5" />
@@ -105,6 +119,7 @@ export function GettingStartedCard() {
         </div>
         <Progress value={(doneCount / total) * 100} className="h-1.5" />
       </CardHeader>
+      {showList && (
       <CardContent className="p-0 pb-2">
         <div className="grid lg:grid-cols-2 lg:divide-x">
           <div>
@@ -121,6 +136,7 @@ export function GettingStartedCard() {
           <div className="grid lg:grid-cols-3">{group("extra").map(renderItem)}</div>
         </div>
       </CardContent>
+      )}
     </Card>
   );
 }

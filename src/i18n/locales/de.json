@@ -1076,7 +1076,9 @@
       "start": "Onboarding starten",
       "continue": "Onboarding fortsetzen",
       "on": "Onboarding läuft",
-      "restart": "Von vorn beginnen"
+      "restart": "Von vorn beginnen",
+      "showSteps": "Schritte anzeigen",
+      "hideSteps": "Schritte ausblenden"
     },
     "items": {
       "overview": {
@@ -1474,7 +1476,7 @@
         },
         "menu": {
           "title": "Das Menü",
-          "body": "Alle Bereiche: Athleten, Trainingsprogramme, die Bibliotheken (Parameter, Training Toolbox, Übungen, Einheiten), Abrechnung und dein Coach-Profil."
+          "body": "Alle Bereiche der App: Athleten, Trainingsprogramme, deine Bibliotheken (Parameter, Training Toolbox, Übungen, Einheiten), Abrechnung und dein Coach-Profil. Es schließt sich wieder, wenn du weitergehst."
         },
         "bell": {
           "title": "Benachrichtigungen",
@@ -1615,7 +1617,7 @@
         "name": "Wizard",
         "intro": {
           "title": "Der Wizard",
-          "body": "Hier baust du ein Programm in 11 Schritten auf drei Seiten: Planaufbau, Mesozyklus-Planung und Mikrozyklus-Planung. Alles wird automatisch gespeichert."
+          "body": "Hier baust du ein Programm in 11 Schritten auf drei Seiten: Planaufbau, Mesozyklus-Planung und Mikrozyklus-Planung. Alles wird automatisch gespeichert. Zuerst die Bedienung — danach zeigt jeder Schritt beim ersten Mal, was er mit dem Plan macht."
         },
         "progress": {
           "title": "Wo du bist",
@@ -1623,7 +1625,7 @@
         },
         "guide": {
           "title": "Anleitung",
-          "body": "Erklärt den aktuellen Schritt: was du machst, worauf er aufbaut und wohin seine Daten fließen. Sie öffnet sich beim ersten Mal in jedem Schritt von selbst — danach hier klicken."
+          "body": "Erklärt den aktuellen Schritt ausführlich: was du machst, worauf er aufbaut und wohin seine Daten fließen. Öffne sie, wann immer du einen Schritt nachlesen willst."
         },
         "menu": {
           "title": "Zu einem Schritt springen",
@@ -1661,6 +1663,124 @@
         "area": {
           "title": "Deine Wissensbasis",
           "body": "Lade Studien, eigene Pläne und Notizen hoch, in Ordnern. Die KI greift beim Antworten darauf zurück — im Wizard und überall sonst."
+        }
+      },
+      "macrocycle-1": {
+        "plan": {
+          "title": "Athlet und Plan",
+          "body": "Wähle den Athleten: seine aktuellen Testwerte werden geladen, die Ziele starten also dort, wo er heute steht. Unter dem Plannamen findest du das Programm später in den Trainingsprogrammen."
+        },
+        "duration": {
+          "title": "Plandauer",
+          "body": "Start- und Enddatum sind der Rahmen des Plans. Die Mesozyklen auf der nächsten Seite müssen genau diese Tage füllen. Tage mit Test oder Event sind im Kalender umrahmt."
+        },
+        "goals": {
+          "title": "SMART-Ziele",
+          "body": "Hier legst du fest, was der Plan erreichen soll. Jedes Ziel ist ein Parameter mit heutigem Wert und Zielwert (z. B. Kniebeuge 1RM 140 → 160 kg). Die Ziele bestimmen, welche Trainingsmethoden in Schritt 3 vorgeschlagen werden — und Testtage messen sie."
+        },
+        "strategy": {
+          "title": "Planstrategie",
+          "body": "Deine Überlegungen in eigenen Worten. Sie kommen in die Erklärung des Plans (PDF), und die KI nutzt sie, wenn sie dir in späteren Schritten hilft."
+        }
+      },
+      "macrocycle-2": {
+        "subgoals": {
+          "title": "Teilziele",
+          "body": "Zerlege jedes Ziel in das, was es antreibt. Parameter, die zu einem Ziel beitragen (in der Parameter-Datenbank verknüpft), werden hier angeboten — z. B. Sprunghöhe für Sprintgeschwindigkeit. Teilziele bringen eigene Trainingsmethoden in Schritt 3."
+        },
+        "calendar": {
+          "title": "Testtage",
+          "body": "Klick auf einen Tag, um einen Test eines Ziels oder Teilziels zu planen. Tests erscheinen im Kalender des Athleten, sobald das Programm zugewiesen ist, und ihre Ergebnisse aktualisieren seine Werte."
+        },
+        "events": {
+          "title": "Events",
+          "body": "Wettkämpfe, Trainingslager, Urlaub — die Tage, um die herum die Belastung passen muss. Sie werden in allen folgenden Schritten angezeigt."
+        }
+      },
+      "macrocycle-3": {
+        "list": {
+          "title": "Trainingsmethoden für deine Ziele",
+          "body": "Methoden, die mit den Parametern deiner Ziele verknüpft sind, werden vorgeschlagen, nach Kategorie gruppiert — 'Details' zeigt, welchem Ziel jede dient. Nur die angehakten Methoden werden auf den folgenden Seiten geplant."
+        },
+        "add": {
+          "title": "Methode hinzufügen",
+          "body": "Füge jede andere Methode aus deiner Training Toolbox hinzu, mit einer kurzen Begründung. Die Begründung kommt in die Erklärung des Plans."
+        }
+      },
+      "mesocycle-1": {
+        "count": {
+          "title": "Mesozyklen",
+          "body": "Teile den Plan in Blöcke. Jeder Block (Mesozyklus) bekommt später seinen eigenen Zweck, seine eigenen Methoden und Werte."
+        },
+        "first": {
+          "title": "Ein Mesozyklus",
+          "body": "Gib ihm einen Namen, eine Intensität und ein Ziel, und teile ihn in Mikrozyklen beliebiger Länge (z. B. 7 + 7 + 7 + 5 Tage). Alle Tage zusammen müssen der Plandauer entsprechen — sonst erscheint eine Warnung."
+        },
+        "wave": {
+          "title": "Belastung über die Mikrozyklen",
+          "body": "Wie hart jeder Mikrozyklus ist — die Welle von Belastung bis Entlastung. Sie ist der Ausgangspunkt für die Tagesintensitäten im nächsten Schritt."
+        }
+      },
+      "mesocycle-2": {
+        "daily": {
+          "title": "Tagesintensitäten",
+          "body": "Lege für jeden Tag die Intensität fest (Borg CR10: 0 = Pause … 10 = maximal). Der Athlet sieht diese Tage im Kalender und bewertet seine Einheiten auf derselben Skala — so lassen sich geplante und tatsächliche Belastung vergleichen. Pausentage bekommen später keine Einheiten."
+        }
+      },
+      "mesocycle-3": {
+        "allocation": {
+          "title": "Wofür jeder Block da ist",
+          "body": "Beschreibe den Zweck jedes Mesozyklus und wähle, welche Methoden des Plans darin laufen. Nur diese Methoden bekommen Werte in der Periodisierungstabelle und können in diesem Block auf Trainingstage gelegt werden."
+        }
+      },
+      "mesocycle-4": {
+        "table": {
+          "title": "Periodisierungstabelle",
+          "body": "Für jede Methode und jeden Mikrozyklus: Häufigkeit pro Woche, Sätze, Wiederholungen, Intensität und die eigenen Parameter der Methode (Pause, Tempo …). Fülle eine Zeile von links nach rechts — so siehst du die Progression des ganzen Blocks."
+        },
+        "template": {
+          "title": "Vorlagen",
+          "body": "Fülle die Zeile einer Methode aus einer gespeicherten Vorlage (eine typische Progression), oder speichere deine Werte als neue Vorlage für den nächsten Plan."
+        },
+        "flow": {
+          "title": "Einmal eingeben, überall nutzen",
+          "body": "Diese Werte tippst du nie wieder ein: Sie erscheinen bei jeder Übung dieser Methode in den Einheiten, im Kalender des Athleten und in der Athleten-App."
+        }
+      },
+      "mesocycle-5": {
+        "selection": {
+          "title": "Übungen pro Methode",
+          "body": "Wähle die Übungen, die jede Methode in diesem Mesozyklus nutzt, aus deinen Übungsbibliotheken. Nur diese werden beim Bauen der Einheiten angeboten — von Block zu Block auch spezifischere."
+        }
+      },
+      "microcycle-1": {
+        "pool": {
+          "title": "Methoden dieses Mesozyklus",
+          "body": "Die Methoden, die in diesem Block aktiv sind, und wie oft jede pro Mikrozyklus geplant ist (aus der Periodisierungstabelle)."
+        },
+        "days": {
+          "title": "Trainingstage",
+          "body": "Zieh Methoden auf die Einheiten jedes Tages — das ist die Wochenstruktur: welche Methode wann trainiert wird. Mehrere Methoden pro Einheit sind möglich; kopiere einen Mikrozyklus in den nächsten, um Zeit zu sparen."
+        }
+      },
+      "microcycle-2": {
+        "pool": {
+          "title": "Deine Übungsauswahl",
+          "body": "Die Übungen aus der Mesozyklus-Planung (Schritt 5), nach Methode gruppiert. Zieh sie in die Einheiten."
+        },
+        "sessions": {
+          "title": "Die Einheiten",
+          "body": "Jede Einheit bekommt ihre Übungen, in Abschnitten wie Aufwärmen, Hauptteil und Cool-down. Sätze, Wiederholungen und Intensität kommen automatisch aus der Periodisierungstabelle — einzelne Werte änderst du direkt an der Übung."
+        }
+      },
+      "microcycle-3": {
+        "calendar": {
+          "title": "Der fertige Plan",
+          "body": "Jeder Tag mit seinen Einheiten, Intensitäten, Tests und Events — prüf ihn hier; öffne eine Einheit, um ihre Übungen zu sehen."
+        },
+        "assign": {
+          "title": "An den Athleten geben",
+          "body": "Öffne das Profil des Athleten → Kalender → klick auf den Starttag → wähle dieses Programm. Jedes Startdatum geht: alle Einheiten verschieben sich mit. Dann sieht der Athlet den Plan in der App."
         }
       }
     }

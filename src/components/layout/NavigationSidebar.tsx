@@ -233,7 +233,14 @@ export function NavigationSidebar({ open, onOpenChange }: NavigationSidebarProps
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent data-app-chrome side="left" className="w-72 p-0 flex flex-col">
+      <SheetContent
+        data-app-chrome
+        data-tour="app-nav"
+        side="left"
+        className="w-72 p-0 flex flex-col"
+        // The onboarding tour shows the menu open: clicks on its card must not close the menu
+        onInteractOutside={e => { if ((e.target as HTMLElement | null)?.closest?.('[data-tour-overlay]')) e.preventDefault(); }}
+      >
         <SheetHeader className="p-4 border-b">
           <SheetTitle className="text-left">{t('nav.title')}</SheetTitle>
         </SheetHeader>

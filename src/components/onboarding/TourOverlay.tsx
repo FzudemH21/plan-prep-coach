@@ -9,10 +9,13 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TOURS, type TourId } from "./onboardingItems";
+import type { TourId, TourStep } from "./onboardingItems";
 
 interface Props {
   tourId: TourId;
+  /** Shown in the card's header */
+  name: string;
+  steps: TourStep[];
   step: number;
   onBack: () => void;
   onNext: () => void;
@@ -46,11 +49,10 @@ function clipped(el: HTMLElement): Box {
 const sameBox = (a: Box | null, b: Box | null) =>
   !!a && !!b && Math.abs(a.top - b.top) < 0.5 && Math.abs(a.left - b.left) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
 
-export function TourOverlay({ tourId, step, onBack, onNext, onClose, finishLabel, onLeave }: Props) {
+export function TourOverlay({ tourId, name, steps, step, onBack, onNext, onClose, finishLabel, onLeave }: Props) {
   const { t } = useTranslation();
-  const def = TOURS[tourId];
-  const current = def.steps[step];
-  const isLast = step === def.steps.length - 1;
+  const current = steps[step];
+  const isLast = step === steps.length - 1;
   const [box, setBox] = useState<Box | null>(null);
   const [searching, setSearching] = useState(!!current?.target);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -127,11 +129,12 @@ export function TourOverlay({ tourId, step, onBack, onNext, onClose, finishLabel
     pos = { top: Math.max(MARGIN, vh / 2 - cardH / 2), left: vw / 2 - w / 2 };
   }
 
-  const base = `onboarding.tours.${tourId}`;
+  const base = current.text ?? `onboarding.tours.${tourId}`;
   const highlighted = !!box && box.width > 0 && box.height > 0;
 
   return createPortal(
-    <div className="fixed inset-0 z-[1000]" data-app-chrome role="dialog" aria-modal="true" aria-label={t(`${base}.${current.id}.title`)}>
+    // pointer-events: an open menu (modal) turns them off for the rest of the page
+    <div className="fixed inset-0 z-[1000]" style={{ pointerEvents: "auto" }} data-app-chrome data-tour-overlay role="dialog" aria-modal="true" aria-label={t(`${base}.${current.id}.title`)}>
       {/* Blocks the page while the tour runs */}
       <div className={highlighted ? "absolute inset-0" : "absolute inset-0 bg-black/50"} />
       {highlighted && (
@@ -151,7 +154,7 @@ export function TourOverlay({ tourId, step, onBack, onNext, onClose, finishLabel
         >
           <div className="flex items-start justify-between gap-2">
             <div className="text-xs text-muted-foreground">
-              {t(`${base}.name`)} · {step + 1} / {def.steps.length}
+              {name} · {step + 1} / {steps.length}
             </div>
             <div className="flex items-center gap-1 -mt-1 -mr-1">
               {onLeave && (

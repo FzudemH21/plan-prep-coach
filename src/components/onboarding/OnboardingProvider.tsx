@@ -3,17 +3,18 @@
  * a small bar at the bottom left that leads from step to step (Show me / Skip / Leave). Steps of
  * "Get to know the app" lead straight on to the next step; for the steps where the coach does
  * something (first athlete, program …) the tour ends and the bar waits until it's done or skipped.
- * In the wizard the bar stays out of the way; the first time there, the wizard tour runs, then the
- * wizard guide takes over. Mounted once in the desktop layout.
+ * In the wizard the bar stays out of the way; each wizard step gets its own tour the first time it is
+ * reached (what the step does to the plan — the first one also shows the wizard's controls). Out of
+ * onboarding mode the wizard guide opens instead. Mounted once in the desktop layout.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Check, Copy, GraduationCap, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { markOnboarding, setOnboardingActive } from "@/lib/onboarding";
-import { ITEMS, TOURS, type ItemId, type TourId } from "./onboardingItems";
+import { markGuideSeen, markOnboarding, setOnboardingActive } from "@/lib/onboarding";
+import { ITEMS, TOURS, WIZARD_INTRO, isWizardStepId, type ItemId, type TourId, type TourStep, type WizardStepId } from "./onboardingItems";
 import { useOnboardingProgress } from "./useOnboardingProgress";
 import { TourOverlay } from "./TourOverlay";
 import { OverviewPager } from "./OverviewPager";
@@ -21,9 +22,22 @@ import { OnboardingContext, type OnboardingContextValue } from "./onboardingCont
 
 const PLANNER = /^\/(macrocycle|mesocycle|microcycle)(\/|$)/;
 
-interface RunningTour { id: TourId; step: number; item: ItemId | null }
+interface RunningTour {
+  id: TourId;
+  step: number;
+  item: ItemId | null;
+  steps: TourStep[];
+  /** A wizard step tour that starts with the wizard's controls */
+  withIntro?: boolean;
+}
 
-export function OnboardingProvider({ children }: { children: ReactNode }) {
+interface Props {
+  children: ReactNode;
+  /** Opens / closes the app menu (a tour step shows it open) */
+  onNavOpenChange?: (open: boolean) => void;
+}
+
+export function OnboardingProvider({ children, onNavOpenChange }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -51,7 +65,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     } else if (pathname !== def.path) {
       navigate(def.path);
     }
-    setTour({ id, step: 0, item });
+    setTour({ id, step: 0, item, steps: def.steps });
   }, [navigate, pathname, firstAthleteId]);
 
   const startItem = useCallback((id: ItemId) => {
@@ -68,10 +82,30 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     if (next) startItem(next);
   }, [nextOpen, startItem]);
 
-  const leave = useCallback(() => {
-    void setOnboardingActive(false);
+  /** A tour ends (finished, closed or left): not started again by itself in this session */
+  const endTour = useCallback((finished: boolean) => {
+    if (!tour) return;
+    const { id, withIntro } = tour;
+    setClosedTours(prev => new Set(prev).add(id));
+    if (isWizardStepId(id)) {
+      markGuideSeen(id); // the guide doesn't open on top of it afterwards
+      if (withIntro) markOnboarding("wizard");
+    } else if (finished && TOURS[id].mark) {
+      markOnboarding(TOURS[id].mark!);
+    }
     setTour(null);
-  }, []);
+  }, [tour]);
+
+  const leave = useCallback(() => {
+    endTour(false);
+    void setOnboardingActive(false);
+  }, [endTour]);
+
+  const startStepTour = useCallback((id: WizardStepId) => {
+    if (tour || overviewOpen || closedTours.has(id)) return;
+    const withIntro = !state.marks.wizard;
+    setTour({ id, step: 0, item: null, steps: withIntro ? [...WIZARD_INTRO, ...TOURS[id].steps] : TOURS[id].steps, withIntro });
+  }, [tour, overviewOpen, closedTours, state.marks.wizard]);
 
   /** After a "get to know" step: what the finish button leads to */
   const followUp = (item: ItemId | null): ItemId | null => {
@@ -85,25 +119,20 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     return next ? t("onboarding.mode.nextItem", { title: t(`onboarding.items.${next}.title`) }) : fallback;
   };
 
-  // The wizard tour runs by itself the first time the wizard is opened in onboarding mode
-  const wizardTourDue = active && pathname === "/macrocycle" && progress.ready && !state.marks.wizard && !closedTours.has("wizard");
-  useEffect(() => {
-    if (wizardTourDue && !tour) setTour({ id: "wizard", step: 0, item: null });
-  }, [wizardTourDue, tour]);
-
   const finishTour = () => {
     if (!tour) return;
-    const def = TOURS[tour.id];
-    if (def.mark) markOnboarding(def.mark);
     const next = followUp(tour.item);
-    setTour(null);
+    endTour(true);
     if (next) startItem(next);
   };
 
-  const closeTour = () => {
-    if (tour) { const id = tour.id; setClosedTours(prev => new Set(prev).add(id)); }
-    setTour(null);
-  };
+  // A step that shows the app menu open (start page tour): opened for it, closed after it
+  const navStep = tour?.steps[tour.step]?.ui === "nav";
+  const navOpenedRef = useRef(false);
+  useEffect(() => {
+    if (navStep) { navOpenedRef.current = true; onNavOpenChange?.(true); }
+    else if (navOpenedRef.current) { navOpenedRef.current = false; onNavOpenChange?.(false); }
+  }, [navStep, onNavOpenChange]);
 
   const finishOverview = () => {
     markOnboarding("overview");
@@ -114,11 +143,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<OnboardingContextValue>(() => ({
     active,
-    holdGuide: !!tour || wizardTourDue,
+    holdGuide: !!tour,
+    startStepTour,
     startItem,
     enter,
     leave,
-  }), [active, tour, wizardTourDue, startItem, enter, leave]);
+  }), [active, tour, startStepTour, startItem, enter, leave]);
 
   // ── The bar ────────────────────────────────────────────────────────────────
   const current = nextOpen();
@@ -132,13 +162,15 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       {tour && (
         <TourOverlay
           tourId={tour.id}
+          name={isWizardStepId(tour.id) ? t(`onboarding.guide.steps.${tour.id}.title`) : t(`onboarding.tours.${tour.id}.name`)}
+          steps={tour.steps}
           step={tour.step}
           onBack={() => setTour(r => (r ? { ...r, step: Math.max(0, r.step - 1) } : r))}
           onNext={() => {
-            if (tour.step >= TOURS[tour.id].steps.length - 1) finishTour();
+            if (tour.step >= tour.steps.length - 1) finishTour();
             else setTour(r => (r ? { ...r, step: r.step + 1 } : r));
           }}
-          onClose={closeTour}
+          onClose={() => endTour(false)}
           finishLabel={finishLabel(tour.item, tour.item && ITEMS.find(i => i.id === tour.item)?.group === "do" ? t("onboarding.mode.gotIt") : t("onboarding.mode.done"))}
           onLeave={active ? leave : undefined}
         />

@@ -2526,7 +2526,7 @@ export function EnhancedExerciseDistribution({
       <DragDropContext onDragEnd={handleDragEnd} onDragStart={handleDragStart}>
       <div className="flex h-full w-full">
         {/* Definite height (same as the sessions area) so the panel scrolls on its own */}
-        <div className="w-[15%] shrink-0 border-r h-[calc(100vh-200px)] min-h-[420px]">
+        <div className="w-[15%] shrink-0 border-r h-[calc(100vh-200px)] min-h-[420px]" data-tour="w-exercise-pool">
           <ExerciseLibraryPanel
             exercisesByMethod={exercisesByMethod}
             exerciseDistribution={exerciseDistribution}
@@ -2658,7 +2658,7 @@ export function EnhancedExerciseDistribution({
               })()}
 
               {/* Day Columns — only selected microcycle */}
-              <div className="flex gap-4">
+              <div className="flex gap-4" data-tour="w-session-columns">
                 {selectedMicrocycleEntry && (() => {
                   const [, { days }] = selectedMicrocycleEntry;
                   return (

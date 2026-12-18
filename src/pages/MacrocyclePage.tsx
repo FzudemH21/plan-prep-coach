@@ -1165,7 +1165,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
   const renderPlanAndGoalSetup = () => (
     <div className="space-y-6">
       {/* Top Row: Plan & Athlete Selection (compact) */}
-      <Card>
+      <Card data-tour="w-plan">
         <CardHeader className="pb-4">
           <CardTitle className="flex items-center space-x-2">
             <FileText className="h-5 w-5" />
@@ -1254,7 +1254,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
       </Card>
 
       {/* Notes / Brainstorming — step 1 only; shown at the top of the page for steps 2 and 3 */}
-      <Card>
+      <Card data-tour="w-strategy">
         <CardHeader className="pb-4">
           <CardTitle className="flex items-center space-x-2">
             <FileText className="h-5 w-5" />
@@ -1269,7 +1269,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
       {/* Two Column Layout: SMART Goals (left) + Plan Duration (right) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: SMART Goals List */}
-        <Card className="h-fit">
+        <Card className="h-fit" data-tour="w-goals">
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
@@ -1396,7 +1396,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
         </Card>
 
         {/* Right: Plan Duration */}
-        <Card className="h-fit">
+        <Card className="h-fit" data-tour="w-duration">
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center space-x-2">
               <CalendarIcon className="h-5 w-5" />
@@ -1575,7 +1575,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6 items-start min-w-0">
           {/* The goals — main goals and the sub-goals chosen for them (with their values) */}
-          <div className="space-y-4">
+          <div className="space-y-4" data-tour="w-subgoals">
             <div className="flex items-center justify-between min-h-9">
               <h3 className="font-semibold text-sm">Goals</h3>
             </div>
@@ -1830,7 +1830,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
           </div>
 
           {/* Events */}
-          <div className="space-y-4 min-w-0">
+          <div className="space-y-4 min-w-0" data-tour="w-events">
             <div className="flex items-center justify-between min-h-9">
               <h3 className="font-semibold text-sm">Events</h3>
               <Button
@@ -1925,7 +1925,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
 
           {/* The calendar — click a day → the tests and events of that day (day dialog);
               as many months side by side as fit (up to 5) */}
-          <div className="space-y-3 min-w-0">
+          <div className="space-y-3 min-w-0" data-tour="w-test-calendar">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="font-semibold text-sm">Calendar</h3>
               <p className="text-xs text-muted-foreground">Click a day to add a test or an event</p>
@@ -2640,11 +2640,11 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
                         <Target className="h-4 w-4 text-primary" />
                         Training Methods
                       </Label>
-                      <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setIsAddMethodDialogOpen(true)}>
+                      <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setIsAddMethodDialogOpen(true)} data-tour="w-methods-add">
                         <Plus className="h-4 w-4" />Add training method
                       </Button>
                     </div>
-                    <div className="border rounded-lg divide-y overflow-hidden">
+                    <div className="border rounded-lg divide-y overflow-hidden" data-tour="w-methods-list">
                       {sortedCategories.map(([category, methods]) => {
                         const categorySelectedCount = methods.filter(m => selectedMethods.has(m.methodId)).length;
                         const categoryExpanded = expandedMethodCategories.has(category);
@@ -2807,7 +2807,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
               <p className="text-sm">
                 Methods linked to your goals' parameters (Athleticism Database) appear here — or add methods yourself.
               </p>
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setIsAddMethodDialogOpen(true)}>
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setIsAddMethodDialogOpen(true)} data-tour="w-methods-add">
                 <Plus className="h-4 w-4" />Add training method
               </Button>
             </div>

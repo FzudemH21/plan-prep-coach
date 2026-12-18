@@ -3885,7 +3885,7 @@ export default function MicrocyclePlanningPage() {
 
     return (
       <div className="space-y-2">
-        <p className="text-sm text-muted-foreground text-center font-medium">
+        <p className="text-sm text-muted-foreground text-center font-medium" data-tour="wizard-progress">
           {stepLabels[currentStep]}
         </p>
         <div className="flex flex-col md:flex-row md:justify-between items-stretch md:items-center gap-3 w-full">
@@ -3959,7 +3959,7 @@ export default function MicrocyclePlanningPage() {
               </Button>
             </div>
           ) : (
-            <Button data-nav
+            <Button data-nav data-tour="wizard-next"
               onClick={() => goToStep(currentStep + 1)}
               className="w-full md:w-auto"
             >

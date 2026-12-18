@@ -52,7 +52,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const brandingLogo = orgBranding.logoBase64 || "";
 
   return (
-    <OnboardingProvider>
+    <OnboardingProvider onNavOpenChange={setNavOpen}>
     <div className="h-screen w-full bg-background overflow-hidden flex flex-col">
       {/* Top Navigation Bar */}
       <header className="border-b bg-card shadow-sm">
