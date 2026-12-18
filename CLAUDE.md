@@ -252,6 +252,7 @@ This is always faster than guessing from static code. The computer-use + Chrome 
 ### Storage Changes
 - Always include a migration fallback for existing localStorage data
 - Never assume data is in the latest format
+- **Program data never relies on browser storage.** The wizard's working copy of the open program (keys in `src/lib/wizardKeys.ts`) is read/written via `localStorage` in code, but `utils/storageGuard.ts` keeps those keys in page memory only; Supabase is the one real copy, and after a reload `PlannerGate` loads the program from there (`useWizardSessionRestore`). New per-program wizard keys must be added to `wizardKeys.ts`. Athletes' plan copies (`athlete-assignment-*`) and `*_sb_cache` copies are caches only — they give way when storage is full
 
 ### Git / Local Sync (Critical!)
 - Local files in `C:\Users\Hanik\plan-prep-coach` and `main` branch on GitHub must always stay in sync

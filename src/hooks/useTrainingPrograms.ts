@@ -12,6 +12,9 @@ import { PlanDuration, SmartGoal, SubGoal, Event, TrainableQuality, IntensityLev
 import { athleteStore } from '@/hooks/useAthletes';
 import { getAthleteDisplayName } from '@/types/athlete';
 import { toast } from '@/hooks/use-toast';
+import {
+  CARRY_OVER_KEYS, EXTRA_SESSION_KEYS, LEGACY_SESSION_KEY_PREFIXES, PLAN_KEYS, isSessionKey,
+} from '@/lib/wizardKeys';
 
 // Interface for manually added methods
 interface ManuallyAddedMethod {
@@ -74,40 +77,6 @@ export interface TrainingProgram {
    */
   extraSessionState?: Record<string, string> | null;
 }
-
-/**
- * Wizard state that belongs to one program but has no TrainingProgram field of its own.
- * These used to live only in global localStorage — never saved with the program and
- * never cleared — so they showed up in every other program (e.g. day→method assignments
- * appearing as ghost methods in a new program). Now saved, restored and cleared per program.
- */
-const EXTRA_SESSION_KEYS = [
-  'dayMethodAssignments',     // Microcycle step 1: which methods sit on which day
-  'microcyclePlanningState',  // Microcycle planning table cell data
-  'exerciseSelectionData',    // Mesocycle step 5: exercises per method × mesocycle
-  'mesocycleNotes',           // Mesocycle descriptions
-  'categorySplitStates',      // Methods split by exercise category in the periodization table
-  'manuallyAddedMethods',     // Legacy Mesocycle-level manual methods
-] as const;
-
-/**
- * Settings that used to be one per browser (never stored in Supabase) and are now saved with the
- * program: which parameters each method shows in the periodization table, and the order of the
- * method categories. A program saved before this has none — it keeps the current settings (so
- * nothing set up disappears) and stores them with its next save. Never cleared.
- */
-const CARRY_OVER_KEYS = ['methodParameterVisibility', 'methodCategoryOrder'] as const;
-
-/**
- * Per-session keys ({prefix}{mesocycleId}_{yyyy-MM-dd}_{sessionIndex}): session comments +
- * parameter visibility, session intensities, the session sheet's saved sections. Saved with the
- * program inside extraSessionState, restored on load, cleared on switch.
- */
-const SESSION_KEY_PREFIXES = ['workoutSessions_', 'sessionIntensity_', 'workoutSections_'] as const;
-// Keys scoped to an athlete-calendar assignment ("{prefix}@{assignmentId}@…") are not the program's
-const isSessionKey = (key: string) => SESSION_KEY_PREFIXES.some(p => key.startsWith(p) && !key.startsWith(`${p}@`));
-// Legacy prefixes that are only ever cleared
-const LEGACY_SESSION_KEY_PREFIXES = ['sessionIntensities_', 'sessionNames_', 'exercises_', 'sessionComments_'];
 
 const readExtraSessionState = (): Record<string, string> => {
   const state: Record<string, string> = {};
@@ -183,12 +152,6 @@ export function programsToRestore(recovered: TrainingProgramsData, current: Trai
 }
 
 const generateId = () => `prog_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-/** The open program's parts kept in browser storage while it is edited in the wizard */
-const PLAN_KEYS = [
-  'macrocycleData', 'mesocycleData', 'trainingDays', 'exerciseDistribution', 'parameterValues',
-  'dailyIntensityData', 'daySplitStates', 'sessionSections', 'supersets', 'methodAllocations',
-] as const;
 
 /**
  * A program that didn't fit completely into this browser's storage when it was opened (its id, per

@@ -1,6 +1,13 @@
 import { toast } from '@/hooks/use-toast';
+import { isProgramWorkingKey } from '@/lib/wizardKeys';
 
 /**
+ * The wizard's working copy of the open program is not kept in browser storage at all
+ * (lib/wizardKeys): its keys are read and written through localStorage as before, but this guard
+ * keeps them in the page's memory — they never take up space and never fail to be written. Supabase
+ * holds the program; after a reload the planner loads it from there (PlannerGate). Copies left in
+ * localStorage from before move into memory when the app starts.
+ *
  * Browser storage (localStorage) holds ~5 MB per site. It keeps the wizard's working data AND
  * offline copies of the Supabase data ("<key>_sb_cache" — saved programs, libraries, athletes …,
  * fetched again on every load). With a big plan the two together can run out of space; a failed
@@ -68,6 +75,17 @@ function evictableKeysBySize(storage: Storage, except: string): string[] {
   return keys.sort((a, b) => b[1] - a[1]).map(([key]) => key);
 }
 
+/** The open program's working copy (lib/wizardKeys) — only here, never in localStorage */
+const memoryOnly = new Map<string, string>();
+let memoryKeyList: string[] | null = null;
+const memoryKeys = () => (memoryKeyList ??= Array.from(memoryOnly.keys()));
+
+/** Drops the open program's working copy (another tab opened a different program) */
+export function clearProgramWorkingCopy(): void {
+  memoryOnly.clear();
+  memoryKeyList = null;
+}
+
 let warned = false;
 function warnStorageFull() {
   if (warned) return;
@@ -88,21 +106,62 @@ export function installStorageGuard() {
   const originalGetItem = Storage.prototype.getItem;
   const originalRemoveItem = Storage.prototype.removeItem;
   const originalClear = Storage.prototype.clear;
+  const originalKey = Storage.prototype.key;
+  const lengthDescriptor = Object.getOwnPropertyDescriptor(Storage.prototype, 'length');
+  const originalLength = lengthDescriptor?.get;
   const isLocal = (storage: Storage) => { try { return storage === window.localStorage; } catch { return false; } };
+  const memoryKey = (storage: Storage, key: string) => isLocal(storage) && isProgramWorkingKey(String(key));
+
+  // The working copy left in localStorage from before: into memory, out of localStorage
+  try {
+    const local = window.localStorage;
+    const found: string[] = [];
+    for (let i = 0; i < local.length; i++) {
+      const key = originalKey.call(local, i);
+      if (key && isProgramWorkingKey(key)) found.push(key);
+    }
+    found.forEach(key => {
+      const value = originalGetItem.call(local, key);
+      if (value !== null) memoryOnly.set(key, value);
+      originalRemoveItem.call(local, key);
+    });
+  } catch { /* storage unavailable */ }
 
   Storage.prototype.getItem = function guardedGetItem(this: Storage, key: string) {
+    if (memoryKey(this, key)) return memoryOnly.get(String(key)) ?? null;
     const value = originalGetItem.call(this, key);
     if (value !== null || overflow.size === 0 || !isLocal(this)) return value;
     return overflow.get(key) ?? null;
   };
   Storage.prototype.removeItem = function guardedRemoveItem(this: Storage, key: string) {
+    if (memoryKey(this, key)) {
+      if (memoryOnly.delete(String(key))) memoryKeyList = null;
+      return;
+    }
     if (isLocal(this)) overflow.delete(key);
     originalRemoveItem.call(this, key);
   };
   Storage.prototype.clear = function guardedClear(this: Storage) {
-    if (isLocal(this)) overflow.clear();
+    if (isLocal(this)) { overflow.clear(); clearProgramWorkingCopy(); }
     originalClear.call(this);
   };
+  // Listing keys (localStorage.length / key(i)) includes the working copy, after the stored keys
+  if (originalLength) {
+    Object.defineProperty(Storage.prototype, 'length', {
+      configurable: true,
+      enumerable: lengthDescriptor?.enumerable ?? true,
+      get(this: Storage) {
+        const stored = originalLength.call(this) as number;
+        return isLocal(this) ? stored + memoryOnly.size : stored;
+      },
+    });
+    Storage.prototype.key = function guardedKey(this: Storage, index: number) {
+      if (!isLocal(this)) return originalKey.call(this, index);
+      const stored = originalLength.call(this) as number;
+      if (index < stored) return originalKey.call(this, index);
+      return memoryKeys()[index - stored] ?? null;
+    };
+  }
 
   const tryWrite = (storage: Storage, key: string, value: string): boolean => {
     try {
@@ -116,6 +175,12 @@ export function installStorageGuard() {
   };
 
   Storage.prototype.setItem = function guardedSetItem(this: Storage, key: string, value: string) {
+    if (memoryKey(this, key)) {
+      const k = String(key);
+      if (!memoryOnly.has(k)) memoryKeyList = null;
+      memoryOnly.set(k, String(value));
+      return;
+    }
     if (tryWrite(this, key, value)) return;
 
     // An offline copy that doesn't fit: don't keep it (it is fetched again on the next load)

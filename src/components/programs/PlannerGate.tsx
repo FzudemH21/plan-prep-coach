@@ -24,6 +24,7 @@ import { useOrgCoaches } from '@/hooks/useOrgCoaches';
 import { useTrainingPrograms } from '@/hooks/useTrainingPrograms';
 import { useProgramLock } from '@/hooks/useProgramLock';
 import { getProgramStoreState, refreshPrograms } from '@/lib/programStore';
+import { useWizardSessionRestore } from '@/hooks/useWizardSessionRestore';
 
 /** Elements that act — blocked unless they navigate or open something to look at */
 const ACTION = [
@@ -185,6 +186,9 @@ function ReadOnlyBanner({ programId, message, children }: { programId: string; m
 }
 
 export function PlannerGate({ children }: { children: ReactNode }) {
+  // After a reload: the open program is loaded from Supabase first (its working copy is kept in
+  // memory only — lib/wizardKeys)
+  const restored = useWizardSessionRestore();
   const { mayChange, programId, authorId, name } = usePlannerProgram();
   const { coaches, enabled: severalCoaches, isOwner, myId } = useOrgCoaches();
   const { loadProgramIntoSession } = useTrainingPrograms();
@@ -203,6 +207,14 @@ export function PlannerGate({ children }: { children: ReactNode }) {
   // Edit lock: only where several coaches could change the same program
   const lock = useProgramLock(programId, severalCoaches && mayChange && !!programId, () => { void loadLatest(); });
 
+  if (!restored) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-24 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Loading the program…
+      </div>
+    );
+  }
   if (!programId) return <>{children}</>;
   const label = (id: string | null) => coaches.find(c => c.userId === id)?.label ?? '';
   const title = <span className="font-medium">{name || 'This program'}</span>;

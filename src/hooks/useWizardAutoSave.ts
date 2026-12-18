@@ -31,6 +31,15 @@ export function useWizardAutoSave() {
   saveRef.current = saveCurrentSession;
   const loadingRef = useRef(isLoading);
   loadingRef.current = isLoading;
+  // Changes made (counted) and the last one stored in Supabase — what's in between exists only in
+  // this page's memory (lib/wizardKeys)
+  const changeRef = useRef(0);
+  const storedRef = useRef(0);
+  const save = useCallback(async () => {
+    const upTo = changeRef.current;
+    await saveRef.current();
+    storedRef.current = Math.max(storedRef.current, upTo);
+  }, []);
 
   const runSave = useCallback(async () => {
     // Programs not loaded yet: wait and try again (a save now would be refused)
@@ -41,17 +50,18 @@ export function useWizardAutoSave() {
     timerRef.current = null;
     setStatus('saving');
     try {
-      await saveRef.current();
+      await save();
       setStatus('saved');
       resetTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_MS);
     } catch {
       setStatus('error');
       resetTimerRef.current = setTimeout(() => setStatus('idle'), ERROR_DISPLAY_MS);
     }
-  }, []);
+  }, [save]);
 
   const markDirty = useCallback(() => {
     if (!hasSaveableContent()) return;
+    changeRef.current += 1;
 
     if (timerRef.current) clearTimeout(timerRef.current);
     if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
@@ -67,14 +77,26 @@ export function useWizardAutoSave() {
       if (!timerRef.current || loadingRef.current) return;
       clearTimeout(timerRef.current);
       timerRef.current = null;
-      void saveRef.current().catch(() => {});
+      void save().catch(() => {});
+    };
+    // The working copy is only in this page's memory (lib/wizardKeys) — Supabase is the only copy
+    // that survives a reload. A change not stored yet: save it now and let the browser ask before
+    // leaving, so the reload doesn't come before the save.
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      flush();
+      if (changeRef.current !== storedRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
     };
     window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', beforeUnload);
     return () => {
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', beforeUnload);
       flush();
     };
-  }, []);
+  }, [save]);
 
   return { markDirty, status };
 }

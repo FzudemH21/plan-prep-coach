@@ -6,6 +6,7 @@ import {
 import { useWizardData } from '@/contexts/WizardDataContext';
 import { useAIChatContext } from '@/contexts/AIChatContext';
 import { bindTabToActiveProgram, programSwitchedElsewhere } from '@/lib/wizardTabProgram';
+import { clearProgramWorkingCopy } from '@/utils/storageGuard';
 
 const WIZARD_PATHS = ['/macrocycle', '/mesocycle', '/microcycle'];
 // Opening a program writes several storage keys; read them once all have arrived
@@ -14,7 +15,9 @@ const SETTLE_MS = 300;
 /**
  * Another tab opened a different program (see wizardTabProgram.ts). Saving is already refused;
  * this makes the tab follow:
- * - outside the wizard: quietly take over the newly opened program, so the wizard shows it
+ * - outside the wizard: quietly take over the newly opened program, so the wizard shows it — this
+ *   tab's working copy (in memory, lib/wizardKeys) is dropped and the planner loads the other
+ *   program from Supabase when it is opened (PlannerGate)
  * - in the wizard: the page still holds the old program in memory and would keep writing it into
  *   the shared storage, so it's paused until reloaded
  */
@@ -38,6 +41,7 @@ export function WizardTabGuard() {
         setPaused(true);
         return;
       }
+      clearProgramWorkingCopy();
       reload();
       chats?.initChatsFromLocalStorage();
       bindTabToActiveProgram();
