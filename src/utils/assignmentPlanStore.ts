@@ -24,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useDataScope } from '@/hooks/useDataScope';
+import { registerEvictable } from '@/utils/storageGuard';
 
 const PREFIX = 'athlete-assignment-';
 const TABLE = 'athlete_assignment_plans';
@@ -149,6 +150,14 @@ function queueUpload(id: string) {
   if (t) clearTimeout(t);
   timers.set(id, setTimeout(() => { void upload(id); }, UPLOAD_DELAY_MS));
 }
+
+// Browser storage full (every athlete's plan is kept here): a plan that is stored in Supabase in the
+// version known here, with no save waiting, may move into memory to make room (utils/storageGuard).
+// Reads keep working; the next load fetches it again.
+registerEvictable(PREFIX, key => {
+  const id = idOf(key);
+  return !!id && !tableMissing && seenAt.has(id) && !hasPendingAssignmentPlanSave(id);
+});
 
 /** A save of the plan is waiting or on its way */
 export function hasPendingAssignmentPlanSave(assignmentId: string): boolean {

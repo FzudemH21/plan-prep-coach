@@ -11,6 +11,7 @@ import { isProgramChatId } from '@/contexts/AIChatContext';
 import { PlanDuration, SmartGoal, SubGoal, Event, TrainableQuality, IntensityLevel } from '@/types/training';
 import { athleteStore } from '@/hooks/useAthletes';
 import { getAthleteDisplayName } from '@/types/athlete';
+import { toast } from '@/hooks/use-toast';
 
 // Interface for manually added methods
 interface ManuallyAddedMethod {
@@ -182,6 +183,39 @@ export function programsToRestore(recovered: TrainingProgramsData, current: Trai
 }
 
 const generateId = () => `prog_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+/** The open program's parts kept in browser storage while it is edited in the wizard */
+const PLAN_KEYS = [
+  'macrocycleData', 'mesocycleData', 'trainingDays', 'exerciseDistribution', 'parameterValues',
+  'dailyIntensityData', 'daySplitStates', 'sessionSections', 'supersets', 'methodAllocations',
+] as const;
+
+/**
+ * A program that didn't fit completely into this browser's storage when it was opened (its id, per
+ * tab — survives a reload). The wizard then shows it incomplete (e.g. exercises without their
+ * sections), and saving would store the incomplete plan over the good one — so it isn't saved until
+ * it opens completely.
+ */
+const INCOMPLETE_KEY = 'wizardProgramIncomplete';
+
+export class ProgramIncompleteError extends Error {
+  constructor() {
+    super('The program did not open completely in this browser — not saved, so the stored version stays intact');
+    this.name = 'ProgramIncompleteError';
+  }
+}
+
+let incompleteWarned = false;
+function warnIncomplete() {
+  if (incompleteWarned) return;
+  incompleteWarned = true;
+  toast({
+    title: 'Program not completely loaded',
+    description: "Part of this program didn't fit into this browser's storage, so changes here are not saved (the stored program stays as it was). Open it again from Training Programs.",
+    variant: 'destructive',
+    duration: 15000,
+  });
+}
 
 export function useTrainingPrograms() {
   const { user, loading: authLoading } = useAuth();
@@ -389,6 +423,18 @@ export function useTrainingPrograms() {
       });
     }
 
+    // Everything there? (Browser storage full: a part couldn't be written — utils/storageGuard)
+    const missing = PLAN_KEYS.filter(key => program[key] != null && localStorage.getItem(key) === null);
+    try {
+      if (missing.length > 0) sessionStorage.setItem(INCOMPLETE_KEY, id);
+      else sessionStorage.removeItem(INCOMPLETE_KEY);
+    } catch { /* unavailable */ }
+    if (missing.length > 0) {
+      console.error(`[programs] "${program.name}" did not open completely — missing: ${missing.join(', ')}`);
+      incompleteWarned = false;
+      warnIncomplete();
+    }
+
     localStorage.setItem('activeProgramId', id);
     bindTabToProgram(id);
 
@@ -466,13 +512,30 @@ export function useTrainingPrograms() {
     // program's (mixed with this tab's), and saving would write it into the wrong program
     if (programSwitchedElsewhere()) throw new ProgramOpenElsewhereError();
     const activeProgramId = localStorage.getItem('activeProgramId');
+    // Opened incompletely (browser storage full): saving would store the incomplete plan
+    let incomplete = false;
+    try { incomplete = !!activeProgramId && sessionStorage.getItem(INCOMPLETE_KEY) === activeProgramId; } catch { /* unavailable */ }
+    if (incomplete) {
+      warnIncomplete();
+      throw new ProgramIncompleteError();
+    }
     const sessionData = collectSessionData();
 
-    const programData = {
+    const programData: Partial<TrainingProgram> & { id?: string } = {
       ...sessionData,
       ...overrideData,
       id: activeProgramId || undefined,
     };
+
+    // A part missing in this browser (couldn't be kept — storage full) never replaces the stored one
+    if (activeProgramId) {
+      const stored = getProgramStoreState().programs.find(p => p.id === activeProgramId);
+      if (stored) {
+        const kept = PLAN_KEYS.filter(key => programData[key] == null && stored[key] != null && !(overrideData && key in overrideData));
+        kept.forEach(key => { delete programData[key]; });
+        if (kept.length > 0) console.warn(`[programs] not in this browser, the stored version is kept: ${kept.join(', ')}`);
+      }
+    }
 
     const saved = await saveProgram(programData);
     localStorage.setItem('activeProgramId', saved.id);
