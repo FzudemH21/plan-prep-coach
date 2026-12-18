@@ -112,9 +112,14 @@ export function installStorageGuard() {
   const isLocal = (storage: Storage) => { try { return storage === window.localStorage; } catch { return false; } };
   const memoryKey = (storage: Storage, key: string) => isLocal(storage) && isProgramWorkingKey(String(key));
 
-  // The working copy left in localStorage from before: into memory, out of localStorage
+  // A working copy left in localStorage by an earlier app version: out of localStorage. With a
+  // program open it is dropped — it can be old or incomplete (written while the storage was full),
+  // and taking it over would hide the program: the planner loads the open program from Supabase
+  // only when this page has no copy of it (useWizardSessionRestore). Without an open program it
+  // may be a plan never saved — then it is kept in memory.
   try {
     const local = window.localStorage;
+    const programOpen = !!originalGetItem.call(local, 'activeProgramId');
     const found: string[] = [];
     for (let i = 0; i < local.length; i++) {
       const key = originalKey.call(local, i);
@@ -122,9 +127,10 @@ export function installStorageGuard() {
     }
     found.forEach(key => {
       const value = originalGetItem.call(local, key);
-      if (value !== null) memoryOnly.set(key, value);
+      if (value !== null && !programOpen) memoryOnly.set(key, value);
       originalRemoveItem.call(local, key);
     });
+    if (found.length > 0 && programOpen) console.info(`[storage] old working copy dropped (${found.length} keys) — the open program loads from Supabase`);
   } catch { /* storage unavailable */ }
 
   Storage.prototype.getItem = function guardedGetItem(this: Storage, key: string) {
