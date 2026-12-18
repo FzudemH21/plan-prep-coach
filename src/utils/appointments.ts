@@ -7,7 +7,7 @@
  * that service, in date order up to its quantity. What no package covers and has been charged
  * (done, cancelled late, no-show) is to be invoiced on its own.
  */
-import { normalizeTeam, type BillingPackage, type PackageItem, type PriceItem, type TeamMember } from '@/utils/billing';
+import { normalizeTeam, type BillingPackage, type PackageDiscount, type PackageItem, type PriceItem, type TeamMember } from '@/utils/billing';
 
 export type { TeamMember };
 
@@ -34,6 +34,8 @@ export interface Appointment {
   note?: string;
   invoiceNumber?: string;
   invoicedAt?: string;
+  /** A discount of its own — only for an appointment no package covers (SQL 20261218_appointment_discount) */
+  discount?: PackageDiscount;
   bookedBy: 'coach' | 'athlete';
 }
 
@@ -173,6 +175,27 @@ export function appointmentPrice(prices: PriceItem[], a: Pick<Appointment, 'serv
   return p ? p.price : null;
 }
 
+/** The appointment's discount in cents, from its full price (never more than the price) */
+export function appointmentDiscountAmount(price: number, discount: PackageDiscount | undefined): number {
+  if (!discount || !(discount.value > 0)) return 0;
+  return Math.min(price, discount.type === 'percent'
+    ? Math.round((price * Math.min(discount.value, 100)) / 100)
+    : Math.round(discount.value));
+}
+
+/** What the client pays for an appointment no package covers: the price list price less its discount */
+export function appointmentCharge(prices: PriceItem[], a: Pick<Appointment, 'serviceId' | 'serviceName' | 'discount'>): number | null {
+  const price = appointmentPrice(prices, a);
+  return price === null ? null : price - appointmentDiscountAmount(price, a.discount);
+}
+
+function parseDiscount(v: unknown): PackageDiscount | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const d = v as { type?: unknown; value?: unknown };
+  if ((d.type !== 'percent' && d.type !== 'amount') || typeof d.value !== 'number' || !(d.value > 0)) return undefined;
+  return { type: d.type, value: d.value };
+}
+
 // ── Stored format ────────────────────────────────────────────────────────────
 
 const STATUSES: AppointmentStatus[] = ['planned', 'done', 'cancelled', 'cancelled_charged', 'no_show'];
@@ -204,6 +227,7 @@ export function rowToAppointment(r: Record<string, unknown>): Appointment {
     note: opt(r.note),
     invoiceNumber: opt(r.invoice_number),
     invoicedAt: opt(r.invoiced_at),
+    ...(parseDiscount(r.discount) ? { discount: parseDiscount(r.discount) } : {}),
     bookedBy: r.booked_by === 'athlete' ? 'athlete' : 'coach',
   };
 }
@@ -226,6 +250,7 @@ export function appointmentToRow(a: Appointment) {
     note: a.note ?? null,
     invoice_number: a.invoiceNumber ?? null,
     invoiced_at: a.invoicedAt ?? null,
+    discount: a.discount ?? null,
     booked_by: a.bookedBy,
   };
 }

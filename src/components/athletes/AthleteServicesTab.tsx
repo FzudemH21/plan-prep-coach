@@ -241,6 +241,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
                       appointment={a}
                       price={appointmentPrice(data.prices, a)}
                       onInvoiced={x => saveAppointment(x).catch(err => { failed(err); throw err; })}
+                      onDiscount={x => saveAppointment(x).catch(err => { failed(err); throw err; })}
                     />
                   ))}
                 </div>

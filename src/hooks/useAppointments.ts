@@ -85,12 +85,23 @@ export function useAppointments(athleteId?: string) {
     let { error } = await write(row);
     // Before the SQL 20261204_appointment_team: without the team (the first coach and all names stay)
     if (error && /delivered_by_team/.test(error.message ?? '')) {
-      const { delivered_by_team: _team, ...withoutTeam } = row;
-      ({ error } = await write(withoutTeam));
+      delete row.delivered_by_team;
+      ({ error } = await write(row));
+    }
+    // Before the SQL 20261218_appointment_discount: without the column — unless a discount is set
+    let needsDiscountSql = false;
+    if (error && /discount/.test(error.message ?? '')) {
+      if (a.discount) needsDiscountSql = true;
+      else {
+        delete row.discount;
+        ({ error } = await write(row));
+      }
     }
     if (error) {
       if (before) put(before); else set({ list: state.list.filter(x => x.id !== a.id) });
-      throw new Error(missingTable(error) ? 'Appointments are not set up yet (SQL)' : error.message);
+      throw new Error(needsDiscountSql
+        ? 'Discounts on appointments need the SQL 20261218_appointment_discount.sql'
+        : missingTable(error) ? 'Appointments are not set up yet (SQL)' : error.message);
     }
   }, [ownerId]);
 

@@ -9,7 +9,7 @@
  * - A package discount lowers every line of that package by the same share.
  * - No coach set on the appointment or line: "not assigned" (id null) — to be set there.
  */
-import { appointmentPrice, coverage, isCharged, type Appointment } from '@/utils/appointments';
+import { appointmentCharge, coverage, isCharged, type Appointment } from '@/utils/appointments';
 import {
   itemTotal, livePackages, packageFactor, type ClientBilling, type PackageItem, type PriceItem, type TeamMember,
 } from '@/utils/billing';
@@ -105,7 +105,7 @@ export function revenueByCoach(
     own.filter(a => isCharged(a.status) && a.date >= from && a.date <= to).forEach(a => {
       const line = cov.lineOf.get(a.id);
       const pkg = packages.find(p => p.id === cov.coveredBy.get(a.id));
-      const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentPrice(prices, a) ?? 0;
+      const price = line ? line.price * (pkg ? packageFactor(pkg) : 1) : appointmentCharge(prices, a) ?? 0;
       const invoice = pkg ? pkg.title : a.invoiceNumber && a.invoiceNumber !== '—' ? a.invoiceNumber : undefined;
       add(a.team, price, a.serviceName, athleteId, 1, { date: a.date, invoice });
     });
