@@ -43,6 +43,11 @@ const T = {
     taxNumber: 'Steuernummer', vatId: 'USt-IdNr.', bank: 'Bank', holder: 'Kontoinhaber', page: (p: number, n: number) => `Seite ${p} von ${n}`,
     owner: 'Inhaber',
     instalment: (i: number, n: number, total: string) => `Diese Rechnung ist Rate ${i} von ${n} des Paketpreises von ${total}.`,
+    estimate: 'Kostenvoranschlag', estimateDate: 'Datum', validUntil: 'Gültig bis',
+    introEstimate: 'Für die folgenden Leistungen ergeben sich voraussichtlich diese Kosten:',
+    schedule: 'Zahlungsplan', scheduleRow: (i: number, dt: string) => `Rate ${i} · fällig am ${dt}`,
+    estimateValid: (dt: string) => `Dieser Kostenvoranschlag ist unverbindlich und gültig bis ${dt}.`,
+    test: 'TESTRECHNUNG – KEINE GÜLTIGE RECHNUNG',
   },
   en: {
     invoice: 'Invoice', cancellation: 'Cancellation invoice', number: 'Invoice number', date: 'Invoice date',
@@ -62,6 +67,11 @@ const T = {
     taxNumber: 'Tax number', vatId: 'VAT ID', bank: 'Bank', holder: 'Account holder', page: (p: number, n: number) => `Page ${p} of ${n}`,
     owner: 'Owner',
     instalment: (i: number, n: number, total: string) => `This invoice is instalment ${i} of ${n} of the package price of ${total}.`,
+    estimate: 'Cost estimate', estimateDate: 'Date', validUntil: 'Valid until',
+    introEstimate: 'The expected costs of the following services:',
+    schedule: 'Payment plan', scheduleRow: (i: number, dt: string) => `Instalment ${i} · due ${dt}`,
+    estimateValid: (dt: string) => `This cost estimate is not binding and valid until ${dt}.`,
+    test: 'TEST INVOICE – NOT A VALID INVOICE',
   },
 };
 
@@ -126,6 +136,7 @@ const s = StyleSheet.create({
   note: { marginTop: 14 },
   footer: { position: 'absolute', bottom: 28, left: 56, right: 56, borderTopWidth: 0.5, borderTopColor: C.line, paddingTop: 6, flexDirection: 'row', fontSize: 7, color: C.muted, lineHeight: 1.4 },
   fCol: { flex: 1, paddingRight: 8 },
+  test: { color: '#b91c1c', fontSize: 10, fontWeight: 700, textAlign: 'center', borderWidth: 1, borderColor: '#b91c1c', paddingVertical: 3, marginBottom: 8 },
   pageNo: { position: 'absolute', bottom: 14, right: 56, fontSize: 7, color: C.muted },
 });
 
@@ -134,6 +145,8 @@ export function InvoicePDF({ doc, branding }: { doc: InvoiceDocument; branding?:
   const t = T[lang];
   const accent = branding?.primaryColor || C.fg;
   const cancel = doc.kind === 'cancellation';
+  const estimate = doc.kind === 'estimate';
+  const heading = estimate ? t.estimate : `${cancel ? t.cancellation : t.invoice} ${doc.number ?? ''}`;
   const { issuer, recipient } = doc;
   const showVat = !doc.smallBusiness;
   const cityLine = (p: { postalCode: string; city: string }) => [p.postalCode, p.city].filter(Boolean).join(' ');
@@ -147,8 +160,9 @@ export function InvoicePDF({ doc, branding }: { doc: InvoiceDocument; branding?:
   const netTotal = doc.taxes.reduce((x, y) => x + y.net, 0);
 
   return (
-    <Document title={`${cancel ? t.cancellation : t.invoice} ${doc.number ?? ''}`} author={issuer.name}>
+    <Document title={heading} author={issuer.name}>
       <Page size="A4" style={s.page}>
+        {doc.test ? <Text style={s.test} fixed>{t.test}</Text> : null}
         <View style={s.head} fixed>
           <Text style={[s.brand, { color: accent }]}>{issuer.name}</Text>
           {branding?.logoBase64 ? <Image src={branding.logoBase64} style={s.logo} /> : null}
@@ -163,8 +177,9 @@ export function InvoicePDF({ doc, branding }: { doc: InvoiceDocument; branding?:
         </View>
 
         <View style={s.info}>
-          <View style={s.infoRow}><Text style={s.infoLabel}>{t.number}</Text><Text>{doc.number ?? ''}</Text></View>
-          <View style={s.infoRow}><Text style={s.infoLabel}>{t.date}</Text><Text>{date(doc.issuedOn, lang)}</Text></View>
+          {!estimate ? <View style={s.infoRow}><Text style={s.infoLabel}>{t.number}</Text><Text>{doc.number ?? ''}</Text></View> : null}
+          <View style={s.infoRow}><Text style={s.infoLabel}>{estimate ? t.estimateDate : t.date}</Text><Text>{date(doc.issuedOn, lang)}</Text></View>
+          {estimate && doc.validUntil ? <View style={s.infoRow}><Text style={s.infoLabel}>{t.validUntil}</Text><Text>{date(doc.validUntil, lang)}</Text></View> : null}
           {servicePeriod ? (
             <View style={s.infoRow}>
               <Text style={s.infoLabel}>{doc.serviceUntil && doc.serviceUntil !== doc.serviceFrom ? t.servicePeriod : t.serviceDate}</Text>
@@ -175,12 +190,12 @@ export function InvoicePDF({ doc, branding }: { doc: InvoiceDocument; branding?:
         </View>
 
         <View style={s.body}>
-          <Text style={[s.title, { color: accent }]}>{cancel ? t.cancellation : t.invoice} {doc.number ?? ''}</Text>
+          <Text style={[s.title, { color: accent }]}>{heading}</Text>
           {cancel && doc.cancelsNumber
             ? <Text style={s.sub}>{t.cancels(doc.cancelsNumber, date(doc.cancelsIssuedOn, lang))}</Text>
             : doc.title ? <Text style={s.sub}>{doc.title}</Text> : <Text style={s.sub}> </Text>}
           <Text style={{ marginBottom: 4 }}>
-            {cancel && doc.cancelsNumber ? t.introCancel(doc.cancelsNumber, date(doc.cancelsIssuedOn, lang)) : t.intro}
+            {cancel && doc.cancelsNumber ? t.introCancel(doc.cancelsNumber, date(doc.cancelsIssuedOn, lang)) : estimate ? t.introEstimate : t.intro}
           </Text>
 
           <View style={[s.th, { borderBottomColor: accent }]}>
@@ -234,11 +249,24 @@ export function InvoicePDF({ doc, branding }: { doc: InvoiceDocument; branding?:
               : null}
             {doc.smallBusiness ? <Text>{t.smallBusiness}</Text> : null}
             {doc.exemptNote ? <Text>{doc.exemptNote}</Text> : null}
-            {!servicePeriod ? <Text>{t.sameDay}</Text> : null}
-            <Text style={{ marginTop: 8 }}>
-              {cancel ? t.refund
-                : doc.dueOn && doc.dueOn !== doc.issuedOn ? t.pay(date(doc.dueOn, lang), doc.number ?? '') : t.payNow(doc.number ?? '')}
-            </Text>
+            {!servicePeriod && !estimate ? <Text>{t.sameDay}</Text> : null}
+            {estimate && doc.schedule && doc.schedule.length > 1 ? (
+              <View style={{ marginTop: 10, width: 260 }}>
+                <Text style={{ fontWeight: 600, marginBottom: 2 }}>{t.schedule}</Text>
+                {doc.schedule.map((x, i) => (
+                  <View key={i} style={s.totRow}><Text>{t.scheduleRow(i + 1, date(x.date, lang))}</Text><Text>{money(x.amount, lang)}</Text></View>
+                ))}
+              </View>
+            ) : null}
+            {estimate && doc.note ? <Text style={{ marginTop: 8 }}>{doc.note}</Text> : null}
+            {estimate ? (
+              doc.validUntil ? <Text style={{ marginTop: 8 }}>{t.estimateValid(date(doc.validUntil, lang))}</Text> : null
+            ) : (
+              <Text style={{ marginTop: 8 }}>
+                {cancel ? t.refund
+                  : doc.dueOn && doc.dueOn !== doc.issuedOn ? t.pay(date(doc.dueOn, lang), doc.number ?? '') : t.payNow(doc.number ?? '')}
+              </Text>
+            )}
             {!cancel ? <Text style={{ marginTop: 8 }}>{t.thanks}</Text> : null}
           </View>
         </View>

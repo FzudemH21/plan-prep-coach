@@ -12,9 +12,14 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useOrgBranding } from '@/hooks/useOrgBranding';
-import { INVOICE_SQL, useInvoiceSettings } from '@/hooks/useInvoicing';
+import { useBilling } from '@/hooks/useBilling';
+import { INVOICE_SQL, INVOICE_TEST_SQL, deleteTestInvoices, testModeReady, useInvoiceSettings, useIssuedInvoices } from '@/hooks/useInvoicing';
 import { formatInvoiceNumber, missingIssuerFields, type InvoiceSettings } from '@/utils/invoiceDocument';
 
 export function InvoiceSettingsCard() {
@@ -24,6 +29,11 @@ export function InvoiceSettingsCard() {
   const [draft, setDraft] = useState<InvoiceSettings>(inv.settings);
   const [nextNumber, setNextNumber] = useState('');
   const [saving, setSaving] = useState(false);
+  const issued = useIssuedInvoices();
+  const { clearIssued } = useBilling();
+  const testCount = issued.rows.filter(r => r.test).length;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Not saved yet: the business name from the branding as a start
   useEffect(() => {
@@ -51,6 +61,9 @@ export function InvoiceSettingsCard() {
   const save = async () => {
     setSaving(true);
     try {
+      if (draft.testMode && !inv.settings.testMode && !(await testModeReady())) {
+        throw new Error(`Test mode needs the SQL ${INVOICE_TEST_SQL} — run it in Supabase first.`);
+      }
       await inv.save(draft);
       if (nextChanged) await inv.setNextNumber(next);
       toast({ title: 'Invoice details saved' });
@@ -58,6 +71,25 @@ export function InvoiceSettingsCard() {
       toast({ title: 'Not saved', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const removeTests = async () => {
+    setDeleting(true);
+    try {
+      const ids = await deleteTestInvoices();
+      try {
+        await clearIssued(ids);
+      } catch (e) {
+        toast({ title: 'Test invoices deleted — but the packages were not updated', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
+      }
+      await issued.reload();
+      toast({ title: `${ids.length} test ${ids.length === 1 ? 'invoice' : 'invoices'} deleted` });
+      setConfirmDelete(false);
+    } catch (e) {
+      toast({ title: 'Not deleted', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -158,6 +190,20 @@ export function InvoiceSettingsCard() {
               </p>
             </section>
 
+            <section className="space-y-2">
+              <h3 className="text-sm font-medium">Try it out</h3>
+              <label className="flex items-center justify-between gap-3">
+                <span className="text-sm">Test mode — invoices get TEST numbers, are marked as not valid and can be deleted</span>
+                <Switch checked={draft.testMode} onCheckedChange={v => set('testMode', v)} />
+              </label>
+              {testCount > 0 && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">{testCount} test {testCount === 1 ? 'invoice' : 'invoices'}</span>
+                  <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>Delete test invoices</Button>
+                </div>
+              )}
+            </section>
+
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs text-muted-foreground">
                 {missing.length > 0 ? `Needed for invoices: ${missing.join(', ')}.` : ''}
@@ -169,6 +215,22 @@ export function InvoiceSettingsCard() {
           </>
         )}
       </CardContent>
+      <AlertDialog open={confirmDelete} onOpenChange={o => { if (!deleting) setConfirmDelete(o); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {testCount} test {testCount === 1 ? 'invoice' : 'invoices'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              They are removed for good and their package invoices are "not sent" again. Real invoices are not touched.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Keep them</AlertDialogCancel>
+            <AlertDialogAction onClick={e => { e.preventDefault(); removeTests(); }} disabled={deleting}>
+              {deleting ? 'Deleting…' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

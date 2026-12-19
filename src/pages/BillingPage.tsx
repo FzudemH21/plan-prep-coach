@@ -1,6 +1,6 @@
 /**
  * Billing — what is due across all clients (package invoices to send, payments outstanding, each
- * client's package and app access) and the organization's price list. Data: hooks/useBilling, utils/billing.
+ * client's package and app access), every invoice written in the app, and the organization's price list. Data: hooks/useBilling, utils/billing.
  */
 import { useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,6 +17,7 @@ import { InvoiceActions, InvoiceStatusBadge } from '@/components/billing/Invoice
 import { PriceListEditor } from '@/components/billing/PriceListEditor';
 import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
 import { CoachRevenueOverview } from '@/components/billing/CoachRevenueOverview';
+import { IssuedInvoicesTab } from '@/components/billing/IssuedInvoicesTab';
 import { useAppointments } from '@/hooks/useAppointments';
 import { coverage, type Appointment } from '@/utils/appointments';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
@@ -145,6 +146,7 @@ export default function BillingPage() {
       <Tabs defaultValue="overview" className="flex-1 min-h-0 flex flex-col">
         <TabsList className="w-fit">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="invoices">Invoices</TabsTrigger>
           <TabsTrigger value="coaches">By coach</TabsTrigger>
           <TabsTrigger value="prices">Price list</TabsTrigger>
         </TabsList>
@@ -208,6 +210,13 @@ export default function BillingPage() {
                 </CardContent>
               </Card>
             </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="invoices" className="flex-1 min-h-0 overflow-y-auto mt-4">
+          {failed && <div className="mb-4"><BillingLoadFailed /></div>}
+          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+            <IssuedInvoicesTab data={data} athletes={(athleteData?.athletes ?? []) as Athlete[]} />
           )}
         </TabsContent>
 

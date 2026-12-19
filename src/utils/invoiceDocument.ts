@@ -17,6 +17,16 @@ import {
   discountAmount, hasAccessPeriod, itemTotal, packageSubtotal, packageTotal,
   type BillingPackage, type InvoiceRecipient, type PackageDiscount, type PackageInvoice,
 } from '@/utils/billing';
+import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
+
+/** The athlete at their billing address, as an invoice recipient */
+export const athleteRecipient = (athlete: Athlete): InvoiceRecipient => ({
+  name: getAthleteDisplayName(athlete),
+  street: athlete.billingAddress?.street ?? '',
+  postalCode: athlete.billingAddress?.postalCode ?? '',
+  city: athlete.billingAddress?.city ?? '',
+  country: athlete.billingAddress?.country ?? '',
+});
 
 export type InvoiceLang = 'de' | 'en';
 
@@ -49,6 +59,8 @@ export interface InvoiceSettings {
   /** The year in the number (numbers start again each year) */
   yearInNumber: boolean;
   lang: InvoiceLang;
+  /** Trying it out: invoices get TEST numbers, say they aren't valid and can be deleted (SQL 20261219_invoice_test_mode.sql) */
+  testMode: boolean;
 }
 
 export const DEFAULT_EXEMPT_NOTE = 'Steuerfrei nach § 4 Nr. 14 a UStG (Heilbehandlung)';
@@ -57,7 +69,7 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
   name: '', ownerName: '', street: '', postalCode: '', city: '', country: 'Deutschland',
   taxNumber: '', vatId: '', smallBusiness: false, exemptNote: DEFAULT_EXEMPT_NOTE,
   email: '', phone: '', website: '', bankHolder: '', iban: '', bic: '', bankName: '',
-  termDays: 14, numberPrefix: 'RE-', yearInNumber: true, lang: 'de',
+  termDays: 14, numberPrefix: 'RE-', yearInNumber: true, lang: 'de', testMode: false,
 };
 
 export function normalizeInvoiceSettings(raw: unknown): InvoiceSettings {
@@ -75,6 +87,7 @@ export function normalizeInvoiceSettings(raw: unknown): InvoiceSettings {
     numberPrefix: s('numberPrefix'),
     yearInNumber: r.yearInNumber !== false,
     lang: r.lang === 'en' ? 'en' : 'de',
+    testMode: r.testMode === true,
   };
 }
 
@@ -125,7 +138,16 @@ export interface InvoiceIssuer {
 
 export interface InvoiceDocument {
   version: 1;
-  kind: 'invoice' | 'cancellation';
+  /** estimate: a cost estimate (Kostenvoranschlag) — never stored, no number */
+  kind: 'invoice' | 'cancellation' | 'estimate';
+  /** Issued in test mode: not a valid invoice */
+  test?: boolean;
+  /** An estimate: valid until (yyyy-MM-dd) */
+  validUntil?: string;
+  /** An estimate of a package paid in instalments: when what is due */
+  schedule?: { date: string; amount: number }[];
+  /** An estimate: a note for the client */
+  note?: string;
   lang: InvoiceLang;
   /** Set by the database when issued */
   number?: string;
@@ -317,6 +339,39 @@ export function buildInvoiceDocument(input: {
     smallBusiness: settings.smallBusiness,
     ...(exempt ? { exemptNote: settings.exemptNote.trim() } : {}),
     taxes,
+  };
+}
+
+/**
+ * A cost estimate (Kostenvoranschlag) for a package: every service and the discount, the period, and
+ * the instalments when it is paid in several. Dated today, no number, not stored.
+ */
+export function buildEstimateDocument(input: {
+  settings: InvoiceSettings;
+  recipient: InvoiceRecipient;
+  pkg: BillingPackage;
+  dateOf: Map<string, string>;
+  today: string;
+  validUntil: string;
+  note?: string;
+}): InvoiceDocument {
+  const { pkg } = input;
+  const total = packageTotal(pkg);
+  // As if invoiced whole: every service on its own line
+  const one: PackageInvoice = { id: '_estimate', label: '', amount: total, issueOn: input.today };
+  const base = buildInvoiceDocument({
+    settings: input.settings, recipient: input.recipient, pkg: { ...pkg, invoices: [one] }, invoice: one, dateOf: input.dateOf,
+    ...(hasAccessPeriod(pkg) ? { serviceFrom: pkg.accessFrom, serviceUntil: pkg.accessUntil } : {}),
+    today: input.today,
+  });
+  const live = pkg.invoices.filter(i => i.amount !== 0).sort((a, b) => a.issueOn.localeCompare(b.issueOn));
+  return {
+    ...base,
+    kind: 'estimate',
+    issuedOn: input.today,
+    validUntil: input.validUntil,
+    ...(live.length > 1 ? { schedule: live.map(i => ({ date: i.issueOn, amount: i.amount })) } : {}),
+    ...(input.note?.trim() ? { note: input.note.trim() } : {}),
   };
 }
 

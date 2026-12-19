@@ -19,6 +19,7 @@ import {
 } from '@/utils/invoiceDocument';
 
 export const INVOICE_SQL = '20261219_invoices.sql';
+export const INVOICE_TEST_SQL = '20261219_invoice_test_mode.sql';
 
 /** The database's short error keys as a sentence for the coach */
 export function invoiceErrorText(e: unknown): string {
@@ -89,7 +90,7 @@ export function useInvoiceSettings() {
   return { settings, saved, status, mayEdit, numberState, save, setNextNumber, reload: load };
 }
 
-export interface IssuedResult { id: string; number: string; issuedOn: string; dueOn?: string; existing?: boolean }
+export interface IssuedResult { id: string; number: string; issuedOn: string; dueOn?: string; existing?: boolean; test?: boolean }
 
 /** Issues the invoice of a package (the same one twice: the one already issued comes back) */
 export async function issueInvoice(args: { athleteId: string; packageId: string; invoiceId: string; document: InvoiceDocument }): Promise<IssuedResult> {
@@ -117,7 +118,79 @@ export async function cancelIssuedInvoice(athleteId: string, documentId: string)
   });
   if (error) throw new Error(invoiceErrorText(error));
   const res = data as IssuedResult;
-  return { ...res, document: { ...document, number: res.number, issuedOn: res.issuedOn } };
+  return { ...res, document: { ...document, number: res.number, issuedOn: res.issuedOn, ...(res.test ? { test: true } : {}) } };
+}
+
+/** The test-mode SQL has run (else issuing in test mode would give a real number) */
+export async function testModeReady(): Promise<boolean> {
+  const { error } = await supabase.from('issued_invoices').select('test').limit(1);
+  return !error;
+}
+
+/** Deletes the test invoices (owner only); returns their ids */
+export async function deleteTestInvoices(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('delete_test_invoices');
+  if (error) {
+    if (/delete_test_invoices|schema cache|PGRST202/.test(error.message ?? '') || error.code === 'PGRST202') {
+      throw new Error(`Test invoices need the SQL ${INVOICE_TEST_SQL} — run it in Supabase first.`);
+    }
+    throw new Error(invoiceErrorText(error));
+  }
+  return Array.isArray(data) ? (data as unknown[]).filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** One issued invoice or cancellation as listed (Billing → Invoices) */
+export interface IssuedInvoiceRow {
+  id: string;
+  number: string;
+  kind: 'invoice' | 'cancellation';
+  athleteId: string;
+  packageId: string | null;
+  invoiceId: string | null;
+  cancels: string | null;
+  issuedOn: string;
+  total: number;
+  test: boolean;
+  document: InvoiceDocument | null;
+}
+
+/** Every issued invoice the coach may see (owners all, coaches their athletes'), newest first */
+export function useIssuedInvoices() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<IssuedInvoiceRow[]>([]);
+  const [status, setStatus] = useState<SettingsStatus>('loading');
+
+  const load = useCallback(async () => {
+    // All columns: "test" only exists once the test-mode SQL has run
+    const res = await supabase.from('issued_invoices').select('*')
+      .order('issued_on', { ascending: false }).order('number', { ascending: false });
+    if (isMissingSql(res.error)) { setStatus('missing-sql'); return; }
+    if (res.error) { console.warn('[issued invoices]', res.error); setStatus('failed'); return; }
+    setRows(((res.data ?? []) as Record<string, unknown>[]).map(r => ({
+      id: r.id as string,
+      number: r.number as string,
+      kind: r.kind === 'cancellation' ? 'cancellation' : 'invoice',
+      athleteId: r.athlete_id as string,
+      packageId: (r.package_id as string | null) ?? null,
+      invoiceId: (r.invoice_id as string | null) ?? null,
+      cancels: (r.cancels as string | null) ?? null,
+      issuedOn: r.issued_on as string,
+      total: Number(r.total_cents),
+      test: r.test === true,
+      document: asInvoiceDocument(r.document),
+    })));
+    setStatus('ready');
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    load().catch(e => { console.warn('[issued invoices]', e); setStatus('failed'); });
+    const onVisible = () => { if (document.visibilityState === 'visible') load().catch(() => undefined); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [user?.id, load]);
+
+  return { rows, status, reload: load };
 }
 
 /** Downloads the PDF of an issued invoice (renderer and layout loaded on demand) */
@@ -131,8 +204,11 @@ export async function downloadInvoicePdf(doc: InvoiceDocument, branding?: CoachB
   const link = document.createElement('a');
   const who = doc.recipient.name.replace(/[^a-z0-9äöüß]+/gi, '_').replace(/^_|_$/g, '');
   link.href = url;
-  const word = doc.lang === 'en' ? (doc.kind === 'cancellation' ? 'Cancellation' : 'Invoice') : (doc.kind === 'cancellation' ? 'Storno' : 'Rechnung');
-  link.download = `${word}_${doc.number ?? ''}${who ? `_${who}` : ''}.pdf`;
+  const words = doc.lang === 'en'
+    ? { invoice: 'Invoice', cancellation: 'Cancellation', estimate: 'Cost_estimate' }
+    : { invoice: 'Rechnung', cancellation: 'Storno', estimate: 'Kostenvoranschlag' };
+  const ref = doc.kind === 'estimate' ? doc.issuedOn ?? '' : doc.number ?? '';
+  link.download = `${words[doc.kind]}_${ref}${who ? `_${who}` : ''}.pdf`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

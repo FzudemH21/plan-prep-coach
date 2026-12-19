@@ -109,6 +109,41 @@ export function useBilling() {
       })),
     })), [updateClient]);
 
+  /**
+   * Issued invoices that were deleted (test invoices): their package invoices are "not sent" again and
+   * their cancellation history goes — across every client
+   */
+  const clearIssued = useCallback((ids: string[]) => {
+    const gone = new Set(ids);
+    if (gone.size === 0) return Promise.resolve();
+    return update(d => {
+      let changed = false;
+      const clients = Object.fromEntries(Object.entries(d.clients).map(([athleteId, c]) => {
+        let touched = false;
+        const packages = c.packages.map(p => ({
+          ...p,
+          invoices: p.invoices.map(i => {
+            const hit = (i.documentId && gone.has(i.documentId))
+              || (i.cancelled ?? []).some(x => gone.has(x.documentId) || gone.has(x.cancelDocumentId));
+            if (!hit) return i;
+            touched = true;
+            const next: PackageInvoice = { ...i };
+            if (next.documentId && gone.has(next.documentId)) {
+              delete next.documentId; delete next.number; delete next.issuedAt; delete next.dueDate; delete next.paidAt;
+            }
+            const kept = (i.cancelled ?? []).filter(x => !gone.has(x.documentId) && !gone.has(x.cancelDocumentId));
+            if (kept.length > 0) next.cancelled = kept; else delete next.cancelled;
+            return next;
+          }),
+        }));
+        if (!touched) return [athleteId, c];
+        changed = true;
+        return [athleteId, { ...c, packages }];
+      }));
+      return changed ? { ...d, clients } : d;
+    });
+  }, []);
+
   /** The invoice recipient for this client (null: the athlete at their billing address again) */
   const setRecipient = useCallback((athleteId: string, recipient: InvoiceRecipient | null) =>
     updateClient(athleteId, c => {
@@ -132,7 +167,7 @@ export function useBilling() {
     });
   }, []);
 
-  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar, updateInvoice, setRecipient };
+  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar, updateInvoice, setRecipient, clearIssued };
 }
 
 /** Loads the billing data in the background (app layout) — the Services tab and Billing page then open at once */

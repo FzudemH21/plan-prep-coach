@@ -15,7 +15,7 @@ import { useBilling } from '@/hooks/useBilling';
 import { useAppointments } from '@/hooks/useAppointments';
 import { useOrgBranding } from '@/hooks/useOrgBranding';
 import {
-  INVOICE_SQL, downloadInvoicePdf, fetchIssuedDocument, invoiceErrorText, issueInvoice, useInvoiceSettings,
+  INVOICE_SQL, INVOICE_TEST_SQL, downloadInvoicePdf, fetchIssuedDocument, invoiceErrorText, issueInvoice, testModeReady, useInvoiceSettings,
 } from '@/hooks/useInvoicing';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
@@ -23,7 +23,7 @@ import {
   type BillingPackage, type InvoiceRecipient, type PackageInvoice,
 } from '@/utils/billing';
 import {
-  buildInvoiceDocument, defaultServicePeriod, missingIssuerFields, missingRecipientFields,
+  athleteRecipient, buildInvoiceDocument, defaultServicePeriod, missingIssuerFields, missingRecipientFields,
 } from '@/utils/invoiceDocument';
 
 const sameRecipient = (a: InvoiceRecipient, b: InvoiceRecipient) =>
@@ -46,13 +46,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
   const { branding } = useOrgBranding();
   const client = data.clients[athlete.id];
 
-  const athleteRecipient = useMemo((): InvoiceRecipient => ({
-    name: getAthleteDisplayName(athlete),
-    street: athlete.billingAddress?.street ?? '',
-    postalCode: athlete.billingAddress?.postalCode ?? '',
-    city: athlete.billingAddress?.city ?? '',
-    country: athlete.billingAddress?.country ?? '',
-  }), [athlete]);
+  const athleteAddress = useMemo(() => athleteRecipient(athlete), [athlete]);
 
   // The newest package and invoice (the calendar may have changed them), with the price list's VAT
   const current = client?.packages.find(p => p.id === pkg.id) ?? pkg;
@@ -60,7 +54,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
   const liveInvoice = livePkg.invoices.find(i => i.id === invoice.id) ?? invoice;
   const dateOf = useMemo(() => new Map(appointments.map(a => [a.id, a.date])), [appointments]);
 
-  const [recipient, setRecipientDraft] = useState<InvoiceRecipient>(athleteRecipient);
+  const [recipient, setRecipientDraft] = useState<InvoiceRecipient>(athleteAddress);
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,7 +62,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
   // Fresh values each time it opens
   useEffect(() => {
     if (!open) return;
-    setRecipientDraft(client?.recipient ?? athleteRecipient);
+    setRecipientDraft(client?.recipient ?? athleteAddress);
     const period = defaultServicePeriod(livePkg, liveInvoice, dateOf);
     setFrom(period.from ?? '');
     setUntil(period.until ?? '');
@@ -91,6 +85,10 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
   const issue = async () => {
     setBusy(true);
     try {
+      // Test mode without its SQL would issue a real invoice
+      if (inv.settings.testMode && !(await testModeReady())) {
+        throw new Error(`Test mode needs the SQL ${INVOICE_TEST_SQL} — run it in Supabase first. Nothing was issued.`);
+      }
       const res = await issueInvoice({ athleteId: athlete.id, packageId: pkg.id, invoiceId: invoice.id, document: doc });
       try {
         await updateInvoice(athlete.id, pkg.id, invoice.id, i => {
@@ -106,15 +104,15 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
         });
       }
       // The recipient for next time (only when it isn't the athlete at their billing address)
-      const keep = sameRecipient(recipient, athleteRecipient) ? null : recipient;
+      const keep = sameRecipient(recipient, athleteAddress) ? null : recipient;
       const before = client?.recipient ?? null;
       if ((keep === null) !== (before === null) || (keep && before && !sameRecipient(keep, before))) {
         setRecipient(athlete.id, keep).catch(e => console.warn('[invoice recipient]', e));
       }
       const printed = res.existing
         ? await fetchIssuedDocument(res.id)
-        : { ...doc, number: res.number, issuedOn: res.issuedOn, ...(res.dueOn ? { dueOn: res.dueOn } : {}) };
-      toast({ title: res.existing ? `Invoice ${res.number} was already issued` : `Invoice ${res.number} issued` });
+        : { ...doc, number: res.number, issuedOn: res.issuedOn, ...(res.dueOn ? { dueOn: res.dueOn } : {}), ...(res.test ? { test: true } : {}) };
+      toast({ title: res.existing ? `Invoice ${res.number} was already issued` : `${res.test ? 'Test invoice' : 'Invoice'} ${res.number} issued` });
       onOpenChange(false);
       await downloadInvoicePdf(printed, branding).catch(e =>
         toast({ title: 'The PDF could not be made', description: e instanceof Error ? e.message : undefined, variant: 'destructive' }));
@@ -228,8 +226,13 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
                 {' '}Issued now, it is still due on {formatDate(plusDays(today, doc.termDays))} — but it counts as written today.
               </p>
             )}
+            {inv.settings.testMode && (
+              <p className="text-xs rounded-md border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1.5">
+                Test mode: this gets a TEST number, says it isn't valid, and can be deleted later (Organization → Invoices).
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
-              {inv.numberState ? <>Number <span className="font-medium text-foreground">{inv.numberState.number}</span> · </> : null}
+              {inv.numberState && !inv.settings.testMode ? <>Number <span className="font-medium text-foreground">{inv.numberState.number}</span> · </> : null}
               dated {formatDate(today)} · due {formatDate(plusDays(today, doc.termDays))}.
               {' '}Once issued, an invoice can't be changed — only cancelled with a cancellation invoice.
             </p>
@@ -240,7 +243,9 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
           <Button variant="link" size="sm" className="px-0 text-muted-foreground" onClick={() => { onOpenChange(false); onManual(); }}>
             Invoiced elsewhere? Enter its number
           </Button>
-          <Button onClick={issue} disabled={!canIssue}>{busy ? 'Issuing…' : early ? 'Issue early' : 'Issue invoice'}</Button>
+          <Button onClick={issue} disabled={!canIssue}>
+            {busy ? 'Issuing…' : inv.settings.testMode ? 'Issue test invoice' : early ? 'Issue early' : 'Issue invoice'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -4,7 +4,7 @@
  * package covers. Data: hooks/useBilling, hooks/useAppointments.
  */
 import { useMemo, useState } from 'react';
-import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, FileText, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +19,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { useBilling } from '@/hooks/useBilling';
 import { PackageDialog } from '@/components/billing/PackageDialog';
+import { EstimateDialog } from '@/components/billing/EstimateDialog';
 import { BillingLoadFailed } from '@/components/billing/BillingLoadFailed';
 import { InvoiceLine } from '@/components/billing/InvoiceActions';
 import { UncoveredAppointmentRow } from '@/components/appointments/UncoveredAppointmentRow';
@@ -49,6 +50,7 @@ function PackageCard({ pkg, athlete, athleteName, usage, dateOf, prices, onEdit,
   onInvoiceChange: (inv: PackageInvoice) => void;
 }) {
   const { toast } = useToast();
+  const [estimating, setEstimating] = useState(false);
   const today = todayStr();
   const dated = hasAccessPeriod(pkg);
   const invoiced = isInvoicedPackage(pkg);
@@ -89,6 +91,7 @@ function PackageCard({ pkg, athlete, athleteName, usage, dateOf, prices, onEdit,
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={onEdit}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setEstimating(true)}><FileText className="h-4 w-4 mr-2" />Cost estimate</DropdownMenuItem>
               <DropdownMenuItem onClick={copy}><Copy className="h-4 w-4 mr-2" />Copy line items</DropdownMenuItem>
               <DropdownMenuItem onClick={onDelete} className="text-destructive"><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
             </DropdownMenuContent>
@@ -143,6 +146,7 @@ function PackageCard({ pkg, athlete, athleteName, usage, dateOf, prices, onEdit,
         )}
 
         {pkg.note && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{pkg.note}</p>}
+        {estimating && <EstimateDialog open onOpenChange={o => { if (!o) setEstimating(false); }} athlete={athlete} pkg={pkg} />}
       </CardContent>
     </Card>
   );
