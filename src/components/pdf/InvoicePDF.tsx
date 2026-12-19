@@ -42,6 +42,7 @@ const T = {
     thanks: 'Vielen Dank für Ihr Vertrauen.',
     taxNumber: 'Steuernummer', vatId: 'USt-IdNr.', bank: 'Bank', holder: 'Kontoinhaber', page: (p: number, n: number) => `Seite ${p} von ${n}`,
     owner: 'Inhaber',
+    instalment: (i: number, n: number, total: string) => `Diese Rechnung ist Rate ${i} von ${n} des Paketpreises von ${total}.`,
   },
   en: {
     invoice: 'Invoice', cancellation: 'Cancellation invoice', number: 'Invoice number', date: 'Invoice date',
@@ -60,6 +61,7 @@ const T = {
     thanks: 'Thank you for your trust.',
     taxNumber: 'Tax number', vatId: 'VAT ID', bank: 'Bank', holder: 'Account holder', page: (p: number, n: number) => `Page ${p} of ${n}`,
     owner: 'Owner',
+    instalment: (i: number, n: number, total: string) => `This invoice is instalment ${i} of ${n} of the package price of ${total}.`,
   },
 };
 
@@ -227,6 +229,9 @@ export function InvoicePDF({ doc, branding }: { doc: InvoiceDocument; branding?:
           </View>
 
           <View style={s.note} wrap={false}>
+            {doc.instalment && !cancel
+              ? <Text>{t.instalment(doc.instalment.index, doc.instalment.count, money(doc.instalment.packageTotal, lang))}</Text>
+              : null}
             {doc.smallBusiness ? <Text>{t.smallBusiness}</Text> : null}
             {doc.exemptNote ? <Text>{doc.exemptNote}</Text> : null}
             {!servicePeriod ? <Text>{t.sameDay}</Text> : null}

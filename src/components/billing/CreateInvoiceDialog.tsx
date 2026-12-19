@@ -19,7 +19,7 @@ import {
 } from '@/hooks/useInvoicing';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import {
-  formatDate, formatMoney, plusDays, todayStr, withCurrentTax,
+  INVOICE_LEAD_DAYS, formatDate, formatMoney, plusDays, todayStr, withCurrentTax,
   type BillingPackage, type InvoiceRecipient, type PackageInvoice,
 } from '@/utils/billing';
 import {
@@ -75,14 +75,16 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
   }, [open]);
 
+  const today = todayStr();
   const doc = useMemo(() => buildInvoiceDocument({
     settings: inv.settings, recipient, pkg: livePkg, invoice: liveInvoice, dateOf,
-    serviceFrom: from || undefined, serviceUntil: until || undefined,
-  }), [inv.settings, recipient, livePkg, liveInvoice, dateOf, from, until]);
+    serviceFrom: from || undefined, serviceUntil: until || undefined, today,
+  }), [inv.settings, recipient, livePkg, liveInvoice, dateOf, from, until, today]);
+  /** Planned for later than invoices are usually written (e.g. next month's instalment) */
+  const early = !!liveInvoice.issueOn && liveInvoice.issueOn > plusDays(today, INVOICE_LEAD_DAYS);
 
   const missingIssuer = inv.status === 'ready' ? missingIssuerFields(inv.settings) : [];
   const missingRecipient = missingRecipientFields(recipient);
-  const today = todayStr();
   const canIssue = inv.status === 'ready' && inv.saved && missingIssuer.length === 0 && missingRecipient.length === 0
     && doc.total > 0 && (!until || !from || until >= from) && !busy;
 
@@ -220,9 +222,15 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
               </p>
             </section>
 
+            {early && (
+              <p className="text-xs text-amber-700">
+                {doc.instalment ? `Instalment ${doc.instalment.index} of ${doc.instalment.count}` : 'This invoice'} is planned for {formatDate(liveInvoice.issueOn)}.
+                {' '}Issued now, it is still due on {formatDate(plusDays(today, doc.termDays))} — but it counts as written today.
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               {inv.numberState ? <>Number <span className="font-medium text-foreground">{inv.numberState.number}</span> · </> : null}
-              dated {formatDate(today)} · due {formatDate(plusDays(today, inv.settings.termDays))}.
+              dated {formatDate(today)} · due {formatDate(plusDays(today, doc.termDays))}.
               {' '}Once issued, an invoice can't be changed — only cancelled with a cancellation invoice.
             </p>
           </div>
@@ -232,7 +240,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
           <Button variant="link" size="sm" className="px-0 text-muted-foreground" onClick={() => { onOpenChange(false); onManual(); }}>
             Invoiced elsewhere? Enter its number
           </Button>
-          <Button onClick={issue} disabled={!canIssue}>{busy ? 'Issuing…' : 'Issue invoice'}</Button>
+          <Button onClick={issue} disabled={!canIssue}>{busy ? 'Issuing…' : early ? 'Issue early' : 'Issue invoice'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

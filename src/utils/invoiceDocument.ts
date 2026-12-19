@@ -12,7 +12,7 @@
  * An issued invoice is stored with this content (issued_invoices.document) and never changes; its PDF
  * is always printed from that copy (components/pdf/InvoicePDF). Prices are gross, in cents.
  */
-import { addDays, format, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 import {
   discountAmount, hasAccessPeriod, itemTotal, packageSubtotal, packageTotal,
   type BillingPackage, type InvoiceRecipient, type PackageDiscount, type PackageInvoice,
@@ -142,6 +142,8 @@ export interface InvoiceDocument {
   serviceUntil?: string;
   /** The package's name */
   title?: string;
+  /** One of several instalments: which, and the package's whole price (cents) */
+  instalment?: { index: number; count: number; packageTotal: number };
   lines: InvoiceDocLine[];
   /** Off the services (cents, positive; negative on a cancellation) */
   discount?: { label: string; amount: number };
@@ -239,6 +241,8 @@ export function buildInvoiceDocument(input: {
   dateOf: Map<string, string>;
   serviceFrom?: string;
   serviceUntil?: string;
+  /** yyyy-MM-dd (default: today) — for the payment term */
+  today?: string;
 }): InvoiceDocument {
   const { settings, pkg, invoice, dateOf } = input;
   const lang = settings.lang;
@@ -250,6 +254,7 @@ export function buildInvoiceDocument(input: {
   let lines: InvoiceDocLine[];
   let discount: InvoiceDocument['discount'];
   let subtotal: number;
+  let instalment: InvoiceDocument['instalment'];
   if (whole) {
     lines = items.map(i => {
       const days = (i.appointmentIds ?? []).map(id => dateOf.get(id)).filter((x): x is string => !!x);
@@ -271,6 +276,7 @@ export function buildInvoiceDocument(input: {
     const n = sorted.length;
     const idx = sorted.findIndex(x => x.id === invoice.id) + 1;
     const head = [pkg.title.trim() || t.services, n > 1 && idx > 0 ? t.instalment(idx, n) : ''].filter(Boolean).join(' – ');
+    if (n > 1 && idx > 0) instalment = { index: idx, count: n, packageTotal: total };
     const holds = items.map(i => `${String(i.quantity).replace('.', lang === 'de' ? ',' : '.')} × ${i.name.trim()}`).join(', ');
     const rates = settings.smallBusiness ? [0] : [...new Set(items.map(i => i.taxRate))].sort((a, b) => b - a);
     const weights = settings.smallBusiness ? [1] : rates.map(r => items.filter(i => i.taxRate === r).reduce((s, i) => s + itemTotal(i), 0));
@@ -294,7 +300,8 @@ export function buildInvoiceDocument(input: {
     version: 1,
     kind: 'invoice',
     lang,
-    termDays: settings.termDays,
+    termDays: paymentTermDays(invoice, settings.termDays, input.today ?? format(new Date(), 'yyyy-MM-dd')),
+    ...(instalment ? { instalment } : {}),
     issuer: issuerOf(settings),
     recipient: {
       name: input.recipient.name.trim(), street: input.recipient.street.trim(), postalCode: input.recipient.postalCode.trim(),
@@ -329,6 +336,15 @@ export function buildCancellationDocument(original: InvoiceDocument): InvoiceDoc
     cancelsNumber: original.number,
     cancelsIssuedOn: original.issuedOn,
   };
+}
+
+/**
+ * Days until an invoice issued today is due: the payment term — or until the day it was planned for
+ * when that is later (an instalment invoiced before its month is due on its own date, not early)
+ */
+export function paymentTermDays(invoice: Pick<PackageInvoice, 'issueOn'>, termDays: number, today: string): number {
+  const untilPlanned = invoice.issueOn ? differenceInCalendarDays(d(invoice.issueOn), d(today)) : 0;
+  return Math.min(365, Math.max(termDays, untilPlanned));
 }
 
 /** A stored document (as the database returns it) — only what the PDF needs is checked */
