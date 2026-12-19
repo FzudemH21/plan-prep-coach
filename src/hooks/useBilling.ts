@@ -144,6 +144,14 @@ export function useBilling() {
     });
   }, []);
 
+  /** The language of this client's invoices (null: the usual one from the invoice details) */
+  const setInvoiceLang = useCallback((athleteId: string, lang: 'de' | 'en' | null) =>
+    updateClient(athleteId, c => {
+      const next: ClientBilling = { ...c };
+      if (lang) next.invoiceLang = lang; else delete next.invoiceLang;
+      return next;
+    }), [updateClient]);
+
   /** The invoice recipient for this client (null: the athlete at their billing address again) */
   const setRecipient = useCallback((athleteId: string, recipient: InvoiceRecipient | null) =>
     updateClient(athleteId, c => {
@@ -167,7 +175,7 @@ export function useBilling() {
     });
   }, []);
 
-  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar, updateInvoice, setRecipient, clearIssued };
+  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar, updateInvoice, setRecipient, setInvoiceLang, clearIssued };
 }
 
 /** Loads the billing data in the background (app layout) — the Services tab and Billing page then open at once */

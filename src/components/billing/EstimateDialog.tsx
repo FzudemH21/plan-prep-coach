@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { InvoiceLangSelect } from '@/components/billing/InvoiceLangSelect';
 import { useToast } from '@/hooks/use-toast';
 import { useBilling } from '@/hooks/useBilling';
 import { useAppointments } from '@/hooks/useAppointments';
@@ -18,7 +19,7 @@ import { useOrgBranding } from '@/hooks/useOrgBranding';
 import { INVOICE_SQL, downloadInvoicePdf, useInvoiceSettings } from '@/hooks/useInvoicing';
 import type { Athlete } from '@/types/athlete';
 import { formatDate, formatMoney, plusDays, todayStr, withCurrentTax, type BillingPackage, type InvoiceRecipient } from '@/utils/billing';
-import { athleteRecipient, buildEstimateDocument, missingRecipientFields } from '@/utils/invoiceDocument';
+import { athleteRecipient, buildEstimateDocument, missingRecipientFields, type InvoiceLang } from '@/utils/invoiceDocument';
 
 const VALID_DAYS = 30;
 
@@ -39,9 +40,12 @@ export function EstimateDialog({ open, onOpenChange, athlete, pkg }: {
   const [validUntil, setValidUntil] = useState(plusDays(today, VALID_DAYS));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [langChoice, setLangChoice] = useState<InvoiceLang | null>(null);
+  const lang: InvoiceLang = langChoice ?? data.clients[athlete.id]?.invoiceLang ?? inv.settings.lang;
 
   useEffect(() => {
     if (!open) return;
+    setLangChoice(null);
     setRecipient(data.clients[athlete.id]?.recipient ?? athleteRecipient(athlete));
     setValidUntil(plusDays(todayStr(), VALID_DAYS));
     setNote('');
@@ -51,8 +55,8 @@ export function EstimateDialog({ open, onOpenChange, athlete, pkg }: {
   const livePkg = useMemo(() => ({ ...pkg, items: withCurrentTax(pkg.items, data.prices) }), [pkg, data.prices]);
   const dateOf = useMemo(() => new Map(appointments.map(a => [a.id, a.date])), [appointments]);
   const doc = useMemo(() => buildEstimateDocument({
-    settings: inv.settings, recipient, pkg: livePkg, dateOf, today, validUntil, note,
-  }), [inv.settings, recipient, livePkg, dateOf, today, validUntil, note]);
+    settings: { ...inv.settings, lang }, recipient, pkg: livePkg, dateOf, today, validUntil, note,
+  }), [inv.settings, lang, recipient, livePkg, dateOf, today, validUntil, note]);
 
   const s = inv.settings;
   const issuerOk = inv.saved && !!s.name.trim() && !!s.street.trim() && !!s.postalCode.trim() && !!s.city.trim();
@@ -104,7 +108,10 @@ export function EstimateDialog({ open, onOpenChange, athlete, pkg }: {
         {inv.status === 'ready' && (
           <div className="space-y-5">
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">To</h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-medium">To</h3>
+                <InvoiceLangSelect value={lang} onChange={setLangChoice} />
+              </div>
               {field('name', 'Name')}
               {field('street', 'Street')}
               <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">

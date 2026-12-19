@@ -131,6 +131,8 @@ export interface ClientBilling {
   accessMode?: AccessMode;
   /** Set when the invoice recipient was changed while writing an invoice */
   recipient?: InvoiceRecipient;
+  /** Language of this client's invoices when it isn't the usual one */
+  invoiceLang?: 'de' | 'en';
 }
 
 export interface BillingData {
@@ -497,6 +499,7 @@ export function normalizeClient(raw: unknown): ClientBilling {
     })).map(fillEmptyInvoices),
     ...(mode ? { accessMode: mode } : {}),
     ...(normalizeRecipient(c.recipient) ? { recipient: normalizeRecipient(c.recipient) } : {}),
+    ...(c.invoiceLang === 'de' || c.invoiceLang === 'en' ? { invoiceLang: c.invoiceLang } : {}),
   };
 }
 

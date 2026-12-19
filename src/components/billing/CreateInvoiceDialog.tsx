@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { InvoiceLangSelect } from '@/components/billing/InvoiceLangSelect';
 import { useToast } from '@/hooks/use-toast';
 import { useBilling } from '@/hooks/useBilling';
 import { useAppointments } from '@/hooks/useAppointments';
@@ -24,6 +25,7 @@ import {
 } from '@/utils/billing';
 import {
   athleteRecipient, buildInvoiceDocument, defaultServicePeriod, missingIssuerFields, missingRecipientFields,
+  type InvoiceLang,
 } from '@/utils/invoiceDocument';
 
 const sameRecipient = (a: InvoiceRecipient, b: InvoiceRecipient) =>
@@ -41,7 +43,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
   const navigate = useNavigate();
   const { toast } = useToast();
   const inv = useInvoiceSettings();
-  const { data, updateInvoice, setRecipient } = useBilling();
+  const { data, updateInvoice, setRecipient, setInvoiceLang } = useBilling();
   const { appointments } = useAppointments(athlete.id);
   const { branding } = useOrgBranding();
   const client = data.clients[athlete.id];
@@ -58,10 +60,14 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Chosen here (else the client's, else the usual one) */
+  const [langChoice, setLangChoice] = useState<InvoiceLang | null>(null);
+  const lang: InvoiceLang = langChoice ?? client?.invoiceLang ?? inv.settings.lang;
 
   // Fresh values each time it opens
   useEffect(() => {
     if (!open) return;
+    setLangChoice(null);
     setRecipientDraft(client?.recipient ?? athleteAddress);
     const period = defaultServicePeriod(livePkg, liveInvoice, dateOf);
     setFrom(period.from ?? '');
@@ -71,9 +77,9 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
 
   const today = todayStr();
   const doc = useMemo(() => buildInvoiceDocument({
-    settings: inv.settings, recipient, pkg: livePkg, invoice: liveInvoice, dateOf,
+    settings: { ...inv.settings, lang }, recipient, pkg: livePkg, invoice: liveInvoice, dateOf,
     serviceFrom: from || undefined, serviceUntil: until || undefined, today,
-  }), [inv.settings, recipient, livePkg, liveInvoice, dateOf, from, until, today]);
+  }), [inv.settings, lang, recipient, livePkg, liveInvoice, dateOf, from, until, today]);
   /** Planned for later than invoices are usually written (e.g. next month's instalment) */
   const early = !!liveInvoice.issueOn && liveInvoice.issueOn > plusDays(today, INVOICE_LEAD_DAYS);
 
@@ -108,6 +114,11 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
       const before = client?.recipient ?? null;
       if ((keep === null) !== (before === null) || (keep && before && !sameRecipient(keep, before))) {
         setRecipient(athlete.id, keep).catch(e => console.warn('[invoice recipient]', e));
+      }
+      // The language for next time (only when it isn't the usual one)
+      const keepLang = lang === inv.settings.lang ? null : lang;
+      if (keepLang !== (client?.invoiceLang ?? null)) {
+        setInvoiceLang(athlete.id, keepLang).catch(e => console.warn('[invoice language]', e));
       }
       const printed = res.existing
         ? await fetchIssuedDocument(res.id)
@@ -160,7 +171,10 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
         {inv.status === 'ready' && (
           <div className="space-y-5">
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">To</h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-medium">To</h3>
+                <InvoiceLangSelect value={lang} onChange={setLangChoice} />
+              </div>
               {field('name', 'Name')}
               {field('street', 'Street')}
               <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">

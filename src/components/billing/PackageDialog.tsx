@@ -182,7 +182,7 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
 
   const editDiscount = (next: PackageDiscount | undefined) => { setDirty(true); setDiscount(next); };
 
-  /** The invoice number: the invoices' names follow it */
+  /** The package's name (printed on its invoices; numbers come from the app when an invoice is created) — the invoices' names follow it */
   const changeTitle = (next: string) => {
     setDirty(true);
     setInvoices(prev => relabelInvoices(prev, title, next));
@@ -313,8 +313,8 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
         <div className="space-y-5">
           <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
             <div className="space-y-1.5">
-              <Label>Invoice number</Label>
-              <Input value={title} onChange={e => changeTitle(e.target.value)} placeholder="e.g. RE-2026-001" autoFocus={!initial} />
+              <Label>Name</Label>
+              <Input value={title} onChange={e => changeTitle(e.target.value)} placeholder="e.g. Knee rehab, Online coaching Q1" autoFocus={!initial} />
             </div>
             <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
               <Switch checked={withAccess} onCheckedChange={v => { setDirty(true); setWithAccess(v); }} />
