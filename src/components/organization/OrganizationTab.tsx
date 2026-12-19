@@ -1,5 +1,5 @@
 /**
- * Coach Profile → Organization: name, branding (owner), members with role and a rights grid,
+ * Coach Profile → Organization: name, branding and invoice details (owner), members with role and a rights grid,
  * invite links (owner), recent changes (who changed what, phase 4) and the deletion log.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -23,6 +23,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { supabase } from '@/lib/supabase';
 import { inviteLink, useOrganization, type OrgMember, type OrgRights, type OrgRole } from '@/hooks/useOrganization';
+import { InvoiceSettingsCard } from '@/components/billing/InvoiceSettingsCard';
 
 type InviteRole = Exclude<OrgRole, 'owner'>;
 
@@ -39,6 +40,7 @@ export function OrganizationTab({ brandingCard }: { brandingCard?: ReactNode }) 
     return (
       <div className="space-y-6">
         {brandingCard}
+        <InvoiceSettingsCard />
         <p className="text-sm text-muted-foreground">{t('organization.unavailable')}</p>
         <BackupCard />
       </div>
@@ -48,6 +50,7 @@ export function OrganizationTab({ brandingCard }: { brandingCard?: ReactNode }) 
     <div className="space-y-6">
       <NameCard name={org.orgName} isOwner={org.isOwner} onRename={org.rename} />
       {org.isOwner && brandingCard}
+      {org.isOwner && <InvoiceSettingsCard />}
       <MembersCard org={org} />
       {org.members.length > 1 && <ActivityCard members={org.members} />}
       <DeletionLogCard members={org.members} />

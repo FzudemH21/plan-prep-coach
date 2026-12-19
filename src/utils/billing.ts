@@ -3,8 +3,9 @@
  * client (line items, the period the app access covers, the invoices to send) and the app access
  * that follows from them.
  *
- * Invoices themselves are written in the invoicing tool (e.g. Lexware); the app only knows what is
- * due, its number and whether it has been paid. Amounts are gross (incl. VAT), in cents.
+ * Invoices are written by the app (utils/invoiceDocument, SQL 20261219_invoices.sql: running numbers,
+ * issued invoices can't change) — or in another tool, then only their number is entered here.
+ * Amounts are gross (incl. VAT), in cents.
  *
  * Access rule (the same in the database function app_access, supabase/migrations/20261203_billing.sql):
  * - no package with a period, or before the first one starts → open (as before)
@@ -79,6 +80,26 @@ export interface PackageInvoice {
   issuedAt?: string;
   dueDate?: string;
   paidAt?: string;
+  /** Written by the app: the issued invoice (issued_invoices.id) — its number and date can't change */
+  documentId?: string;
+  /** Issued before and cancelled by a cancellation invoice (newest last) */
+  cancelled?: CancelledInvoice[];
+}
+
+export interface CancelledInvoice {
+  number: string;
+  documentId: string;
+  cancelNumber: string;
+  cancelDocumentId: string;
+}
+
+/** Who the invoices go to when it isn't the athlete at their billing address (e.g. a parent) */
+export interface InvoiceRecipient {
+  name: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
 }
 
 /** Off the package's services: a percentage, or an amount (cents) */
@@ -108,6 +129,8 @@ export type AccessMode = 'auto' | 'on' | 'paused';
 export interface ClientBilling {
   packages: BillingPackage[];
   accessMode?: AccessMode;
+  /** Set when the invoice recipient was changed while writing an invoice */
+  recipient?: InvoiceRecipient;
 }
 
 export interface BillingData {
@@ -463,6 +486,8 @@ export function normalizeClient(raw: unknown): ClientBilling {
         ...(optStr(i.issuedAt) ? { issuedAt: i.issuedAt as string } : {}),
         ...(optStr(i.dueDate) ? { dueDate: i.dueDate as string } : {}),
         ...(optStr(i.paidAt) ? { paidAt: i.paidAt as string } : {}),
+        ...(optStr(i.documentId) ? { documentId: i.documentId as string } : {}),
+        ...(normalizeCancelled(i.cancelled).length > 0 ? { cancelled: normalizeCancelled(i.cancelled) } : {}),
       })),
       ...(normalizeDiscount(p.discount) ? { discount: normalizeDiscount(p.discount) } : {}),
       ...(optStr(p.note) ? { note: p.note as string } : {}),
@@ -471,5 +496,18 @@ export function normalizeClient(raw: unknown): ClientBilling {
       ...(optStr(p.deletedAt) ? { deletedAt: p.deletedAt as string } : {}),
     })).map(fillEmptyInvoices),
     ...(mode ? { accessMode: mode } : {}),
+    ...(normalizeRecipient(c.recipient) ? { recipient: normalizeRecipient(c.recipient) } : {}),
   };
+}
+
+function normalizeCancelled(raw: unknown): CancelledInvoice[] {
+  return arr(raw).map(obj).flatMap(c => (optStr(c.documentId) && optStr(c.cancelDocumentId)
+    ? [{ number: str(c.number), documentId: c.documentId as string, cancelNumber: str(c.cancelNumber), cancelDocumentId: c.cancelDocumentId as string }]
+    : []));
+}
+
+function normalizeRecipient(raw: unknown): InvoiceRecipient | undefined {
+  const r = obj(raw);
+  if (!optStr(r.name)) return undefined;
+  return { name: str(r.name), street: str(r.street), postalCode: str(r.postalCode), city: str(r.city), country: str(r.country) };
 }

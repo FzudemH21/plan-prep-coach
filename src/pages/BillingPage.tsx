@@ -130,7 +130,7 @@ export default function BillingPage() {
       </div>
       <span className="text-sm tabular-nums shrink-0">{formatMoney(e.invoice.amount)}</span>
       {showStatus && <InvoiceStatusBadge status={e.status} />}
-      <InvoiceActions invoice={e.invoice} onChange={inv => changeInvoice(e, inv)} compact />
+      <InvoiceActions invoice={e.invoice} onChange={inv => changeInvoice(e, inv)} compact context={{ athlete: e.athlete, pkg: e.pkg }} />
     </div>
   );
 

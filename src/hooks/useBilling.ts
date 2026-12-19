@@ -11,7 +11,7 @@ import { createRecordStore, useRecordStore } from '@/lib/recordStore';
 import { joinMap } from '@/lib/recordSplit';
 import {
   normalizeClient, normalizePrices,
-  type AccessMode, type BillingData, type BillingPackage, type ClientBilling, type PriceItem,
+  type AccessMode, type BillingData, type BillingPackage, type ClientBilling, type InvoiceRecipient, type PackageInvoice, type PriceItem,
 } from '@/utils/billing';
 import { syncCalendarPackage, type Appointment } from '@/utils/appointments';
 
@@ -99,6 +99,24 @@ export function useBilling() {
       return next;
     }), [updateClient]);
 
+  /** Changes one invoice of a package on the newest stored data (nothing when the package or invoice is gone) */
+  const updateInvoice = useCallback((athleteId: string, packageId: string, invoiceId: string, change: (inv: PackageInvoice) => PackageInvoice) =>
+    updateClient(athleteId, c => ({
+      ...c,
+      packages: c.packages.map(p => (p.id !== packageId ? p : {
+        ...p,
+        invoices: p.invoices.map(i => (i.id === invoiceId ? change(i) : i)),
+      })),
+    })), [updateClient]);
+
+  /** The invoice recipient for this client (null: the athlete at their billing address again) */
+  const setRecipient = useCallback((athleteId: string, recipient: InvoiceRecipient | null) =>
+    updateClient(athleteId, c => {
+      const next: ClientBilling = { ...c };
+      if (recipient) next.recipient = recipient; else delete next.recipient;
+      return next;
+    }), [updateClient]);
+
   /**
    * The client's appointments into the open package (utils/appointments syncCalendarPackage) — after
    * an appointment was booked, changed or deleted. `appointments`: all of the client's, loaded.
@@ -114,7 +132,7 @@ export function useBilling() {
     });
   }, []);
 
-  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar };
+  return { data, isLoading, failed, ready, savePrices, savePackage, deletePackage, setAccessMode, syncFromCalendar, updateInvoice, setRecipient };
 }
 
 /** Loads the billing data in the background (app layout) — the Services tab and Billing page then open at once */

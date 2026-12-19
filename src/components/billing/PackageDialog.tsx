@@ -175,7 +175,9 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
   // Not in the render that loads the package: there the values are still the previous package's.
   useEffect(() => {
     if (!open || loadedKey !== key || customSchedule || anySent) return;
-    setInvoices(buildInvoices(total, mode, periodFrom, periodUntil, title));
+    // Invoices cancelled before keep their history (the cancelled invoice and its cancellation)
+    setInvoices(prev => buildInvoices(total, mode, periodFrom, periodUntil, title)
+      .map((inv, n) => (prev[n]?.cancelled ? { ...inv, cancelled: prev[n].cancelled } : inv)));
   }, [open, loadedKey, key, customSchedule, anySent, total, mode, periodFrom, periodUntil, title]);
 
   const editDiscount = (next: PackageDiscount | undefined) => { setDirty(true); setDiscount(next); };

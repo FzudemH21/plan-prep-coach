@@ -35,8 +35,9 @@ import {
   packageVat, todayStr, withCurrentTax, type AccessMode, type BillingPackage, type PackageInvoice, type PriceItem,
 } from '@/utils/billing';
 
-function PackageCard({ pkg, athleteName, usage, dateOf, prices, onEdit, onDelete, onInvoiceChange }: {
+function PackageCard({ pkg, athlete, athleteName, usage, dateOf, prices, onEdit, onDelete, onInvoiceChange }: {
   pkg: BillingPackage;
+  athlete: Athlete;
   athleteName: string;
   usage: Coverage['usage'];
   /** Appointment id → its day (for the lines added from the calendar) */
@@ -137,7 +138,7 @@ function PackageCard({ pkg, athleteName, usage, dateOf, prices, onEdit, onDelete
 
         {pkg.invoices.length > 0 && (
           <div className="rounded-md bg-muted/40 px-3 py-1 divide-y">
-            {pkg.invoices.map(inv => <InvoiceLine key={inv.id} invoice={inv} onChange={onInvoiceChange} />)}
+            {pkg.invoices.map(inv => <InvoiceLine key={inv.id} invoice={inv} onChange={onInvoiceChange} context={{ athlete, pkg }} />)}
           </div>
         )}
 
@@ -218,6 +219,7 @@ export function AthleteServicesTab({ athlete }: { athlete: Athlete }) {
     <PackageCard
       key={pkg.id}
       pkg={pkg}
+      athlete={athlete}
       athleteName={athleteName}
       usage={cov.usage}
       dateOf={dateOf}
