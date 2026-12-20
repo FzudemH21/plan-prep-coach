@@ -119,6 +119,9 @@ const readExtraSessionState = (): Record<string, string> => {
  * 2026-12-20. Such a page now keeps the stored extra state instead.
  */
 let sessionProgramId: string | null = null;
+/** lastModifiedAt of the program as this page last loaded or saved it — a newer stored program
+ *  (saved by another coach or tab, or restored) is no longer this page's copy */
+let sessionProgramVersion: string | null = null;
 
 /** The extra state to store for a program: this page's, if it holds the program — otherwise the stored one */
 function extraStateToSave(programId: string | null, stored: TrainingProgram | undefined, snapshot: Record<string, string>): Record<string, string> {
@@ -387,11 +390,14 @@ export function useTrainingPrograms() {
     if (!activeId || activeId === exceptId) return;
     const active = data.programs.find(p => p.id === activeId);
     if (!active) return;
-    // This page never loaded it: its (empty) state would replace the program's
-    if (sessionProgramId !== activeId) return;
+    // This page never loaded it, or the stored one is newer (saved elsewhere, restored): its empty
+    // or old state would replace the program's
+    if (sessionProgramId !== activeId || sessionProgramVersion !== (active.lastModifiedAt ?? null)) return;
     const snapshot = extraStateToSave(activeId, active, readExtraSessionState());
     if (JSON.stringify(active.extraSessionState ?? {}) === JSON.stringify(snapshot)) return;
-    saveProgram({ id: activeId, extraSessionState: snapshot }).catch(() => {});
+    saveProgram({ id: activeId, extraSessionState: snapshot })
+      .then(saved => { if (sessionProgramId === saved.id) sessionProgramVersion = saved.lastModifiedAt ?? null; })
+      .catch(() => {});
   }, [data.programs, saveProgram]);
 
   // Load program data into the active session (localStorage keys used by wizard)
@@ -401,7 +407,12 @@ export function useTrainingPrograms() {
     const program = programOverride ?? data.programs.find(p => p.id === id);
     if (!program) return false;
 
-    const reopeningActiveProgram = localStorage.getItem('activeProgramId') === id;
+    // Reopening the program this page already holds — its extra state here is the newest. Not when
+    // the page never loaded it (activeProgramId outlives reloads) or the stored one is newer (saved
+    // elsewhere, restored): then the page's extra state is empty or old and must not be kept.
+    const reopeningActiveProgram = localStorage.getItem('activeProgramId') === id
+      && sessionProgramId === id
+      && sessionProgramVersion === (program.lastModifiedAt ?? null);
     if (!programOverride) flushExtraStateToActiveProgram(id);
 
     const keysToCheck = [
@@ -465,6 +476,7 @@ export function useTrainingPrograms() {
     localStorage.setItem('activeProgramId', id);
     bindTabToProgram(id);
     sessionProgramId = id;
+    sessionProgramVersion = program.lastModifiedAt ?? null;
 
     // Restore this program's AI conversation so initChatsFromLocalStorage() picks it up.
     // Global chats (Parameter Database, Toolbox, …) stay as they are — older programs also
@@ -586,6 +598,7 @@ export function useTrainingPrograms() {
     bindTabToProgram(saved.id);
     // Created here: this page's state is the program's
     if (!storedBefore) sessionProgramId = saved.id;
+    if (sessionProgramId === saved.id) sessionProgramVersion = saved.lastModifiedAt ?? null;
     return saved;
   }, [collectSessionData, saveProgram]);
 
@@ -594,6 +607,7 @@ export function useTrainingPrograms() {
     flushExtraStateToActiveProgram();
     removeExtraSessionKeys();
     sessionProgramId = null;
+    sessionProgramVersion = null;
 
     const staticKeys = [
       'macrocycleData', 'mesocycleData', 'trainingDays', 'exerciseDistribution',
