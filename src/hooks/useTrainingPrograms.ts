@@ -128,12 +128,21 @@ function extraStateToSave(programId: string | null, stored: TrainingProgram | un
   const before = stored?.extraSessionState ?? null;
   if (!programId || !before) return snapshot;
   if (sessionProgramId !== programId) return before;
-  // A main key this page doesn't have at all was never loaded into it (clearing writes an empty value)
+  // Saved elsewhere since this page loaded it (another coach or tab, a restore): the page's copy is
+  // old — what it has empty must not empty the newer stored one
+  const stale = sessionProgramVersion !== (stored?.lastModifiedAt ?? null);
+  const isEmpty = (value: string | undefined) => value === undefined || value.length <= 2;
   const kept: Record<string, string> = {};
   EXTRA_SESSION_KEYS.forEach(key => {
-    if (snapshot[key] === undefined && before[key] !== undefined) kept[key] = before[key];
+    // A main key this page doesn't have at all was never loaded into it (clearing writes an empty value)
+    if (before[key] !== undefined && (snapshot[key] === undefined || (stale && isEmpty(snapshot[key]) && !isEmpty(before[key])))) {
+      kept[key] = before[key];
+    }
   });
-  return { ...kept, ...snapshot };
+  if (stale && Object.keys(kept).length > 0) {
+    console.warn(`[programs] saved elsewhere since this page opened it — kept as stored: ${Object.keys(kept).join(', ')}`);
+  }
+  return { ...snapshot, ...kept };
 }
 
 const removeSessionKeys = () => {
@@ -297,6 +306,8 @@ export function useTrainingPrograms() {
           lastModifiedAt: now,
         };
         await putPrograms([updated]);
+        // This page's own save: its copy is still the current one
+        if (sessionProgramId === updated.id) sessionProgramVersion = now;
         // Persist summary to plan_memory in the background (non-blocking)
         if (dataId) savePlanMemory(updated, dataId).catch(() => {});
         // Version history in the background (at most one version per hour; never blocks the save)
