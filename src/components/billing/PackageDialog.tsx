@@ -305,190 +305,191 @@ export function PackageDialog({ open, onOpenChange, initial, prices, onSave, dra
 
   return (
     <Dialog open={open} onOpenChange={o => { if (o) onOpenChange(true); else dismiss(); }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="max-w-2xl max-h-[90dvh] flex flex-col gap-0 p-0">
+        <DialogHeader className="shrink-0 px-6 pt-6 pb-3">
           <DialogTitle>{initial ? 'Edit package' : 'New package'}</DialogTitle>
         </DialogHeader>
-
-        <div className="space-y-5">
-          <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
-            <div className="space-y-1.5">
-              <Label>Name</Label>
-              <Input value={title} onChange={e => changeTitle(e.target.value)} placeholder="e.g. Knee rehab, Online coaching Q1" autoFocus={!initial} />
-            </div>
-            <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
-              <Switch checked={withAccess} onCheckedChange={v => { setDirty(true); setWithAccess(v); }} />
-              App access
-            </label>
-          </div>
-          {withAccess && (
-            <div className="grid grid-cols-[auto_auto] justify-start gap-3">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 px-6 pt-1 pb-5">
+          <div className="space-y-5">
+            <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
               <div className="space-y-1.5">
-                <Label>App access from</Label>
-                <Input type="date" value={from} onChange={e => { setDirty(true); setFrom(e.target.value); }} className="w-40" />
+                <Label>Name</Label>
+                <Input value={title} onChange={e => changeTitle(e.target.value)} placeholder="e.g. Knee rehab, Online coaching Q1" autoFocus={!initial} />
               </div>
-              <div className="space-y-1.5">
-                <Label>until</Label>
-                <Input type="date" value={until} min={from || undefined} onChange={e => { setDirty(true); setUntil(e.target.value); }} className="w-40" />
-              </div>
+              <label className="flex h-10 items-center gap-2 text-sm cursor-pointer">
+                <Switch checked={withAccess} onCheckedChange={v => { setDirty(true); setWithAccess(v); }} />
+                App access
+              </label>
             </div>
-          )}
-
-          {/* Line items */}
-          <div className="space-y-2">
-            <Label>Services</Label>
-            {items.length > 0 && (
-              <div className="rounded-md border divide-y">
-                <div className={`grid ${cols} gap-2 px-2 py-1.5 text-xs text-muted-foreground`}>
-                  <span>Service</span><span>Qty</span>{showTeam && <span>Delivered by</span>}<span className="text-right">Total</span><span />
+            {withAccess && (
+              <div className="grid grid-cols-[auto_auto] justify-start gap-3">
+                <div className="space-y-1.5">
+                  <Label>App access from</Label>
+                  <Input type="date" value={from} onChange={e => { setDirty(true); setFrom(e.target.value); }} className="w-40" />
                 </div>
-                {items.map(item => (
-                  <div key={item.id} className={`grid ${cols} gap-2 px-2 py-1.5 items-center`}>
-                    {item.priceItemId ? (
-                      <div className="min-w-0 px-1">
-                        <div className="text-sm truncate">{item.name}</div>
-                        <div className="text-xs text-muted-foreground tabular-nums">
-                          {formatMoney(item.price)}{item.unit ? ` / ${item.unit}` : ''}{item.appointmentIds ? ' · from the calendar' : ''}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="min-w-0 space-y-1">
-                        <Input value={item.name} onChange={e => patchItem(item.id, { name: e.target.value })} placeholder="Service" className="h-8" />
-                        <div className="flex gap-1">
-                          <MoneyInput cents={item.price} onChange={c => patchItem(item.id, { price: c })} className="h-7 w-24 text-xs" />
-                          <Input value={item.unit} onChange={e => patchItem(item.id, { unit: e.target.value })} placeholder="unit" className="h-7 w-24 text-xs" />
-                        </div>
-                      </div>
-                    )}
-                    <NumberInput
-                      value={item.quantity} className="h-8" aria-label="Quantity"
-                      onChange={n => patchItem(item.id, { quantity: n })}
-                    />
-                    {showTeam && (isAppointment(item) ? (
-                      <span className="text-xs text-muted-foreground px-1">Per appointment</span>
-                    ) : (
-                      <CoachPicker
-                        value={item.team?.map(m => m.id) ?? []}
-                        known={item.team}
-                        onChange={ids => patchItem(item.id, { team: teamFromIds(ids, coaches, item.team) })}
-                        className="h-8"
-                      />
-                    ))}
-                    <span className="text-sm text-right tabular-nums">{formatMoney(Math.round(item.quantity * item.price))}</span>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove" onClick={() => { setDirty(true); setItems(prev => prev.filter(i => i.id !== item.id)); }}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
+                <div className="space-y-1.5">
+                  <Label>until</Label>
+                  <Input type="date" value={until} min={from || undefined} onChange={e => { setDirty(true); setUntil(e.target.value); }} className="w-40" />
+                </div>
               </div>
             )}
-            {discount && (
-              <div className="flex items-center gap-2 rounded-md border px-2 py-1.5">
-                <span className="text-sm flex-1 px-1">Discount</span>
-                {discount.type === 'percent' ? (
-                  <NumberInput
-                    value={discount.value} max={100} aria-label="Discount in percent"
-                    onChange={n => editDiscount({ type: 'percent', value: n })}
-                    className="h-8 w-20" autoFocus
-                  />
-                ) : (
-                  <MoneyInput cents={discount.value} onChange={c => editDiscount({ type: 'amount', value: c })} className="h-8 w-24" />
-                )}
-                <Select value={discount.type} onValueChange={v => editDiscount({ type: v as PackageDiscount['type'], value: 0 })}>
-                  <SelectTrigger className="h-8 w-16" aria-label="Percent or amount"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="percent">%</SelectItem>
-                    <SelectItem value="amount">€</SelectItem>
-                  </SelectContent>
-                </Select>
-                <span className="text-sm tabular-nums w-[96px] text-right">−{formatMoney(discounted)}</span>
-                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove discount" onClick={() => editDiscount(undefined)}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" />Add service</Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-64">
-                  {activePrices.map(p => (
-                    <DropdownMenuItem key={p.id} onClick={() => addItem(p)} className="flex justify-between gap-3">
-                      <span className="truncate">{p.name}</span>
-                      <span className="text-xs text-muted-foreground tabular-nums shrink-0">{formatMoney(p.price)}{p.unit ? ` / ${p.unit}` : ''}</span>
-                    </DropdownMenuItem>
-                  ))}
-                  {activePrices.length > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onClick={() => addItem()}>Custom service</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {!discount && items.length > 0 && (
-                <Button variant="ghost" size="sm" className="gap-1.5 mr-auto ml-1 text-muted-foreground" onClick={() => editDiscount({ type: 'percent', value: 0 })}>
-                  <Plus className="h-3.5 w-3.5" />Add discount
-                </Button>
-              )}
-              {items.length > 0 && (
-                <div className="text-right">
-                  <div className="text-sm font-semibold tabular-nums">{formatMoney(total)}</div>
-                  <div className="text-xs text-muted-foreground tabular-nums">incl. {formatMoney(vat)} VAT</div>
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* Invoices */}
-          {items.length > 0 && (
+            {/* Line items */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <Label>Invoices</Label>
-                <div className="flex items-center gap-2">
-                  {customSchedule && !anySent && (
-                    <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => { setDirty(true); setCustomSchedule(false); }}>
-                      Recalculate
-                    </Button>
-                  )}
-                  {withAccess && <Select value={payMode} disabled={anySent} onValueChange={v => { setDirty(true); setPayMode(v as PayMode); setCustomSchedule(false); }}>
-                    <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="single">One invoice</SelectItem>
-                      <SelectItem value="monthly">Monthly instalments</SelectItem>
-                    </SelectContent>
-                  </Select>}
-                </div>
-              </div>
-              <div className="rounded-md border divide-y">
-                {invoices.map(inv => (
-                  <div key={inv.id} className="grid grid-cols-[1fr_160px_120px_32px] gap-2 px-2 py-1.5 items-center">
-                    <Input value={inv.label} disabled={isSent(inv)} onChange={e => patchInvoice(inv.id, { label: e.target.value })} className="h-8" />
-                    <Input type="date" value={inv.issueOn} disabled={isSent(inv)} onChange={e => patchInvoice(inv.id, { issueOn: e.target.value })} className="h-8" aria-label="Send on" />
-                    <MoneyInput cents={inv.amount} onChange={c => patchInvoice(inv.id, { amount: c })} className="h-8" />
-                    {!isSent(inv) && invoices.length > 1 ? (
-                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove instalment" onClick={() => removeInvoice(inv.id)}>
+              <Label>Services</Label>
+              {items.length > 0 && (
+                <div className="rounded-md border divide-y">
+                  <div className={`grid ${cols} gap-2 px-2 py-1.5 text-xs text-muted-foreground`}>
+                    <span>Service</span><span>Qty</span>{showTeam && <span>Delivered by</span>}<span className="text-right">Total</span><span />
+                  </div>
+                  {items.map(item => (
+                    <div key={item.id} className={`grid ${cols} gap-2 px-2 py-1.5 items-center`}>
+                      {item.priceItemId ? (
+                        <div className="min-w-0 px-1">
+                          <div className="text-sm truncate">{item.name}</div>
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            {formatMoney(item.price)}{item.unit ? ` / ${item.unit}` : ''}{item.appointmentIds ? ' · from the calendar' : ''}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="min-w-0 space-y-1">
+                          <Input value={item.name} onChange={e => patchItem(item.id, { name: e.target.value })} placeholder="Service" className="h-8" />
+                          <div className="flex gap-1">
+                            <MoneyInput cents={item.price} onChange={c => patchItem(item.id, { price: c })} className="h-7 w-24 text-xs" />
+                            <Input value={item.unit} onChange={e => patchItem(item.id, { unit: e.target.value })} placeholder="unit" className="h-7 w-24 text-xs" />
+                          </div>
+                        </div>
+                      )}
+                      <NumberInput
+                        value={item.quantity} className="h-8" aria-label="Quantity"
+                        onChange={n => patchItem(item.id, { quantity: n })}
+                      />
+                      {showTeam && (isAppointment(item) ? (
+                        <span className="text-xs text-muted-foreground px-1">Per appointment</span>
+                      ) : (
+                        <CoachPicker
+                          value={item.team?.map(m => m.id) ?? []}
+                          known={item.team}
+                          onChange={ids => patchItem(item.id, { team: teamFromIds(ids, coaches, item.team) })}
+                          className="h-8"
+                        />
+                      ))}
+                      <span className="text-sm text-right tabular-nums">{formatMoney(Math.round(item.quantity * item.price))}</span>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove" onClick={() => { setDirty(true); setItems(prev => prev.filter(i => i.id !== item.id)); }}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
-                    ) : <span />}
-                  </div>
-                ))}
-              </div>
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={addInvoice}>
-                <Plus className="h-3.5 w-3.5" />Add instalment
-              </Button>
-              {invoiceSum !== total && (
-                <p className="text-xs text-amber-700">
-                  The invoices add up to {formatMoney(invoiceSum)} — the services to {formatMoney(total)}.
-                </p>
+                    </div>
+                  ))}
+                </div>
               )}
+              {discount && (
+                <div className="flex items-center gap-2 rounded-md border px-2 py-1.5">
+                  <span className="text-sm flex-1 px-1">Discount</span>
+                  {discount.type === 'percent' ? (
+                    <NumberInput
+                      value={discount.value} max={100} aria-label="Discount in percent"
+                      onChange={n => editDiscount({ type: 'percent', value: n })}
+                      className="h-8 w-20" autoFocus
+                    />
+                  ) : (
+                    <MoneyInput cents={discount.value} onChange={c => editDiscount({ type: 'amount', value: c })} className="h-8 w-24" />
+                  )}
+                  <Select value={discount.type} onValueChange={v => editDiscount({ type: v as PackageDiscount['type'], value: 0 })}>
+                    <SelectTrigger className="h-8 w-16" aria-label="Percent or amount"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="percent">%</SelectItem>
+                      <SelectItem value="amount">€</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span className="text-sm tabular-nums w-[96px] text-right">−{formatMoney(discounted)}</span>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove discount" onClick={() => editDiscount(undefined)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" />Add service</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-64">
+                    {activePrices.map(p => (
+                      <DropdownMenuItem key={p.id} onClick={() => addItem(p)} className="flex justify-between gap-3">
+                        <span className="truncate">{p.name}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums shrink-0">{formatMoney(p.price)}{p.unit ? ` / ${p.unit}` : ''}</span>
+                      </DropdownMenuItem>
+                    ))}
+                    {activePrices.length > 0 && <DropdownMenuSeparator />}
+                    <DropdownMenuItem onClick={() => addItem()}>Custom service</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {!discount && items.length > 0 && (
+                  <Button variant="ghost" size="sm" className="gap-1.5 mr-auto ml-1 text-muted-foreground" onClick={() => editDiscount({ type: 'percent', value: 0 })}>
+                    <Plus className="h-3.5 w-3.5" />Add discount
+                  </Button>
+                )}
+                {items.length > 0 && (
+                  <div className="text-right">
+                    <div className="text-sm font-semibold tabular-nums">{formatMoney(total)}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums">incl. {formatMoney(vat)} VAT</div>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
 
-          <div className="space-y-1.5">
-            <Label>Note</Label>
-            <Textarea value={note} onChange={e => { setDirty(true); setNote(e.target.value); }} rows={2} placeholder="Optional" />
+            {/* Invoices */}
+            {items.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <Label>Invoices</Label>
+                  <div className="flex items-center gap-2">
+                    {customSchedule && !anySent && (
+                      <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => { setDirty(true); setCustomSchedule(false); }}>
+                        Recalculate
+                      </Button>
+                    )}
+                    {withAccess && <Select value={payMode} disabled={anySent} onValueChange={v => { setDirty(true); setPayMode(v as PayMode); setCustomSchedule(false); }}>
+                      <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="single">One invoice</SelectItem>
+                        <SelectItem value="monthly">Monthly instalments</SelectItem>
+                      </SelectContent>
+                    </Select>}
+                  </div>
+                </div>
+                <div className="rounded-md border divide-y">
+                  {invoices.map(inv => (
+                    <div key={inv.id} className="grid grid-cols-[1fr_160px_120px_32px] gap-2 px-2 py-1.5 items-center">
+                      <Input value={inv.label} disabled={isSent(inv)} onChange={e => patchInvoice(inv.id, { label: e.target.value })} className="h-8" />
+                      <Input type="date" value={inv.issueOn} disabled={isSent(inv)} onChange={e => patchInvoice(inv.id, { issueOn: e.target.value })} className="h-8" aria-label="Send on" />
+                      <MoneyInput cents={inv.amount} onChange={c => patchInvoice(inv.id, { amount: c })} className="h-8" />
+                      {!isSent(inv) && invoices.length > 1 ? (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove instalment" onClick={() => removeInvoice(inv.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : <span />}
+                    </div>
+                  ))}
+                </div>
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={addInvoice}>
+                  <Plus className="h-3.5 w-3.5" />Add instalment
+                </Button>
+                {invoiceSum !== total && (
+                  <p className="text-xs text-amber-700">
+                    The invoices add up to {formatMoney(invoiceSum)} — the services to {formatMoney(total)}.
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label>Note</Label>
+              <Textarea value={note} onChange={e => { setDirty(true); setNote(e.target.value); }} rows={2} placeholder="Optional" />
+            </div>
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t px-6 py-4">
           <Button variant="outline" onClick={discard}>Cancel</Button>
           <Button onClick={save} disabled={!canSave}>{saving ? 'Saving…' : 'Save package'}</Button>
         </DialogFooter>

@@ -143,117 +143,118 @@ export function CreateInvoiceDialog({ open, onOpenChange, athlete, pkg, invoice,
 
   return (
     <Dialog open={open} onOpenChange={o => { if (!busy) onOpenChange(o); }}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="max-w-xl max-h-[90dvh] flex flex-col gap-0 p-0">
+        <DialogHeader className="shrink-0 px-6 pt-6 pb-3">
           <DialogTitle>Create invoice</DialogTitle>
         </DialogHeader>
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 px-6 pt-1 pb-5">
+          {inv.status === 'loading' && <p className="text-sm text-muted-foreground py-4">Loading…</p>}
+          {inv.status === 'failed' && <p className="text-sm text-destructive py-4">The invoice details could not be loaded. Try again in a moment.</p>}
+          {inv.status === 'missing-sql' && (
+            <p className="text-sm text-muted-foreground py-4">Invoices need the SQL <span className="font-mono">{INVOICE_SQL}</span> — run it in Supabase first.</p>
+          )}
 
-        {inv.status === 'loading' && <p className="text-sm text-muted-foreground py-4">Loading…</p>}
-        {inv.status === 'failed' && <p className="text-sm text-destructive py-4">The invoice details could not be loaded. Try again in a moment.</p>}
-        {inv.status === 'missing-sql' && (
-          <p className="text-sm text-muted-foreground py-4">Invoices need the SQL <span className="font-mono">{INVOICE_SQL}</span> — run it in Supabase first.</p>
-        )}
-
-        {inv.status === 'ready' && (!inv.saved || missingIssuer.length > 0) && (
-          <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-2">
-            <p>
-              {inv.saved ? `Your invoice details are missing: ${missingIssuer.join(', ')}.` : 'Add your invoice details first (business name, address, tax number).'}
-              {!inv.mayEdit && ' The owner of the organization adds them.'}
-            </p>
-            {inv.mayEdit && (
-              <Button size="sm" variant="outline" onClick={() => { onOpenChange(false); navigate('/coach-profile', { state: { tab: 'organization' } }); }}>
-                Open invoice details
-              </Button>
-            )}
-          </div>
-        )}
-
-        {inv.status === 'ready' && (
-          <div className="space-y-5">
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-medium">To</h3>
-                <InvoiceLangSelect value={lang} onChange={setLangChoice} />
-              </div>
-              {field('name', 'Name')}
-              {field('street', 'Street')}
-              <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">
-                {field('postalCode', 'Postal code')}
-                {field('city', 'City')}
-                {field('country', 'Country')}
-              </div>
-              {missingRecipient.length > 0 && (
-                <p className="text-xs text-amber-700">An invoice needs the recipient's {missingRecipient.join(' and ')}.</p>
+          {inv.status === 'ready' && (!inv.saved || missingIssuer.length > 0) && (
+            <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-2">
+              <p>
+                {inv.saved ? `Your invoice details are missing: ${missingIssuer.join(', ')}.` : 'Add your invoice details first (business name, address, tax number).'}
+                {!inv.mayEdit && ' The owner of the organization adds them.'}
+              </p>
+              {inv.mayEdit && (
+                <Button size="sm" variant="outline" onClick={() => { onOpenChange(false); navigate('/coach-profile', { state: { tab: 'organization' } }); }}>
+                  Open invoice details
+                </Button>
               )}
-            </section>
+            </div>
+          )}
 
-            <section className="space-y-2">
-              <h3 className="text-sm font-medium">Services delivered</h3>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">From</Label>
-                  <Input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+          {inv.status === 'ready' && (
+            <div className="space-y-5">
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-medium">To</h3>
+                  <InvoiceLangSelect value={lang} onChange={setLangChoice} />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Until</Label>
-                  <Input type="date" value={until} min={from || undefined} onChange={e => setUntil(e.target.value)} />
+                {field('name', 'Name')}
+                {field('street', 'Street')}
+                <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">
+                  {field('postalCode', 'Postal code')}
+                  {field('city', 'City')}
+                  {field('country', 'Country')}
                 </div>
-              </div>
-              {!from && <p className="text-xs text-muted-foreground">Empty: delivered on the invoice date.</p>}
-            </section>
-
-            <section className="rounded-md border">
-              <div className="divide-y text-sm">
-                {doc.lines.map((l, i) => (
-                  <div key={i} className="flex gap-3 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <div>{l.description}</div>
-                      {l.detail && <div className="text-xs text-muted-foreground">{l.detail}</div>}
-                    </div>
-                    <div className="text-xs text-muted-foreground tabular-nums shrink-0 pt-0.5">
-                      {l.quantity !== 1 || l.unit ? `${String(l.quantity).replace('.', ',')} × ${formatMoney(l.unitPrice)}` : ''}
-                    </div>
-                    <div className="tabular-nums shrink-0 w-24 text-right">{formatMoney(l.total)}</div>
-                  </div>
-                ))}
-                {doc.discount && (
-                  <div className="flex gap-3 px-3 py-2 text-muted-foreground">
-                    <div className="flex-1">{doc.discount.label}</div>
-                    <div className="tabular-nums w-24 text-right">−{formatMoney(doc.discount.amount)}</div>
-                  </div>
+                {missingRecipient.length > 0 && (
+                  <p className="text-xs text-amber-700">An invoice needs the recipient's {missingRecipient.join(' and ')}.</p>
                 )}
-                <div className="flex gap-3 px-3 py-2 font-medium">
-                  <div className="flex-1">Total</div>
-                  <div className="tabular-nums w-24 text-right">{formatMoney(doc.total)}</div>
+              </section>
+
+              <section className="space-y-2">
+                <h3 className="text-sm font-medium">Services delivered</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">From</Label>
+                    <Input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Until</Label>
+                    <Input type="date" value={until} min={from || undefined} onChange={e => setUntil(e.target.value)} />
+                  </div>
                 </div>
-              </div>
-              <p className="px-3 pb-2 text-xs text-muted-foreground">
-                {doc.smallBusiness
-                  ? 'No VAT (small business, § 19 UStG)'
-                  : doc.taxes.filter(x => x.rate > 0).map(x => `incl. ${formatMoney(x.tax)} VAT (${x.rate} %)`).join(' · ') || 'VAT-free'}
-              </p>
-            </section>
+                {!from && <p className="text-xs text-muted-foreground">Empty: delivered on the invoice date.</p>}
+              </section>
 
-            {early && (
-              <p className="text-xs text-amber-700">
-                {doc.instalment ? `Instalment ${doc.instalment.index} of ${doc.instalment.count}` : 'This invoice'} is planned for {formatDate(liveInvoice.issueOn)}.
-                {' '}Issued now, it is still due on {formatDate(plusDays(today, doc.termDays))} — but it counts as written today.
-              </p>
-            )}
-            {inv.settings.testMode && (
-              <p className="text-xs rounded-md border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1.5">
-                Test mode: this gets a TEST number, says it isn't valid, and can be deleted later (Organization → Invoices).
-              </p>
-            )}
-            <p className="text-xs text-muted-foreground">
-              {inv.numberState && !inv.settings.testMode ? <>Number <span className="font-medium text-foreground">{inv.numberState.number}</span> · </> : null}
-              dated {formatDate(today)} · due {formatDate(plusDays(today, doc.termDays))}.
-              {' '}Once issued, an invoice can't be changed — only cancelled with a cancellation invoice.
-            </p>
-          </div>
-        )}
+              <section className="rounded-md border">
+                <div className="divide-y text-sm">
+                  {doc.lines.map((l, i) => (
+                    <div key={i} className="flex gap-3 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div>{l.description}</div>
+                        {l.detail && <div className="text-xs text-muted-foreground">{l.detail}</div>}
+                      </div>
+                      <div className="text-xs text-muted-foreground tabular-nums shrink-0 pt-0.5">
+                        {l.quantity !== 1 || l.unit ? `${String(l.quantity).replace('.', ',')} × ${formatMoney(l.unitPrice)}` : ''}
+                      </div>
+                      <div className="tabular-nums shrink-0 w-24 text-right">{formatMoney(l.total)}</div>
+                    </div>
+                  ))}
+                  {doc.discount && (
+                    <div className="flex gap-3 px-3 py-2 text-muted-foreground">
+                      <div className="flex-1">{doc.discount.label}</div>
+                      <div className="tabular-nums w-24 text-right">−{formatMoney(doc.discount.amount)}</div>
+                    </div>
+                  )}
+                  <div className="flex gap-3 px-3 py-2 font-medium">
+                    <div className="flex-1">Total</div>
+                    <div className="tabular-nums w-24 text-right">{formatMoney(doc.total)}</div>
+                  </div>
+                </div>
+                <p className="px-3 pb-2 text-xs text-muted-foreground">
+                  {doc.smallBusiness
+                    ? 'No VAT (small business, § 19 UStG)'
+                    : doc.taxes.filter(x => x.rate > 0).map(x => `incl. ${formatMoney(x.tax)} VAT (${x.rate} %)`).join(' · ') || 'VAT-free'}
+                </p>
+              </section>
 
-        <DialogFooter className="sm:justify-between gap-2">
+              {early && (
+                <p className="text-xs text-amber-700">
+                  {doc.instalment ? `Instalment ${doc.instalment.index} of ${doc.instalment.count}` : 'This invoice'} is planned for {formatDate(liveInvoice.issueOn)}.
+                  {' '}Issued now, it is still due on {formatDate(plusDays(today, doc.termDays))} — but it counts as written today.
+                </p>
+              )}
+              {inv.settings.testMode && (
+                <p className="text-xs rounded-md border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1.5">
+                  Test mode: this gets a TEST number, says it isn't valid, and can be deleted later (Organization → Invoices).
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {inv.numberState && !inv.settings.testMode ? <>Number <span className="font-medium text-foreground">{inv.numberState.number}</span> · </> : null}
+                dated {formatDate(today)} · due {formatDate(plusDays(today, doc.termDays))}.
+                {' '}Once issued, an invoice can't be changed — only cancelled with a cancellation invoice.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="shrink-0 border-t px-6 py-4 sm:justify-between gap-2">
           <Button variant="link" size="sm" className="px-0 text-muted-foreground" onClick={() => { onOpenChange(false); onManual(); }}>
             Invoiced elsewhere? Enter its number
           </Button>

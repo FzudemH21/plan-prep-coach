@@ -84,66 +84,67 @@ export function EstimateDialog({ open, onOpenChange, athlete, pkg }: {
 
   return (
     <Dialog open={open} onOpenChange={o => { if (!busy) onOpenChange(o); }}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="max-w-xl max-h-[90dvh] flex flex-col gap-0 p-0">
+        <DialogHeader className="shrink-0 px-6 pt-6 pb-3">
           <DialogTitle>Cost estimate</DialogTitle>
         </DialogHeader>
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 px-6 pt-1 pb-5">
+          {inv.status === 'loading' && <p className="text-sm text-muted-foreground py-4">Loading…</p>}
+          {inv.status === 'failed' && <p className="text-sm text-destructive py-4">The invoice details could not be loaded. Try again in a moment.</p>}
+          {inv.status === 'missing-sql' && (
+            <p className="text-sm text-muted-foreground py-4">Cost estimates use the invoice details — they need the SQL <span className="font-mono">{INVOICE_SQL}</span>.</p>
+          )}
+          {inv.status === 'ready' && !issuerOk && (
+            <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-2">
+              <p>Add your business name and address first (Organization → Invoices).</p>
+              {inv.mayEdit && (
+                <Button size="sm" variant="outline" onClick={() => { onOpenChange(false); navigate('/coach-profile', { state: { tab: 'organization' } }); }}>
+                  Open invoice details
+                </Button>
+              )}
+            </div>
+          )}
 
-        {inv.status === 'loading' && <p className="text-sm text-muted-foreground py-4">Loading…</p>}
-        {inv.status === 'failed' && <p className="text-sm text-destructive py-4">The invoice details could not be loaded. Try again in a moment.</p>}
-        {inv.status === 'missing-sql' && (
-          <p className="text-sm text-muted-foreground py-4">Cost estimates use the invoice details — they need the SQL <span className="font-mono">{INVOICE_SQL}</span>.</p>
-        )}
-        {inv.status === 'ready' && !issuerOk && (
-          <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-2">
-            <p>Add your business name and address first (Organization → Invoices).</p>
-            {inv.mayEdit && (
-              <Button size="sm" variant="outline" onClick={() => { onOpenChange(false); navigate('/coach-profile', { state: { tab: 'organization' } }); }}>
-                Open invoice details
-              </Button>
-            )}
-          </div>
-        )}
+          {inv.status === 'ready' && (
+            <div className="space-y-5">
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-medium">To</h3>
+                  <InvoiceLangSelect value={lang} onChange={setLangChoice} />
+                </div>
+                {field('name', 'Name')}
+                {field('street', 'Street')}
+                <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">
+                  {field('postalCode', 'Postal code')}
+                  {field('city', 'City')}
+                  {field('country', 'Country')}
+                </div>
+                {missingRecipient.includes('address') && <p className="text-xs text-muted-foreground">No address — it is left out.</p>}
+              </section>
 
-        {inv.status === 'ready' && (
-          <div className="space-y-5">
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-medium">To</h3>
-                <InvoiceLangSelect value={lang} onChange={setLangChoice} />
-              </div>
-              {field('name', 'Name')}
-              {field('street', 'Street')}
-              <div className="grid grid-cols-[7rem_1fr_1fr] gap-2">
-                {field('postalCode', 'Postal code')}
-                {field('city', 'City')}
-                {field('country', 'Country')}
-              </div>
-              {missingRecipient.includes('address') && <p className="text-xs text-muted-foreground">No address — it is left out.</p>}
-            </section>
+              <section className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Valid until</Label>
+                  <Input type="date" value={validUntil} min={today} onChange={e => setValidUntil(e.target.value)} />
+                </div>
+              </section>
 
-            <section className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label className="text-xs">Valid until</Label>
-                <Input type="date" value={validUntil} min={today} onChange={e => setValidUntil(e.target.value)} />
-              </div>
-            </section>
+              <section className="space-y-1">
+                <Label className="text-xs">Note (optional)</Label>
+                <Textarea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. what the sessions include" />
+              </section>
 
-            <section className="space-y-1">
-              <Label className="text-xs">Note (optional)</Label>
-              <Textarea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. what the sessions include" />
-            </section>
+              <p className="text-sm">
+                {doc.lines.length} {doc.lines.length === 1 ? 'service' : 'services'}
+                {doc.discount ? `, ${doc.discount.label}` : ''} · total <span className="font-medium">{formatMoney(doc.total)}</span>
+                {doc.schedule ? ` in ${doc.schedule.length} instalments` : ''}
+                {validUntil ? ` · valid until ${formatDate(validUntil)}` : ''}
+              </p>
+            </div>
+          )}
+        </div>
 
-            <p className="text-sm">
-              {doc.lines.length} {doc.lines.length === 1 ? 'service' : 'services'}
-              {doc.discount ? `, ${doc.discount.label}` : ''} · total <span className="font-medium">{formatMoney(doc.total)}</span>
-              {doc.schedule ? ` in ${doc.schedule.length} instalments` : ''}
-              {validUntil ? ` · valid until ${formatDate(validUntil)}` : ''}
-            </p>
-          </div>
-        )}
-
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t px-6 py-4">
           <Button onClick={make} disabled={!canMake}>{busy ? 'Making PDF…' : 'Download PDF'}</Button>
         </DialogFooter>
       </DialogContent>
