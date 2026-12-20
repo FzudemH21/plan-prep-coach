@@ -109,6 +109,30 @@ const readExtraSessionState = (): Record<string, string> => {
   return state;
 };
 
+/**
+ * The program whose working copy this page holds — loaded here (loadProgramIntoSession) or created
+ * here (first save). Page memory, like the working copy itself.
+ *
+ * The extra wizard state (methods on the days, exercise selection, per-session details …) is saved
+ * as the page has it. A page that has a program open but never loaded it (an empty planner, another
+ * tab switched programs) has none of it — saving that emptied a program's methods on the days on
+ * 2026-12-20. Such a page now keeps the stored extra state instead.
+ */
+let sessionProgramId: string | null = null;
+
+/** The extra state to store for a program: this page's, if it holds the program — otherwise the stored one */
+function extraStateToSave(programId: string | null, stored: TrainingProgram | undefined, snapshot: Record<string, string>): Record<string, string> {
+  const before = stored?.extraSessionState ?? null;
+  if (!programId || !before) return snapshot;
+  if (sessionProgramId !== programId) return before;
+  // A main key this page doesn't have at all was never loaded into it (clearing writes an empty value)
+  const kept: Record<string, string> = {};
+  EXTRA_SESSION_KEYS.forEach(key => {
+    if (snapshot[key] === undefined && before[key] !== undefined) kept[key] = before[key];
+  });
+  return { ...kept, ...snapshot };
+}
+
 const removeSessionKeys = () => {
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -363,7 +387,9 @@ export function useTrainingPrograms() {
     if (!activeId || activeId === exceptId) return;
     const active = data.programs.find(p => p.id === activeId);
     if (!active) return;
-    const snapshot = readExtraSessionState();
+    // This page never loaded it: its (empty) state would replace the program's
+    if (sessionProgramId !== activeId) return;
+    const snapshot = extraStateToSave(activeId, active, readExtraSessionState());
     if (JSON.stringify(active.extraSessionState ?? {}) === JSON.stringify(snapshot)) return;
     saveProgram({ id: activeId, extraSessionState: snapshot }).catch(() => {});
   }, [data.programs, saveProgram]);
@@ -438,6 +464,7 @@ export function useTrainingPrograms() {
 
     localStorage.setItem('activeProgramId', id);
     bindTabToProgram(id);
+    sessionProgramId = id;
 
     // Restore this program's AI conversation so initChatsFromLocalStorage() picks it up.
     // Global chats (Parameter Database, Toolbox, …) stay as they are — older programs also
@@ -529,9 +556,18 @@ export function useTrainingPrograms() {
     };
 
     // A part missing in this browser (couldn't be kept — storage full) never replaces the stored one
+    let storedBefore = false;
     if (activeProgramId) {
       const stored = getProgramStoreState().programs.find(p => p.id === activeProgramId);
       if (stored) {
+        storedBefore = true;
+        if (!(overrideData && 'extraSessionState' in overrideData)) {
+          const extra = extraStateToSave(activeProgramId, stored, programData.extraSessionState ?? {});
+          if (extra !== programData.extraSessionState && sessionProgramId !== activeProgramId) {
+            console.warn('[programs] this page has not loaded the program — its methods on the days, exercise selection and session details are kept as stored');
+          }
+          programData.extraSessionState = extra;
+        }
         const kept = PLAN_KEYS.filter(key => programData[key] == null && stored[key] != null && !(overrideData && key in overrideData));
         kept.forEach(key => { delete programData[key]; });
         if (kept.length > 0) console.warn(`[programs] not in this browser, the stored version is kept: ${kept.join(', ')}`);
@@ -548,6 +584,8 @@ export function useTrainingPrograms() {
     const saved = await saveProgram(programData);
     localStorage.setItem('activeProgramId', saved.id);
     bindTabToProgram(saved.id);
+    // Created here: this page's state is the program's
+    if (!storedBefore) sessionProgramId = saved.id;
     return saved;
   }, [collectSessionData, saveProgram]);
 
@@ -555,6 +593,7 @@ export function useTrainingPrograms() {
   const clearSession = useCallback(() => {
     flushExtraStateToActiveProgram();
     removeExtraSessionKeys();
+    sessionProgramId = null;
 
     const staticKeys = [
       'macrocycleData', 'mesocycleData', 'trainingDays', 'exerciseDistribution',
