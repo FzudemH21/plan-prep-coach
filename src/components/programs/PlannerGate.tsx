@@ -16,7 +16,8 @@
  * The same guard (ReadOnlyGuard) keeps an athlete's calendar view-only while another coach edits it.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Copy, Eye, Hand, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Copy, Eye, Hand, Loader2, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { usePlannerProgram } from '@/hooks/useProgramAccess';
@@ -188,10 +189,11 @@ function ReadOnlyBanner({ programId, message, children }: { programId: string; m
 export function PlannerGate({ children }: { children: ReactNode }) {
   // After a reload: the open program is loaded from Supabase first (its working copy is kept in
   // memory only — lib/wizardKeys)
-  const restored = useWizardSessionRestore();
+  const restoreState = useWizardSessionRestore();
+  const navigate = useNavigate();
   const { mayChange, programId, authorId, name } = usePlannerProgram();
   const { coaches, enabled: severalCoaches, isOwner, myId } = useOrgCoaches();
-  const { loadProgramIntoSession } = useTrainingPrograms();
+  const { loadProgramIntoSession, clearSession } = useTrainingPrograms();
   const [reloading, setReloading] = useState(false);
 
   // The newest stored version into the planner, then a fresh page (the pages keep what they loaded)
@@ -207,7 +209,23 @@ export function PlannerGate({ children }: { children: ReactNode }) {
   // Edit lock: only where several coaches could change the same program
   const lock = useProgramLock(programId, severalCoaches && mayChange && !!programId, () => { void loadLatest(); });
 
-  if (!restored) {
+  if (restoreState === 'failed') {
+    // Never an empty planner in place of the program: it could be taken for the program
+    return (
+      <div className="mx-auto max-w-md py-24 text-center space-y-4">
+        <AlertTriangle className="mx-auto h-6 w-6 text-amber-500" />
+        <div className="space-y-1">
+          <p className="font-medium">The program couldn't be loaded</p>
+          <p className="text-sm text-muted-foreground">Nothing was changed. Check the connection and try again.</p>
+        </div>
+        <div className="flex justify-center gap-2">
+          <Button variant="outline" onClick={() => { clearSession(); navigate('/templates/programs'); }}>Training Programs</Button>
+          <Button onClick={() => window.location.reload()}><RefreshCw className="h-4 w-4 mr-1.5" />Try again</Button>
+        </div>
+      </div>
+    );
+  }
+  if (restoreState === 'loading') {
     return (
       <div className="flex items-center justify-center gap-2 py-24 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />

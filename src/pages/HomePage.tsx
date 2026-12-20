@@ -35,6 +35,7 @@ import { endsWithoutFollowing, formatDate, formatMoney, invoiceStatus, livePacka
 import { useWizardData } from "@/contexts/WizardDataContext";
 import { useAIChatContext } from "@/contexts/AIChatContext";
 import { GettingStartedCard } from "@/components/onboarding/GettingStartedCard";
+import { toast } from "@/hooks/use-toast";
 
 /** Athlete notifications shown here before "… more in the notifications" */
 const MAX_NOTIFICATIONS = 6;
@@ -231,7 +232,11 @@ export default function HomePage() {
   // ── Programs ──────────────────────────────────────────────────────────────
   const recentPrograms = getRecentPrograms(3);
   const openProgram = (programId: string) => {
-    loadProgramIntoSession(programId);
+    // Not loaded yet (the list is still loading): the planner would open without it
+    if (!loadProgramIntoSession(programId)) {
+      toast({ title: 'Programs are still loading', description: 'Try again in a moment.' });
+      return;
+    }
     loadWizardSession();
     aiChat?.initChatsFromLocalStorage();
     navigate("/macrocycle");

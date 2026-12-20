@@ -144,7 +144,11 @@ export default function TrainingProgramsPage() {
   };
 
   const handleEditProgram = (program: TrainingProgram) => {
-    loadProgramIntoSession(program.id);
+    // Not loaded yet: the planner would open without it
+    if (!loadProgramIntoSession(program.id)) {
+      toast({ title: 'Programs are still loading', description: 'Try again in a moment.' });
+      return;
+    }
     loadWizardSession();
     aiChat?.initChatsFromLocalStorage();
     navigate('/macrocycle');

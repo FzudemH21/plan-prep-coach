@@ -570,6 +570,13 @@ export function useTrainingPrograms() {
       warnIncomplete();
       throw new ProgramIncompleteError();
     }
+    // A program is marked open, but this page never loaded it (e.g. the program list failed to load
+    // and the planner opened empty): whatever it has would be written into the real program
+    if (activeProgramId && sessionProgramId !== activeProgramId
+        && getProgramStoreState().programs.some(p => p.id === activeProgramId)) {
+      console.error('[programs] save refused — this page has not loaded the open program');
+      throw new ProgramIncompleteError();
+    }
     const sessionData = collectSessionData();
 
     const programData: Partial<TrainingProgram> & { id?: string } = {
