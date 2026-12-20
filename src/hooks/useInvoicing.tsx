@@ -193,24 +193,38 @@ export function useIssuedInvoices() {
   return { rows, status, reload: load };
 }
 
-/** Downloads the PDF of an issued invoice (renderer and layout loaded on demand) */
-export async function downloadInvoicePdf(doc: InvoiceDocument, branding?: CoachBranding): Promise<void> {
+/** The PDF of an invoice / cancellation / cost estimate (renderer and layout loaded on demand) */
+export async function renderInvoicePdf(doc: InvoiceDocument, branding?: CoachBranding): Promise<Blob> {
   const [{ pdf }, { InvoicePDF }] = await Promise.all([
     import('@react-pdf/renderer'),
     import('@/components/pdf/InvoicePDF'),
   ]);
-  const blob = await pdf(<InvoicePDF doc={doc} branding={branding} />).toBlob();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
+  return pdf(<InvoicePDF doc={doc} branding={branding} />).toBlob();
+}
+
+/** e.g. Rechnung_RE-2026-0001_Erika_Mustermann.pdf */
+export function invoiceFileName(doc: InvoiceDocument): string {
   const who = doc.recipient.name.replace(/[^a-z0-9äöüß]+/gi, '_').replace(/^_|_$/g, '');
-  link.href = url;
   const words = doc.lang === 'en'
     ? { invoice: 'Invoice', cancellation: 'Cancellation', estimate: 'Cost_estimate' }
     : { invoice: 'Rechnung', cancellation: 'Storno', estimate: 'Kostenvoranschlag' };
   const ref = doc.kind === 'estimate' ? doc.issuedOn ?? '' : doc.number ?? '';
-  link.download = `${words[doc.kind]}_${ref}${who ? `_${who}` : ''}.pdf`;
+  return `${words[doc.kind]}_${ref}${who ? `_${who}` : ''}.pdf`;
+}
+
+/** Hands a file to the browser's download */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Downloads the PDF of an issued invoice */
+export async function downloadInvoicePdf(doc: InvoiceDocument, branding?: CoachBranding): Promise<void> {
+  saveBlob(await renderInvoicePdf(doc, branding), invoiceFileName(doc));
 }

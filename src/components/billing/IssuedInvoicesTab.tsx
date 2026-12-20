@@ -1,11 +1,12 @@
 /**
  * Billing → Invoices: every invoice and cancellation written in the app (hooks/useIssuedInvoices) —
  * filter by text (number, recipient, athlete, package), date, amount and status, download each PDF,
- * export the list as CSV for the tax advisor (test invoices are never exported).
+ * sort by any column header, export the list as CSV for the tax advisor (test invoices are never exported)
+ * or download every listed PDF as one ZIP, in a folder per month (with the CSV).
  * Status comes from the package invoice (paid / due date) and from the cancellations.
  */
 import { useMemo, useState } from 'react';
-import { Download, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FileArchive, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,7 +16,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { InvoicePdfButton } from '@/components/billing/InvoiceActions';
-import { INVOICE_SQL, useIssuedInvoices, type IssuedInvoiceRow } from '@/hooks/useInvoicing';
+import { useToast } from '@/hooks/use-toast';
+import { useOrgBranding } from '@/hooks/useOrgBranding';
+import {
+  INVOICE_SQL, fetchIssuedDocument, invoiceFileName, renderInvoicePdf, saveBlob, useIssuedInvoices, type IssuedInvoiceRow,
+} from '@/hooks/useInvoicing';
 import { getAthleteDisplayName, type Athlete } from '@/types/athlete';
 import { formatDate, formatMoney, parseMoney, todayStr, type BillingData, type PackageInvoice } from '@/utils/billing';
 
@@ -43,6 +48,23 @@ interface Entry {
   related?: string;
 }
 
+type SortKey = 'number' | 'date' | 'recipient' | 'package' | 'amount' | 'status';
+const STATUS_ORDER: Record<RowStatus, number> = { overdue: 0, open: 1, paid: 2, cancelled: 3, cancellation: 4 };
+const byText = (a: string, b: string) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' });
+const COMPARE: Record<SortKey, (a: Entry, b: Entry) => number> = {
+  number: (a, b) => byText(a.row.number, b.row.number),
+  date: (a, b) => a.row.issuedOn.localeCompare(b.row.issuedOn) || byText(a.row.number, b.row.number),
+  recipient: (a, b) => byText(a.recipient, b.recipient),
+  package: (a, b) => byText(a.pkgTitle, b.pkgTitle),
+  amount: (a, b) => a.row.total - b.row.total,
+  status: (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status],
+};
+const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
+  { key: 'number', label: 'Number' }, { key: 'date', label: 'Date' }, { key: 'recipient', label: 'Recipient' },
+  { key: 'package', label: 'Package' }, { key: 'amount', label: 'Amount', right: true }, { key: 'status', label: 'Status' },
+];
+const GRID = 'grid grid-cols-[8.5rem_6rem_minmax(0,1.4fr)_minmax(0,1fr)_7rem_6.5rem_2rem] gap-3 px-3';
+
 const csvMoney = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 const csvCell = (v: string) => (/[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
@@ -55,6 +77,11 @@ export function IssuedInvoicesTab({ data, athletes }: { data: BillingData; athle
   const [maxAmount, setMaxAmount] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | RowStatus>('all');
   const [withTests, setWithTests] = useState(true);
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true });
+  /** ZIP being built: how many PDFs are done */
+  const [zipping, setZipping] = useState<{ done: number; total: number } | null>(null);
+  const { branding } = useOrgBranding();
+  const { toast } = useToast();
   const today = todayStr();
 
   const entries = useMemo((): Entry[] => {
@@ -97,7 +124,7 @@ export function IssuedInvoicesTab({ data, athletes }: { data: BillingData; athle
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter(e => {
+    const list = entries.filter(e => {
       if (!withTests && e.row.test) return false;
       if (statusFilter !== 'all' && e.status !== statusFilter) return false;
       if (from && e.row.issuedOn < from) return false;
@@ -108,12 +135,18 @@ export function IssuedInvoicesTab({ data, athletes }: { data: BillingData; athle
       if (q && ![e.row.number, e.recipient, e.athlete, e.pkgTitle].some(x => x.toLowerCase().includes(q))) return false;
       return true;
     });
-  }, [entries, query, from, until, min, max, statusFilter, withTests]);
+    const cmp = COMPARE[sort.key];
+    // Ties: newest first
+    return list.sort((a, b) => (sort.desc ? -cmp(a, b) : cmp(a, b)) || -COMPARE.date(a, b));
+  }, [entries, query, from, until, min, max, statusFilter, withTests, sort]);
+
+  const sortBy = (key: SortKey) =>
+    setSort(prev => (prev.key === key ? { key, desc: !prev.desc } : { key, desc: key === 'date' || key === 'amount' }));
 
   const real = shown.filter(e => !e.row.test);
   const sum = real.reduce((s, e) => s + e.row.total, 0);
 
-  const exportCsv = () => {
+  const csvText = () => {
     const head = ['Number', 'Date', 'Type', 'Recipient', 'Athlete', 'Package', 'Net', 'VAT', 'Gross', 'Due', 'Paid on', 'Status', 'Cancels / cancelled by'];
     const lines = real.map(e => {
       const doc = e.row.document;
@@ -128,15 +161,37 @@ export function IssuedInvoicesTab({ data, athletes }: { data: BillingData; athle
       ].map(v => csvCell(String(v))).join(';');
     });
     // BOM: Excel opens umlauts correctly
-    const blob = new Blob(['﻿' + [head.join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Invoices_${from || 'all'}_${until || today}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    return '﻿' + [head.join(';'), ...lines].join('\r\n');
+  };
+  const baseName = `Invoices_${from || 'all'}_${until || today}`;
+
+  const exportCsv = () => saveBlob(new Blob([csvText()], { type: 'text/csv;charset=utf-8' }), `${baseName}.csv`);
+
+  /** Every listed PDF in one ZIP: a folder per month (2026-12/…), the CSV next to them */
+  const downloadZip = async () => {
+    const list = [...shown].sort((a, b) => COMPARE.date(a, b));
+    setZipping({ done: 0, total: list.length });
+    try {
+      const { zipSync, strToU8 } = await import('fflate');
+      const files: Record<string, Uint8Array> = {};
+      for (const [n, e] of list.entries()) {
+        const doc = e.row.document ?? await fetchIssuedDocument(e.row.id);
+        const blob = await renderInvoicePdf(doc, branding);
+        const folder = `${e.row.test ? 'Test/' : ''}${e.row.issuedOn.slice(0, 7)}`;
+        let path = `${folder}/${invoiceFileName(doc)}`;
+        if (files[path]) path = path.replace(/\.pdf$/, `_${e.row.id.slice(0, 6)}.pdf`);
+        files[path] = new Uint8Array(await blob.arrayBuffer());
+        setZipping({ done: n + 1, total: list.length });
+      }
+      if (real.length > 0) files[`${baseName}.csv`] = strToU8(csvText());
+      // PDFs are compressed already
+      const zip = zipSync(files, { level: 0 });
+      saveBlob(new Blob([zip], { type: 'application/zip' }), `${baseName}.zip`);
+    } catch (err) {
+      toast({ title: 'The ZIP could not be created', description: err instanceof Error ? err.message : undefined, variant: 'destructive' });
+    } finally {
+      setZipping(null);
+    }
   };
 
   if (status === 'loading') return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -191,9 +246,15 @@ export function IssuedInvoicesTab({ data, athletes }: { data: BillingData; athle
                 Show test invoices
               </label>
             ) : <span />}
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={real.length === 0}>
-              <Download className="h-4 w-4 mr-1.5" />Export CSV
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={exportCsv} disabled={real.length === 0}>
+                <Download className="h-4 w-4 mr-1.5" />Export CSV
+              </Button>
+              <Button variant="outline" size="sm" onClick={downloadZip} disabled={shown.length === 0 || !!zipping}>
+                <FileArchive className="h-4 w-4 mr-1.5" />
+                {zipping ? `Preparing ${zipping.done}/${zipping.total}…` : `Download PDFs (${shown.length})`}
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -206,12 +267,27 @@ export function IssuedInvoicesTab({ data, athletes }: { data: BillingData; athle
             </p>
           ) : (
             <div className="divide-y">
-              <div className="grid grid-cols-[8.5rem_6rem_minmax(0,1.4fr)_minmax(0,1fr)_7rem_6.5rem_2rem] gap-3 px-3 py-2 text-xs text-muted-foreground">
-                <span>Number</span><span>Date</span><span>Recipient</span><span>Package</span>
-                <span className="text-right">Amount</span><span>Status</span><span />
+              <div className={cn(GRID, 'py-2 text-xs text-muted-foreground')}>
+                {COLUMNS.map(c => {
+                  const active = sort.key === c.key;
+                  const Arrow = sort.desc ? ArrowDown : ArrowUp;
+                  return (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() => sortBy(c.key)}
+                      className={cn('flex items-center gap-1 hover:text-foreground', c.right && 'justify-end', active && 'text-foreground font-medium')}
+                      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}
+                    >
+                      {c.label}
+                      {active && <Arrow className="h-3 w-3" />}
+                    </button>
+                  );
+                })}
+                <span />
               </div>
               {shown.map(e => (
-                <div key={e.row.id} className="grid grid-cols-[8.5rem_6rem_minmax(0,1.4fr)_minmax(0,1fr)_7rem_6.5rem_2rem] gap-3 px-3 py-2 items-center text-sm">
+                <div key={e.row.id} className={cn(GRID, 'py-2 items-center text-sm')}>
                   <div className="min-w-0">
                     <div className="font-medium tabular-nums truncate">{e.row.number}</div>
                     {e.row.test && <Badge variant="outline" className="h-4 px-1 text-[10px] border-amber-400 text-amber-700">Test</Badge>}
