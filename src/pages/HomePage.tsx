@@ -1,8 +1,8 @@
 /**
  * The desktop start page — "Today": what needs the coach (unread messages, athlete comments and
  * flagged check-ins, invoices to send / overdue, packages ending without a following one), today's
- * appointments and per athlete today's check-in (wellness, pain, illness, the coach's own check-in
- * questions — only what is enabled for them) and sessions (✓ when done), the programs worked on last
+ * appointments and per athlete today's sessions (✓ when done) next to today's check-in (wellness, pain,
+ * illness, the coach's own check-in questions — only what is enabled for them), the programs worked on last
  * and the athletes (search, opens the profile). The menu itself stays in the sidebar.
  */
 import { useMemo, useState, type ReactNode } from "react";
@@ -11,8 +11,8 @@ import { useTranslation } from "react-i18next";
 import { format, formatDistanceToNow, parseISO } from "date-fns";
 import { de as deLocale } from "date-fns/locale";
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, ClipboardList, Dumbbell, FileText, Loader2,
-  MessageCircle, MessageSquare, Plus, Receipt, Search, Thermometer, TimerOff, Zap,
+  AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, ClipboardList, FileText, Loader2,
+  MessageCircle, MessageSquare, Plus, Receipt, Search, TimerOff,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +35,7 @@ import { endsWithoutFollowing, formatDate, formatMoney, invoiceStatus, livePacka
 import { useWizardData } from "@/contexts/WizardDataContext";
 import { useAIChatContext } from "@/contexts/AIChatContext";
 import { GettingStartedCard } from "@/components/onboarding/GettingStartedCard";
+import { TodayAthletes } from "@/components/home/TodayAthletes";
 import { toast } from "@/hooks/use-toast";
 
 /** Athlete notifications shown here before "… more in the notifications" */
@@ -70,19 +71,6 @@ function Row({ icon, tone = "muted", title, meta, onClick }: {
       {onClick && <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
     </button>
   );
-}
-
-const CHIP_TONES = {
-  muted: "bg-muted text-muted-foreground",
-  green: "bg-green-100 text-green-800",
-  amber: "bg-amber-100 text-amber-800",
-  red: "bg-red-100 text-red-700",
-  orange: "bg-orange-100 text-orange-800",
-  purple: "bg-purple-100 text-purple-800",
-} as const;
-
-function Chip({ tone = "muted", children }: { tone?: keyof typeof CHIP_TONES; children: ReactNode }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap [&>svg]:h-3 [&>svg]:w-3", CHIP_TONES[tone])}>{children}</span>;
 }
 
 /** Initials for the athlete avatar */
@@ -204,9 +192,20 @@ export default function HomePage() {
     });
   const athletesToday = summaries
     .filter(s => s.wellnessDate === today || (s.daySchedule?.sessions.length ?? 0) > 0)
-    .sort((a, b) => urgency(a) - urgency(b) || a.athleteName.localeCompare(b.athleteName));
+    .sort((a, b) => urgency(a) - urgency(b) || a.athleteName.localeCompare(b.athleteName))
+    .map(s => {
+      const checkedIn = s.wellnessDate === today;
+      return {
+        summary: s,
+        initials: initialsOf(s.athleteName),
+        checkedIn,
+        checkinEnabled: checkinEnabled(s.connectionId),
+        answers: checkedIn ? ownAnswersToday(s) : [],
+      };
+    });
+  // Without a line of their own (those say it there): no session and no check-in today
   const notCheckedIn = summaries
-    .filter(s => s.wellnessDate !== today && checkinEnabled(s.connectionId))
+    .filter(s => s.wellnessDate !== today && checkinEnabled(s.connectionId) && !athletesToday.some(a => a.summary.connectionId === s.connectionId))
     .map(s => s.athleteName)
     .sort((a, b) => a.localeCompare(b));
   // Sessions logged today for another day (catching up) — today's own sessions show with the athlete
@@ -347,43 +346,12 @@ export default function HomePage() {
               onClick={() => navigate("/athletes", { state: { openAthleteId: a.athleteId, defaultTab: "calendar", defaultCalendarDate: a.date } })}
             />
           ))}
-          {athletesToday.map(s => {
-            const checkedIn = s.wellnessDate === today;
-            const answers = checkedIn ? ownAnswersToday(s) : [];
-            return (
-              <button
-                key={s.connectionId}
-                type="button"
-                onClick={() => navigate("/athletes", { state: { openAthleteId: s.athleteLocalId, defaultTab: checkedIn ? "monitoring" : "calendar", ...(checkedIn ? {} : { defaultCalendarDate: today }) } })}
-                className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-accent/60 transition-colors"
-              >
-                <span className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0 text-xs font-medium">{initialsOf(s.athleteName)}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-medium truncate">{s.athleteName}</span>
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    {checkedIn && (s.wellnessComposite !== null
-                      ? <Chip tone={s.wellnessStatus === "good" ? "green" : s.wellnessStatus === "moderate" ? "amber" : "red"}>{t("home.todaySection.wellness", { value: s.wellnessComposite.toFixed(1) })}</Chip>
-                      : <Chip><CheckCircle2 />{t("home.todaySection.checkedIn")}</Chip>)}
-                    {checkedIn && s.hasIllnessFlag && (
-                      <Chip tone="purple"><Thermometer />{t("home.todaySection.ill")}{s.illnessNrs !== null ? ` ${s.illnessNrs}/10` : ""}</Chip>
-                    )}
-                    {checkedIn && s.hasPainFlag && s.painAreas.length === 0 && <Chip tone="orange"><Zap />{t("home.todaySection.pain")}</Chip>}
-                    {checkedIn && s.painAreas.slice(0, 3).map((area, n) => (
-                      <Chip key={n} tone="orange"><Zap />{area.label} {area.severity}/10</Chip>
-                    ))}
-                    {checkedIn && s.painAreas.length > 3 && <Chip tone="orange">+{s.painAreas.length - 3}</Chip>}
-                    {answers.map(a => <Chip key={a.key}>{a.text}</Chip>)}
-                    {(s.daySchedule?.sessions ?? []).map((session, n) => (
-                      <Chip key={`s${n}`} tone={session.done ? "green" : "muted"}>
-                        {session.done ? <CheckCircle2 /> : <Dumbbell />}{session.name}
-                      </Chip>
-                    ))}
-                  </span>
-                </span>
-                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 mt-2" />
-              </button>
-            );
-          })}
+          <TodayAthletes
+            athletes={athletesToday}
+            onOpenAthlete={id => navigate("/athletes", { state: { openAthleteId: id } })}
+            onOpenSessions={id => navigate("/athletes", { state: { openAthleteId: id, defaultTab: "calendar", defaultCalendarDate: today } })}
+            onOpenCheckin={id => navigate("/athletes", { state: { openAthleteId: id, defaultTab: "monitoring" } })}
+          />
           {loggedOtherDay.map(item => (
             <Row
               key={item.id}

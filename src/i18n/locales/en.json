@@ -64,7 +64,12 @@
       "ill": "Ill",
       "pain": "Pain",
       "forDay": "for {{date}}",
-      "notCheckedIn": "No check-in yet: {{names}}"
+      "notCheckedIn": "No check-in yet: {{names}}",
+      "athlete": "Athlete",
+      "sessions": "Sessions",
+      "checkin": "Check-in",
+      "noSession": "No session",
+      "noCheckinYet": "No check-in yet"
     },
     "continue": {
       "title": "Continue working",
