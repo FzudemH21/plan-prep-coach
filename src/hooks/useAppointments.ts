@@ -22,6 +22,13 @@ interface State {
 let state: State = { ownerId: null, list: [], loaded: false, available: true };
 const listeners = new Set<() => void>();
 let loading: Promise<void> | null = null;
+/** Which account's list is being loaded */
+let loadingOwner: string | null = null;
+/** Changes made here: how many were started or finished, and how many are being saved right now */
+let changes = 0;
+let writing = 0;
+/** A reload was dropped because of a change being saved — done again once it is saved */
+let reloadAfterWrite = false;
 
 function set(next: Partial<State>) {
   state = { ...state, ...next };
@@ -35,6 +42,7 @@ const missingTable = (err: { code?: string; message?: string }) =>
   err.code === '42P01' || err.code === 'PGRST205' || (/appointments/.test(err.message ?? '') && /exist|find/.test(err.message ?? ''));
 
 async function load(ownerId: string): Promise<void> {
+  const startedAt = changes;
   const { data, error } = await supabase
     .from('appointments')
     .select('*')
@@ -42,6 +50,10 @@ async function load(ownerId: string): Promise<void> {
     .is('deleted_at', null)
     .order('date', { ascending: true });
   if (state.ownerId !== ownerId) return; // logged out / switched meanwhile
+  // Changed here while this was loading: the answer may be from before the change — a deleted
+  // appointment would come back, a new one disappear. Loaded again instead.
+  if (writing > 0) { reloadAfterWrite = true; return; }
+  if (changes !== startedAt) return load(ownerId);
   if (error) {
     if (missingTable(error)) set({ list: [], loaded: true, available: false });
     else { console.error('[useAppointments] load error', error); set({ loaded: true }); }
@@ -53,8 +65,27 @@ async function load(ownerId: string): Promise<void> {
 
 function ensure(ownerId: string, force = false) {
   if (state.ownerId !== ownerId) { set({ ownerId, list: [], loaded: false, available: true }); force = true; }
-  if (!force && (state.loaded || loading)) return;
-  loading = load(ownerId).finally(() => { loading = null; });
+  if (!force && state.loaded) return;
+  if (loading && loadingOwner === ownerId) return; // already on its way
+  loadingOwner = ownerId;
+  const run = load(ownerId).finally(() => { if (loading === run) loading = null; });
+  loading = run;
+}
+
+/** Runs a change's save; reloads that overlap with it are not taken over (see load) */
+async function tracked<T>(save: () => Promise<T>): Promise<T> {
+  changes += 1; writing += 1;
+  try {
+    return await save();
+  } finally {
+    changes += 1; writing -= 1;
+    if (writing === 0 && reloadAfterWrite) {
+      reloadAfterWrite = false;
+      const owner = state.ownerId;
+      // After the running load has ended (it was the one dropped)
+      if (owner) void Promise.resolve(loading).then(() => { if (state.ownerId === owner) ensure(owner, true); });
+    }
+  }
 }
 
 /** Replaces one appointment in the list (or adds it) */
@@ -74,7 +105,7 @@ export function useAppointments(athleteId?: string) {
   const appointments = athleteId ? current.list.filter(a => a.athleteId === athleteId) : current.list;
 
   /** Adds or changes an appointment (shown at once; put back when saving fails) */
-  const saveAppointment = useCallback(async (a: Appointment): Promise<void> => {
+  const saveAppointment = useCallback((a: Appointment): Promise<void> => tracked(async () => {
     if (!ownerId) throw new Error('Not signed in');
     const before = state.list.find(x => x.id === a.id);
     put(a);
@@ -103,7 +134,7 @@ export function useAppointments(athleteId?: string) {
         ? 'Discounts on appointments need the SQL 20261218_appointment_discount.sql'
         : missingTable(error) ? 'Appointments are not set up yet (SQL)' : error.message);
     }
-  }, [ownerId]);
+  }), [ownerId]);
 
   /** Several at once (moving a session's appointments along) */
   const saveAppointments = useCallback(async (list: Appointment[]): Promise<void> => {
@@ -111,14 +142,14 @@ export function useAppointments(athleteId?: string) {
   }, [saveAppointment]);
 
   /** Marked as deleted (kept in the table) */
-  const deleteAppointment = useCallback(async (id: string): Promise<void> => {
+  const deleteAppointment = useCallback((id: string): Promise<void> => tracked(async () => {
     const before = state.list.find(x => x.id === id);
     if (!before) return;
     set({ list: state.list.filter(x => x.id !== id) });
     const { error } = await supabase.from('appointments')
       .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
     if (error) { put(before); throw new Error(error.message); }
-  }, []);
+  }), []);
 
   return {
     appointments,
