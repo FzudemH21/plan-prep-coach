@@ -18,7 +18,9 @@ export interface OutcomeLine {
 }
 
 export interface OutcomeLines {
-  /** Name of the measure shown, when the parameter has several */
+  /** The measure shown (unset = the main one) */
+  measureId?: string;
+  /** Its name, when the parameter has several */
   measureName?: string;
   unit: string;
   lines: OutcomeLine[];
@@ -38,6 +40,7 @@ export function outcomeLines(id: string, param: ParameterV2 | undefined, all: Pa
   const measure = param ? measureById(param, shown) : undefined;
   const series = seriesOfValues(param, values);
   return {
+    measureId: shown,
     measureName: param && hasCustomMeasures(param) ? measure?.name : undefined,
     unit: series[0]?.unit ?? param?.unit ?? '',
     lines: series.map((s) => ({

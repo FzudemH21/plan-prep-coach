@@ -36,7 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { CalendarIcon, X, Plus, Download } from 'lucide-react';
+import { CalendarIcon, X, Plus, Download, Pencil } from 'lucide-react';
 import { Loader2 } from 'lucide-react';
 import { AdherencePanel } from './AdherencePanel';
 import { exportAnalysisXLSX, type RawSessionLogForExport } from '@/utils/xlsxExport';
@@ -59,6 +59,7 @@ import type { ParameterV2 } from '@/types/parametersV2';
 import { useAthleteOverviewLayout } from '@/hooks/useAthleteOverviewLayout';
 import { useAthleteParamsWithSelfReported } from '@/hooks/useSelfReportedValues';
 import { allValuesOf } from '@/utils/goalMeasures';
+import { MAIN_MEASURE_ID } from '@/types/parametersV2';
 import { hasCustomMeasures, parameterMeasures } from '@/utils/parameterMeasures';
 import { latestInDays, outcomeLines, type OutcomeLines } from '@/utils/outcomeLines';
 
@@ -354,24 +355,36 @@ interface MiniMethodPanelProps {
   data: Array<{ label: string; value: number | null }>;
   bucketLabelMap: Map<string, string>;
   showXAxis: boolean;
+  onEdit: () => void;
   onRemove: () => void;
 }
 
-function MiniMethodPanel({ panel, data, bucketLabelMap, showXAxis, onRemove }: MiniMethodPanelProps) {
+function MiniMethodPanel({ panel, data, bucketLabelMap, showXAxis, onEdit, onRemove }: MiniMethodPanelProps) {
   const paramLabel = panel.unit ? `${panel.paramName} (${panel.unit})` : panel.paramName;
   return (
     <div className="group border-b last:border-b-0">
       {/* Label row — own div so chart gets full height */}
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-0.5">
         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: panel.color }} />
-        <span className="text-[11px] font-semibold text-foreground/80 leading-none truncate flex-1">
-          {stripMethodSuffix(panel.methodLabel)}
-          <span className="text-[10px] font-normal text-muted-foreground/70 ml-1.5">
-            {paramLabel}
-          </span>
-        </span>
+        <div className="flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={onEdit}
+            title="Change this chart"
+            className="flex max-w-full items-center gap-1.5 text-left leading-none hover:underline underline-offset-2"
+          >
+            <span className="text-[11px] font-semibold text-foreground/80 truncate">
+              {stripMethodSuffix(panel.methodLabel)}
+              <span className="text-[10px] font-normal text-muted-foreground/70 ml-1.5">
+                {paramLabel}
+              </span>
+            </span>
+            <Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-50 group-hover:opacity-100 transition-opacity" />
+          </button>
+        </div>
         <button
           onClick={onRemove}
+          aria-label="Remove this chart"
           className="opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity p-0.5 rounded shrink-0"
         >
           <X className="h-3 w-3" />
@@ -422,10 +435,11 @@ interface OverviewPerfPanelProps {
   linesOf: Map<string, OutcomeLines>;
   data: Array<Record<string, number | null | string>>;
   bucketLabelMap: Map<string, string>;
+  onEditSeries: (id: string) => void;
   onRemoveSeries: (id: string) => void;
 }
 
-function OverviewPerfPanel({ series, linesOf, data, bucketLabelMap, onRemoveSeries }: OverviewPerfPanelProps) {
+function OverviewPerfPanel({ series, linesOf, data, bucketLabelMap, onEditSeries, onRemoveSeries }: OverviewPerfPanelProps) {
   const nameOf = (s: OverviewPerfSeries) => {
     const o = linesOf.get(s.id);
     // The measure the coach picked is part of the name already
@@ -444,7 +458,10 @@ function OverviewPerfPanel({ series, linesOf, data, bucketLabelMap, onRemoveSeri
         {series.map((s) => (
           <span key={s.id} className="flex items-center gap-1 text-[10px]" style={{ color: s.color }}>
             <span className="w-2 h-2 rounded-full" style={{ background: s.color }} />
-            {nameOf(s)}
+            <button type="button" onClick={() => onEditSeries(s.id)} title="Change this outcome" className="flex items-center gap-1 hover:underline underline-offset-2">
+              {nameOf(s)}
+              <Pencil className="h-2.5 w-2.5 opacity-60" />
+            </button>
             {(linesOf.get(s.id)?.lines ?? []).filter((l) => l.label).map((l) => (
               <span key={l.key} className="flex items-center gap-1 ml-1">
                 <svg width="16" height="6" aria-hidden>
@@ -456,6 +473,7 @@ function OverviewPerfPanel({ series, linesOf, data, bucketLabelMap, onRemoveSeri
             {!shownInPeriod.has(s.id) && <span className="text-muted-foreground ml-1">no results in this period</span>}
             <button
               onClick={() => onRemoveSeries(s.id)}
+              aria-label="Remove this outcome"
               className="opacity-50 hover:opacity-100 transition-opacity ml-0.5"
             >
               <X className="h-2.5 w-2.5" />
@@ -748,6 +766,8 @@ export function AthleteAnalysisTab({
   const [ovPickerMethod, setOvPickerMethod] = useState('');
   const [ovPickerParam, setOvPickerParam]   = useState('');
   const [ovPickerPerfId, setOvPickerPerfId] = useState('');
+  /** The chart / outcome being changed — null: a new one */
+  const [ovEditId, setOvEditId] = useState<string | null>(null);
 
   function resolveParamUnit(methodId: string, paramName: string): string | undefined {
     for (const log of completedOvLogs) {
@@ -827,9 +847,37 @@ export function AthleteAnalysisTab({
     });
   }, [overviewPerf, overviewPerfLines, ovBuckets, ovGranularity]);
 
-  function addOverviewPanel() {
-    if (!ovPickerMethod || !ovPickerParam) return;
-    if (overviewPanels.some((p) => p.methodId === ovPickerMethod && p.paramName === ovPickerParam)) return;
+  function openMethodPicker(panel?: OverviewMethodPanel) {
+    setOvEditId(panel?.id ?? null);
+    setOvPickerMode('method');
+    setOvPickerMethod(panel?.methodId ?? '');
+    setOvPickerParam(panel?.paramName ?? '');
+    setOvPickerOpen(true);
+  }
+
+  function openOutcomePicker(series?: OverviewPerfSeries) {
+    setOvEditId(series?.id ?? null);
+    setOvPickerMode('performance');
+    // The measure it shows now
+    const measureId = series ? overviewPerfLines.get(series.id)?.measureId ?? MAIN_MEASURE_ID : undefined;
+    setOvPickerPerfId(series
+      ? availablePerfParams.find((p) => p.id === series.athleticismParameterId && (p.measureId ?? MAIN_MEASURE_ID) === measureId)?.key ?? ''
+      : '');
+    setOvPickerOpen(true);
+  }
+
+  function saveOverviewPanel() {
+    if (!canSaveOverview) return;
+    if (ovEditId) {
+      // In place: same position and colour
+      setOverviewPanels((prev) => prev.map((p) => (
+        p.id !== ovEditId || (p.methodId === ovPickerMethod && p.paramName === ovPickerParam) ? p : {
+          ...p, methodId: ovPickerMethod, methodLabel: ovPickerMethod, paramName: ovPickerParam,
+          unit: resolveParamUnit(ovPickerMethod, ovPickerParam),
+        })));
+      setOvPickerOpen(false);
+      return;
+    }
     const usedColors = new Set([...overviewPanels.map((p) => p.color), ...overviewPerf.map((s) => s.color)]);
     const color = SERIES_COLORS.find((c) => !usedColors.has(c)) ?? SERIES_COLORS[overviewPanels.length % SERIES_COLORS.length];
     const unit = resolveParamUnit(ovPickerMethod, ovPickerParam);
@@ -845,11 +893,16 @@ export function AthleteAnalysisTab({
     setOvPickerOpen(false);
   }
 
-  function addOverviewPerf() {
-    const picked = availablePerfParams.find((p) => p.key === ovPickerPerfId);
-    if (!picked) return;
-    if (overviewPerf.some((s) => s.athleticismParameterId === picked.id && s.measureId === picked.measureId)) {
-      setOvPickerOpen(false); // on the chart already
+  function saveOverviewPerf() {
+    if (!canSaveOverview || !ovPickedPerf) return;
+    const picked = ovPickedPerf;
+    if (ovEditId) {
+      setOverviewPerf((prev) => prev.map((s) => (s.id !== ovEditId ? s : {
+        id: s.id, color: s.color, athleticismParameterId: picked.id,
+        ...(picked.measureId ? { measureId: picked.measureId } : {}),
+        paramName: picked.name, unit: picked.unit,
+      })));
+      setOvPickerOpen(false);
       return;
     }
     const usedColors = new Set([...overviewPanels.map((p) => p.color), ...overviewPerf.map((s) => s.color)]);
@@ -865,13 +918,14 @@ export function AthleteAnalysisTab({
     setOvPickerOpen(false);
   }
 
-  const ovPickerParams = ovPickerMethod
-    ? Array.from(discoveredTrainingParams.get(ovPickerMethod) ?? []).sort()
-    : [];
-
-  const canAddOverview = ovPickerMode === 'method'
-    ? !!ovPickerMethod && !!ovPickerParam
-    : !!ovPickerPerfId;
+  // What was logged in this period — plus what the chart being changed shows now
+  const ovEditPanel = ovPickerMode === 'method' ? overviewPanels.find((p) => p.id === ovEditId) : undefined;
+  const ovPickerMethods = Array.from(new Set([...discoveredTrainingParams.keys(), ...(ovEditPanel ? [ovEditPanel.methodId] : [])])).sort();
+  const paramsOfMethod = (methodId: string) => Array.from(new Set([
+    ...(discoveredTrainingParams.get(methodId) ?? []),
+    ...(ovEditPanel?.methodId === methodId ? [ovEditPanel.paramName] : []),
+  ])).sort();
+  const ovPickerParams = ovPickerMethod ? paramsOfMethod(ovPickerMethod) : [];
 
   // Everything with results or tracked for the athlete; a parameter with several measures: one entry each
   const availablePerfParams = paramsWithResults.flatMap((pp) => {
@@ -884,6 +938,14 @@ export function AthleteAnalysisTab({
       name: `${def.name} · ${m.name}`, unit: m.kind === 'number' ? m.unit : undefined,
     }));
   });
+
+  const ovPickedPerf = availablePerfParams.find((p) => p.key === ovPickerPerfId);
+  /** Another chart shows exactly this already */
+  const ovDuplicate = ovPickerMode === 'method'
+    ? overviewPanels.some((p) => p.id !== ovEditId && p.methodId === ovPickerMethod && p.paramName === ovPickerParam)
+    : !!ovPickedPerf && overviewPerf.some((s) => s.id !== ovEditId && s.athleticismParameterId === ovPickedPerf.id
+      && (s.measureId ?? MAIN_MEASURE_ID) === (ovPickedPerf.measureId ?? MAIN_MEASURE_ID));
+  const canSaveOverview = !ovDuplicate && (ovPickerMode === 'method' ? !!ovPickerMethod && !!ovPickerParam : !!ovPickedPerf);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -1056,11 +1118,11 @@ export function AthleteAnalysisTab({
                     </div>
                     <div className="flex gap-1.5">
                       <Button size="sm" variant="outline" className="gap-1 h-7 text-xs px-2"
-                        onClick={() => { setOvPickerMode('method'); setOvPickerMethod(''); setOvPickerParam(''); setOvPickerOpen(true); }}>
+                        onClick={() => openMethodPicker()}>
                         <Plus className="h-3 w-3" /> Method
                       </Button>
                       <Button size="sm" variant="outline" className="gap-1 h-7 text-xs px-2"
-                        onClick={() => { setOvPickerMode('performance'); setOvPickerPerfId(''); setOvPickerOpen(true); }}>
+                        onClick={() => openOutcomePicker()}>
                         <Plus className="h-3 w-3" /> Outcome
                       </Button>
                     </div>
@@ -1079,6 +1141,7 @@ export function AthleteAnalysisTab({
                         data={overviewPanelData.get(panel.id) ?? []}
                         bucketLabelMap={ovBucketLabelMap}
                         showXAxis={idx === overviewPanels.length - 1 && overviewPerf.length === 0}
+                        onEdit={() => openMethodPicker(panel)}
                         onRemove={() => setOverviewPanels((prev) => prev.filter((p) => p.id !== panel.id))}
                       />
                     ))}
@@ -1089,6 +1152,7 @@ export function AthleteAnalysisTab({
                           linesOf={overviewPerfLines}
                           data={overviewPerfData}
                           bucketLabelMap={ovBucketLabelMap}
+                          onEditSeries={(id) => openOutcomePicker(overviewPerf.find((s) => s.id === id))}
                           onRemoveSeries={(id) => setOverviewPerf((prev) => prev.filter((s) => s.id !== id))}
                         />
                       </div>
@@ -1107,7 +1171,8 @@ export function AthleteAnalysisTab({
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              {ovPickerMode === 'method' ? 'Add Training Method Panel' : 'Add Performance Outcome'}
+              {ovEditId ? (ovPickerMode === 'method' ? 'Edit Chart' : 'Edit Outcome')
+                : ovPickerMode === 'method' ? 'Add Training Method Panel' : 'Add Performance Outcome'}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-1">
@@ -1115,15 +1180,15 @@ export function AthleteAnalysisTab({
               <>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Method</Label>
-                  {discoveredTrainingParams.size === 0 ? (
+                  {ovPickerMethods.length === 0 ? (
                     <p className="text-xs text-muted-foreground py-2 text-center">
                       No logged sessions with method data found in this period.
                     </p>
                   ) : (
-                    <Select value={ovPickerMethod} onValueChange={(v) => { setOvPickerMethod(v); setOvPickerParam(''); }}>
+                    <Select value={ovPickerMethod} onValueChange={(v) => { setOvPickerMethod(v); if (!paramsOfMethod(v).includes(ovPickerParam)) setOvPickerParam(''); }}>
                       <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select method…" /></SelectTrigger>
                       <SelectContent>
-                        {Array.from(discoveredTrainingParams.keys()).sort().map((m) => (
+                        {ovPickerMethods.map((m) => (
                           <SelectItem key={m} value={m}>
                             {stripMethodSuffix(m)}
                             {m.includes('::') && <span className="text-muted-foreground ml-1 text-xs">({m.split('::')[1]})</span>}
@@ -1165,14 +1230,15 @@ export function AthleteAnalysisTab({
                 )}
               </div>
             )}
+            {ovDuplicate && <p className="text-xs text-muted-foreground">This is already on the chart.</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOvPickerOpen(false)}>Cancel</Button>
             <Button
-              onClick={ovPickerMode === 'method' ? addOverviewPanel : addOverviewPerf}
-              disabled={!canAddOverview}
+              onClick={ovPickerMode === 'method' ? saveOverviewPanel : saveOverviewPerf}
+              disabled={!canSaveOverview}
             >
-              {ovPickerMode === 'method' ? 'Add Panel' : 'Add Outcome'}
+              {ovEditId ? 'Save' : ovPickerMode === 'method' ? 'Add Panel' : 'Add Outcome'}
             </Button>
           </DialogFooter>
         </DialogContent>
