@@ -573,6 +573,10 @@ export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connec
   const [search, setSearch] = useState('');
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [tagDialogOpen, setTagDialogOpen] = useState(false);
+  // Every opening starts a fresh dialog: this exercise's own tags (or empty), never what was
+  // chosen for the exercise before
+  const [tagDialogKey, setTagDialogKey] = useState(0);
+  const openTagDialog = () => { setTagDialogKey(k => k + 1); setTagDialogOpen(true); };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -710,16 +714,21 @@ export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connec
           paramUnits={selectedExercise.allParamUnits}
           sessions={history}
           tags={tags}
-          onConfigureTags={() => setTagDialogOpen(true)}
+          onConfigureTags={openTagDialog}
         />
       )}
 
       {/* Tag config dialog */}
       {selectedName && (
         <TagDialog
+          key={tagDialogKey}
           open={tagDialogOpen}
           exerciseName={selectedName}
-          paramNames={selectedExercise?.allParamNames ?? []}
+          // A tagged parameter this athlete hasn't logged stays visible (it's what is saved)
+          paramNames={Array.from(new Set([
+            ...(selectedExercise?.allParamNames ?? []),
+            ...[tags?.weightParam, tags?.repsParam, tags?.rirParam].filter((p): p is string => !!p),
+          ]))}
           paramUnits={selectedExercise?.allParamUnits ?? {}}
           current={tags}
           onSave={t => setParamTags(selectedName, t)}

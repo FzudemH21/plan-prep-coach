@@ -524,6 +524,8 @@ function ExerciseDetail({
 }) {
   const { t } = useTranslation();
   const [tagOpen, setTagOpen] = useState(false);
+  // Every opening starts a fresh dialog with the saved tags (cancelled changes don't stay in it)
+  const [tagDialogKey, setTagDialogKey] = useState(0);
   const [range, setRange] = useState<DateRangeKey>('All');
 
   const filteredSessions = useMemo(() => {
@@ -557,7 +559,7 @@ function ExerciseDetail({
           {t('coachMobile.athleteProgress.back')}
         </button>
         <div className="flex-1" />
-        <Button size="sm" variant="outline" className="gap-1 h-8 text-xs shrink-0" onClick={() => setTagOpen(true)}>
+        <Button size="sm" variant="outline" className="gap-1 h-8 text-xs shrink-0" onClick={() => { setTagDialogKey(k => k + 1); setTagOpen(true); }}>
           <Tag className="h-3.5 w-3.5" /> {t('coachMobile.athleteProgress.tag')}
         </Button>
       </div>
@@ -652,6 +654,7 @@ function ExerciseDetail({
       </div>
 
       <TagDialog
+        key={tagDialogKey}
         open={tagOpen}
         onClose={() => setTagOpen(false)}
         exerciseName={entry.name}
