@@ -57,6 +57,10 @@ import {
 import type { AthletePerformanceParameter } from '@/types/athlete';
 import type { ParameterV2 } from '@/types/parametersV2';
 import { useAthleteOverviewLayout } from '@/hooks/useAthleteOverviewLayout';
+import { useAthleteParamsWithSelfReported } from '@/hooks/useSelfReportedValues';
+import { allValuesOf } from '@/utils/goalMeasures';
+import { hasCustomMeasures, parameterMeasures } from '@/utils/parameterMeasures';
+import { latestInDays, outcomeLines, type OutcomeLines } from '@/utils/outcomeLines';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -127,6 +131,8 @@ interface OverviewMethodPanel {
 interface OverviewPerfSeries {
   id: string;
   athleticismParameterId: string;
+  /** The measure picked, for a parameter with several — unset = the main one, or the first with values */
+  measureId?: string;
   paramName: string;
   unit?: string;
   color: string;
@@ -407,14 +413,28 @@ function MiniMethodPanel({ panel, data, bucketLabelMap, showXAxis, onRemove }: M
   );
 }
 
+/** A parameter's own lines: left solid, right dashed with open dots (same colour = same test) */
+const isRight = (line: { side?: 'L' | 'R' }) => line.side === 'R';
+
 interface OverviewPerfPanelProps {
   series: OverviewPerfSeries[];
+  /** Per series: its lines (one, or left / right) */
+  linesOf: Map<string, OutcomeLines>;
   data: Array<Record<string, number | null | string>>;
   bucketLabelMap: Map<string, string>;
   onRemoveSeries: (id: string) => void;
 }
 
-function OverviewPerfPanel({ series, data, bucketLabelMap, onRemoveSeries }: OverviewPerfPanelProps) {
+function OverviewPerfPanel({ series, linesOf, data, bucketLabelMap, onRemoveSeries }: OverviewPerfPanelProps) {
+  const nameOf = (s: OverviewPerfSeries) => {
+    const o = linesOf.get(s.id);
+    // The measure the coach picked is part of the name already
+    const name = o?.measureName && !s.measureId ? `${s.paramName} · ${o.measureName}` : s.paramName;
+    const unit = o?.unit || s.unit;
+    return `${name}${unit ? ` (${unit})` : ''}`;
+  };
+  const all = series.flatMap((s) => (linesOf.get(s.id)?.lines ?? []).map((line) => ({ series: s, line })));
+  const shownInPeriod = new Set(all.filter(({ line }) => data.some((d) => d[line.key] != null)).map(({ series: s }) => s.id));
   return (
     <div className="relative pt-1">
       <div className="flex flex-wrap items-center gap-2 px-2 pb-1">
@@ -424,7 +444,16 @@ function OverviewPerfPanel({ series, data, bucketLabelMap, onRemoveSeries }: Ove
         {series.map((s) => (
           <span key={s.id} className="flex items-center gap-1 text-[10px]" style={{ color: s.color }}>
             <span className="w-2 h-2 rounded-full" style={{ background: s.color }} />
-            {s.paramName}{s.unit ? ` (${s.unit})` : ''}
+            {nameOf(s)}
+            {(linesOf.get(s.id)?.lines ?? []).filter((l) => l.label).map((l) => (
+              <span key={l.key} className="flex items-center gap-1 ml-1">
+                <svg width="16" height="6" aria-hidden>
+                  <line x1="0" y1="3" x2="16" y2="3" stroke={s.color} strokeWidth="2" strokeDasharray={isRight(l) ? '4 3' : undefined} />
+                </svg>
+                {l.label}
+              </span>
+            ))}
+            {!shownInPeriod.has(s.id) && <span className="text-muted-foreground ml-1">no results in this period</span>}
             <button
               onClick={() => onRemoveSeries(s.id)}
               className="opacity-50 hover:opacity-100 transition-opacity ml-0.5"
@@ -449,20 +478,26 @@ function OverviewPerfPanel({ series, data, bucketLabelMap, onRemoveSeries }: Ove
             tickLine={false}
           />
           <Tooltip
-            formatter={(v: number, _name: string, entry: { dataKey?: string }) => {
-              const s = series.find((x) => x.id === entry.dataKey);
-              return [fmtNum(v), s ? `${s.paramName}${s.unit ? ` (${s.unit})` : ''}` : ''];
+            formatter={(v: number, _name: string, entry: { dataKey?: string; payload?: Record<string, number | null | string> }) => {
+              const x = all.find((a) => a.line.key === entry.dataKey);
+              // As recorded (e.g. a level's name) when it isn't a plain number
+              const text = entry.payload?.[`${entry.dataKey}|text`];
+              const shown = typeof text === 'string' && Number.isNaN(Number(text.replace(',', '.'))) ? text : fmtNum(v);
+              return [shown, x ? `${nameOf(x.series)}${x.line.label ? ` · ${x.line.label}` : ''}` : ''];
             }}
             labelFormatter={(l: string) => bucketLabelMap.get(l) ?? l}
             contentStyle={{ fontSize: 11 }}
           />
-          {series.map((s) => (
+          {all.map(({ series: s, line }) => (
             <Line
-              key={s.id}
-              dataKey={s.id}
+              key={line.key}
+              dataKey={line.key}
               stroke={s.color}
               strokeWidth={2}
-              dot={{ fill: s.color, r: 4, strokeWidth: 0 }}
+              strokeDasharray={isRight(line) ? '5 4' : undefined}
+              dot={isRight(line)
+                ? { fill: '#fff', stroke: s.color, r: 4, strokeWidth: 2, strokeDasharray: '' }
+                : { fill: s.color, r: 4, strokeWidth: 0 }}
               activeDot={{ r: 6 }}
               connectNulls={true}
               type="monotone"
@@ -497,26 +532,8 @@ export function AthleteAnalysisTab({
 }: AthleteAnalysisTabProps) {
   const resolvedConnectionId = connectionIdProp || connection?.id || null;
 
-  // ── Self-reported test results (from athlete app → Supabase) ──────────────
-  // Keyed by athleticismParameterId → ParameterValue[], mirroring AthletePerformanceTab.
-  const [selfReportedMap, setSelfReportedMap] = useState<Map<string, import('@/types/athlete').ParameterValue[]>>(new Map());
-  useEffect(() => {
-    if (!resolvedConnectionId) return;
-    supabase
-      .from('athlete_test_results')
-      .select('id, parameter_id, value, recorded_at, note')
-      .eq('athlete_connection_id', resolvedConnectionId)
-      .then(({ data }) => {
-        if (!data) return;
-        const map = new Map<string, import('@/types/athlete').ParameterValue[]>();
-        for (const row of data as Array<{ id: string; parameter_id: string; value: string; recorded_at: string; note: string | null }>) {
-          const existing = map.get(row.parameter_id) ?? [];
-          existing.push({ id: row.id, value: row.value, recordedAt: row.recorded_at, selfReported: true, note: row.note ?? undefined });
-          map.set(row.parameter_id, existing);
-        }
-        setSelfReportedMap(map);
-      });
-  }, [resolvedConnectionId]);
+  // The coach's values and the ones the athlete entered in the app, with their measure and side
+  const paramsWithResults = useAthleteParamsWithSelfReported(athleteId, performanceParameters);
 
   // ── Controls ───────────────────────────────────────────────────────────────
   const today = new Date();
@@ -788,34 +805,27 @@ export function AthleteAnalysisTab({
   }, [overviewPanels, ovBuckets, completedOvLogs, ovGranularity, ovLogs, scheduleMethodLookup]);
 
   // Performance outcome data — dot only where a test was recorded within the bucket
+  const overviewPerfLines = useMemo(() => new Map(overviewPerf.map((s) => {
+    const pp = paramsWithResults.find((p) => p.athleticismParameterId === s.athleticismParameterId);
+    const def = parametersV2.find((p) => p.id === s.athleticismParameterId);
+    return [s.id, outcomeLines(s.id, def, pp ? allValuesOf(pp) : [], s.measureId)] as const;
+  })), [overviewPerf, paramsWithResults, parametersV2]);
+
   const overviewPerfData = useMemo(() => {
     if (overviewPerf.length === 0) return [];
+    const lines = [...overviewPerfLines.values()].flatMap((o) => o.lines);
     return ovBuckets.map((bucketStart) => {
-      const end = bucketEnd(bucketStart, ovGranularity);
+      const from = toYMD(bucketStart);
+      const to = toYMD(bucketEnd(bucketStart, ovGranularity));
       const point: Record<string, number | null | string> = { label: bucketLabel(bucketStart, ovGranularity) };
-      for (const s of overviewPerf) {
-        const perfParam = performanceParameters.find((p) => p.athleticismParameterId === s.athleticismParameterId);
-        // Merge coach-entered values with self-reported values from athlete app
-        const coachValues = perfParam?.values ?? [];
-        const srValues = selfReportedMap.get(s.athleticismParameterId) ?? [];
-        const coachIds = new Set(coachValues.map((v) => v.id));
-        const allValues = [...coachValues, ...srValues.filter((v) => !coachIds.has(v.id))];
-        if (allValues.length === 0) { point[s.id] = null; continue; }
-        const startYMD = toYMD(bucketStart);
-        const endYMD   = toYMD(end);
-        // Slice to 10 chars so ISO datetimes ("2024-05-15T…") compare correctly against plain dates
-        const inBucket = allValues.filter(
-          (v) => v.recordedAt.slice(0, 10) >= startYMD && v.recordedAt.slice(0, 10) <= endYMD
-        );
-        if (inBucket.length === 0) { point[s.id] = null; continue; }
-        const latest = [...inBucket].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
-        // Normalize comma decimal separator (e.g. "10,7" → "10.7") before parsing
-        const num = parseFloat(latest.value.replace(',', '.'));
-        point[s.id] = isNaN(num) ? null : num;
+      for (const line of lines) {
+        const latest = latestInDays(line, from, to);
+        point[line.key] = latest?.num ?? null;
+        if (latest) point[`${line.key}|text`] = latest.text;
       }
       return point;
     });
-  }, [overviewPerf, ovBuckets, ovGranularity, performanceParameters, selfReportedMap]);
+  }, [overviewPerf, overviewPerfLines, ovBuckets, ovGranularity]);
 
   function addOverviewPanel() {
     if (!ovPickerMethod || !ovPickerParam) return;
@@ -836,16 +846,20 @@ export function AthleteAnalysisTab({
   }
 
   function addOverviewPerf() {
-    if (!ovPickerPerfId) return;
-    if (overviewPerf.some((s) => s.athleticismParameterId === ovPickerPerfId)) return;
+    const picked = availablePerfParams.find((p) => p.key === ovPickerPerfId);
+    if (!picked) return;
+    if (overviewPerf.some((s) => s.athleticismParameterId === picked.id && s.measureId === picked.measureId)) {
+      setOvPickerOpen(false); // on the chart already
+      return;
+    }
     const usedColors = new Set([...overviewPanels.map((p) => p.color), ...overviewPerf.map((s) => s.color)]);
     const color = SERIES_COLORS.find((c) => !usedColors.has(c)) ?? SERIES_COLORS[overviewPerf.length % SERIES_COLORS.length];
-    const def = parametersV2.find((p) => p.id === ovPickerPerfId);
     setOverviewPerf((prev) => [...prev, {
       id: `ov_p_${Date.now()}`,
-      athleticismParameterId: ovPickerPerfId,
-      paramName: def?.name ?? ovPickerPerfId,
-      unit: def?.unit,
+      athleticismParameterId: picked.id,
+      ...(picked.measureId ? { measureId: picked.measureId } : {}),
+      paramName: picked.name,
+      unit: picked.unit,
       color,
     }]);
     setOvPickerOpen(false);
@@ -859,12 +873,17 @@ export function AthleteAnalysisTab({
     ? !!ovPickerMethod && !!ovPickerParam
     : !!ovPickerPerfId;
 
-  const availablePerfParams = performanceParameters
-    .map((pp) => {
-      const def = parametersV2.find((p) => p.id === pp.athleticismParameterId);
-      return { id: pp.athleticismParameterId, name: def?.name ?? pp.athleticismParameterId, unit: def?.unit };
-    })
-    .filter((p) => p.name);
+  // Everything with results or tracked for the athlete; a parameter with several measures: one entry each
+  const availablePerfParams = paramsWithResults.flatMap((pp) => {
+    const id = pp.athleticismParameterId;
+    const def = parametersV2.find((p) => p.id === id);
+    if (!def) return [];
+    if (!hasCustomMeasures(def)) return [{ key: id, id, measureId: undefined, name: def.name, unit: def.unit }];
+    return parameterMeasures(def).map((m) => ({
+      key: `${id}|${m.id}`, id, measureId: m.id,
+      name: `${def.name} · ${m.name}`, unit: m.kind === 'number' ? m.unit : undefined,
+    }));
+  });
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -1067,6 +1086,7 @@ export function AthleteAnalysisTab({
                       <div className="border-t">
                         <OverviewPerfPanel
                           series={overviewPerf}
+                          linesOf={overviewPerfLines}
                           data={overviewPerfData}
                           bucketLabelMap={ovBucketLabelMap}
                           onRemoveSeries={(id) => setOverviewPerf((prev) => prev.filter((s) => s.id !== id))}
@@ -1138,7 +1158,7 @@ export function AthleteAnalysisTab({
                     <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select parameter…" /></SelectTrigger>
                     <SelectContent>
                       {availablePerfParams.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>{p.name}{p.unit ? ` (${p.unit})` : ''}</SelectItem>
+                        <SelectItem key={p.key} value={p.key}>{p.name}{p.unit ? ` (${p.unit})` : ''}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
