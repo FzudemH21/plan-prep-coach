@@ -12,11 +12,11 @@ import {
   DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import {
-  Select, SelectContent, SelectItem,
+  Select, SelectContent, SelectItem, SelectSeparator,
   SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { Dumbbell, Search, Settings2, Trophy, ChevronDown, ChevronUp, Download, Loader2 } from 'lucide-react';
+import { Dumbbell, Search, Settings2, Trophy, ChevronDown, ChevronUp, Download, Loader2, Pencil, Plus } from 'lucide-react';
 import { exportExerciseXLSX } from '@/utils/xlsxExport';
 import {
   useExerciseMetrics,
@@ -26,6 +26,11 @@ import {
 } from '@/hooks/useExerciseMetrics';
 import { useExerciseCharts } from '@/hooks/useExerciseCharts';
 import { E1RM_METRIC, choiceOfOption, hasTotal, metricOption, startingChart, totalOption, type ChartAggregation, type ExerciseChartChoice } from '@/utils/exerciseChart';
+import { useMetricFormulas } from '@/hooks/useMetricFormulas';
+import {
+  aggregate, formulaIdOf, formulaMetric, paramsOf, sessionValue, usesSets, type MetricFormula,
+} from '@/utils/metricFormula';
+import { MetricFormulaDialog } from './MetricFormulaDialog';
 import { type AthleteConnection } from '@/hooks/useAthleteConnections';
 import { Athlete } from '@/types/athlete';
 
@@ -278,6 +283,9 @@ function SessionHistoryBlock({
 
 // ── Right panel ───────────────────────────────────────────────────────────────
 
+/** The entry of the value list that opens the formula dialog */
+const NEW_FORMULA = '__new_formula__';
+
 function ExerciseDetail({
   exerciseName,
   allParamNames,
@@ -326,10 +334,17 @@ function ExerciseDetail({
     );
   }, [activeParamNames, sessions]);
 
-  // 'e1rm' or any base param name — the coach's last choice, or a useful start (utils/exerciseChart)
+  // The coach's own formulas this exercise has the values for
+  const { formulas, saveFormula, deleteFormula } = useMetricFormulas();
+  const usableFormulas = formulas.filter(f => paramsOf(f).every(p => numericParamNames.includes(p)));
+  const [formulaDialog, setFormulaDialog] = useState<{ formula: MetricFormula | null } | null>(null);
+
+  // 'e1rm', a param name or a formula — the coach's last choice, or a useful start (utils/exerciseChart)
   const { metric: chartMetric, aggregation } = startingChart({
     ...chartChoices, hasE1RM: !!tags, numericParams: numericParamNames,
+    formulaMetrics: usableFormulas.map(f => formulaMetric(f.id)),
   });
+  const activeFormula = formulas.find(f => f.id === formulaIdOf(chartMetric));
 
   const chartData = useMemo(() => {
     if (chartMetric === 'e1rm') {
@@ -337,6 +352,12 @@ function ExerciseDetail({
       return filteredSessions
         .filter(s => s.e1rm !== null)
         .map(s => ({ label: formatShortDate(s.date), value: parseFloat((s.e1rm as number).toFixed(1)) }));
+    }
+    if (activeFormula) {
+      return filteredSessions
+        .map(s => ({ label: formatShortDate(s.date), value: sessionValue(activeFormula, s.sets, paramUnits, aggregation) }))
+        .filter((d): d is { label: string; value: number } => d.value !== null)
+        .map(d => ({ ...d, value: parseFloat(d.value.toFixed(2)) }));
     }
     // Single param: aggregate completed-set values per session
     return filteredSessions
@@ -348,15 +369,10 @@ function ExerciseDetail({
           if (!isNaN(v)) vals.push(v);
         }
         if (vals.length === 0) return null;
-        let agg: number;
-        if (aggregation === 'max') agg = Math.max(...vals);
-        else if (aggregation === 'min') agg = Math.min(...vals);
-        else if (aggregation === 'sum') agg = vals.reduce((a, b) => a + b, 0);
-        else agg = vals.reduce((a, b) => a + b, 0) / vals.length; // avg
-        return { label: formatShortDate(s.date), value: parseFloat(agg.toFixed(2)) };
+        return { label: formatShortDate(s.date), value: parseFloat(aggregate(vals, aggregation).toFixed(2)) };
       })
       .filter((d): d is { label: string; value: number } => d !== null);
-  }, [filteredSessions, chartMetric, aggregation, tags]);
+  }, [filteredSessions, chartMetric, aggregation, tags, activeFormula, paramUnits]);
 
   const latestE1RM = useMemo(() => {
     if (!tags) return null;
@@ -366,10 +382,13 @@ function ExerciseDetail({
 
   const weightUnit = tags?.weightParam ? (paramUnits[tags.weightParam] ?? '') : '';
   const activeMetricUnit = chartMetric === 'e1rm' ? weightUnit : (paramUnits[chartMetric] ?? '');
-  const isTotal = aggregation === 'sum' && hasTotal(chartMetric);
+  const isTotal = aggregation === 'sum' && !activeFormula && hasTotal(chartMetric);
+  // One value per session as it is: nothing to pick
+  const oneValue = chartMetric === E1RM_METRIC || isTotal || (!!activeFormula && usesSets(activeFormula));
   const aggLabel: Record<string, string> = { max: 'Max', min: 'Min', avg: 'Avg', sum: 'Sum' };
   const activeMetricLabel = chartMetric === 'e1rm'
     ? `est. 1RM${weightUnit ? ` (${weightUnit})` : ''}`
+    : activeFormula ? `${oneValue ? '' : `${aggLabel[aggregation]} `}${activeFormula.name}`
     : `${isTotal ? 'Total' : aggLabel[aggregation]} ${chartMetric}${activeMetricUnit ? ` (${activeMetricUnit})` : ''}`;
 
   return (
@@ -408,7 +427,11 @@ function ExerciseDetail({
           <div className="flex items-center gap-2 flex-wrap">
             <Select
               value={metricOption(chartMetric, aggregation)}
-              onValueChange={v => { const c = choiceOfOption(v); onChooseChart(c.metric, c.aggregation); }}
+              onValueChange={v => {
+                if (v === NEW_FORMULA) { setFormulaDialog({ formula: null }); return; }
+                const c = choiceOfOption(v);
+                onChooseChart(c.metric, c.aggregation);
+              }}
             >
               <SelectTrigger className="h-7 text-xs w-48">
                 <SelectValue />
@@ -429,11 +452,29 @@ function ExerciseDetail({
                     {p}{paramUnits[p] ? ` (${paramUnits[p]})` : ''}
                   </SelectItem>
                 ))}
+                {numericParamNames.length > 0 && (
+                  <>
+                    <SelectSeparator />
+                    {usableFormulas.map(f => (
+                      <SelectItem key={f.id} value={formulaMetric(f.id)}>{f.name}</SelectItem>
+                    ))}
+                    <SelectItem value={NEW_FORMULA}>
+                      <span className="flex items-center gap-1.5"><Plus className="h-3.5 w-3.5" />New formula…</span>
+                    </SelectItem>
+                  </>
+                )}
               </SelectContent>
             </Select>
 
-            {/* Aggregation picker — only for raw params (a total is an entry of its own) */}
-            {chartMetric !== 'e1rm' && !isTotal && (
+            {activeFormula && (
+              <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Edit formula" title="Edit formula"
+                onClick={() => setFormulaDialog({ formula: activeFormula })}>
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+            )}
+
+            {/* Aggregation picker — only when a session has several values */}
+            {!oneValue && (
               <Select value={aggregation} onValueChange={v => onChooseChart(chartMetric, v as ChartAggregation)}>
                 <SelectTrigger className="h-7 text-xs w-24">
                   <SelectValue />
@@ -571,6 +612,25 @@ function ExerciseDetail({
             />
           ))}
         </div>
+
+        {formulaDialog && (
+          <MetricFormulaDialog
+            formula={formulaDialog.formula}
+            paramNames={numericParamNames}
+            previewOf={f => {
+              const latest = sessions[sessions.length - 1];
+              const value = latest ? sessionValue(f, latest.sets, paramUnits, formulaDialog.formula ? aggregation : 'max') : null;
+              return value === null ? null : String(parseFloat(value.toFixed(2)));
+            }}
+            onSave={async f => {
+              const ok = await saveFormula(f);
+              if (ok && !formulaDialog.formula) onChooseChart(formulaMetric(f.id), 'max');
+              return ok;
+            }}
+            onDelete={deleteFormula}
+            onClose={() => setFormulaDialog(null)}
+          />
+        )}
 
       </div>
     </ScrollArea>

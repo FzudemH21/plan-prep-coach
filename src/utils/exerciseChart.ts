@@ -5,7 +5,7 @@
  */
 export type ChartAggregation = 'max' | 'min' | 'avg' | 'sum';
 
-/** The estimated 1RM — every other metric is a parameter name */
+/** The estimated 1RM — other metrics are a parameter name or a formula (utils/metricFormula) */
 export const E1RM_METRIC = 'e1rm';
 
 export interface ExerciseChartChoice {
@@ -58,10 +58,12 @@ export function startingChart(input: {
   others?: ExerciseChartChoice;
   hasE1RM: boolean;
   numericParams: string[];
+  /** Formulas that can be worked out here (only shown when chosen) */
+  formulaMetrics?: string[];
 }): { metric: string; aggregation: ChartAggregation } {
-  const { own, others, hasE1RM, numericParams } = input;
+  const { own, others, hasE1RM, numericParams, formulaMetrics = [] } = input;
   const usable = (c?: ExerciseChartChoice) =>
-    !!c && (c.metric === E1RM_METRIC ? hasE1RM : numericParams.includes(c.metric));
+    !!c && (c.metric === E1RM_METRIC ? hasE1RM : numericParams.includes(c.metric) || formulaMetrics.includes(c.metric));
   if (own && usable(own)) return { metric: own.metric, aggregation: own.aggregation };
   if (hasE1RM) return { metric: E1RM_METRIC, aggregation: 'max' };
   if (others && usable(others)) return { metric: others.metric, aggregation: others.aggregation };
