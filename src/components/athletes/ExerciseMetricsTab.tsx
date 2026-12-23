@@ -24,6 +24,8 @@ import {
   type ExerciseSession,
   type ParamTags,
 } from '@/hooks/useExerciseMetrics';
+import { useExerciseCharts } from '@/hooks/useExerciseCharts';
+import { E1RM_METRIC, choiceOfOption, hasTotal, metricOption, startingChart, totalOption, type ChartAggregation, type ExerciseChartChoice } from '@/utils/exerciseChart';
 import { type AthleteConnection } from '@/hooks/useAthleteConnections';
 import { Athlete } from '@/types/athlete';
 
@@ -282,6 +284,8 @@ function ExerciseDetail({
   paramUnits,
   sessions,
   tags,
+  chartChoices,
+  onChooseChart,
   onConfigureTags,
 }: {
   exerciseName: string;
@@ -289,13 +293,11 @@ function ExerciseDetail({
   paramUnits: Record<string, string>;
   sessions: ExerciseSession[];
   tags: ParamTags | null;
+  chartChoices: { own?: ExerciseChartChoice; others?: ExerciseChartChoice };
+  onChooseChart: (metric: string, aggregation: ChartAggregation) => void;
   onConfigureTags: () => void;
 }) {
   const [timeRange, setTimeRange] = useState<'all' | '3m' | '6m' | '1y'>('all');
-  // 'e1rm' or any base param name
-  const [chartMetric, setChartMetric] = useState<string>('e1rm');
-  type Aggregation = 'max' | 'min' | 'avg' | 'sum';
-  const [aggregation, setAggregation] = useState<Aggregation>('max');
 
   const filteredSessions = useMemo(() => {
     if (timeRange === 'all') return sessions;
@@ -323,6 +325,11 @@ function ExerciseDetail({
       sessions.some(s => s.sets.some(set => !isNaN(parseFloat(set.values[p] ?? ''))))
     );
   }, [activeParamNames, sessions]);
+
+  // 'e1rm' or any base param name — the coach's last choice, or a useful start (utils/exerciseChart)
+  const { metric: chartMetric, aggregation } = startingChart({
+    ...chartChoices, hasE1RM: !!tags, numericParams: numericParamNames,
+  });
 
   const chartData = useMemo(() => {
     if (chartMetric === 'e1rm') {
@@ -359,10 +366,11 @@ function ExerciseDetail({
 
   const weightUnit = tags?.weightParam ? (paramUnits[tags.weightParam] ?? '') : '';
   const activeMetricUnit = chartMetric === 'e1rm' ? weightUnit : (paramUnits[chartMetric] ?? '');
+  const isTotal = aggregation === 'sum' && hasTotal(chartMetric);
   const aggLabel: Record<string, string> = { max: 'Max', min: 'Min', avg: 'Avg', sum: 'Sum' };
   const activeMetricLabel = chartMetric === 'e1rm'
     ? `est. 1RM${weightUnit ? ` (${weightUnit})` : ''}`
-    : `${aggLabel[aggregation]} ${chartMetric}${activeMetricUnit ? ` (${activeMetricUnit})` : ''}`;
+    : `${isTotal ? 'Total' : aggLabel[aggregation]} ${chartMetric}${activeMetricUnit ? ` (${activeMetricUnit})` : ''}`;
 
   return (
     <ScrollArea className="flex-1">
@@ -398,7 +406,10 @@ function ExerciseDetail({
         <div className="space-y-2">
           {/* Metric selector */}
           <div className="flex items-center gap-2 flex-wrap">
-            <Select value={chartMetric} onValueChange={v => { setChartMetric(v); if (v === 'e1rm') setAggregation('max'); }}>
+            <Select
+              value={metricOption(chartMetric, aggregation)}
+              onValueChange={v => { const c = choiceOfOption(v); onChooseChart(c.metric, c.aggregation); }}
+            >
               <SelectTrigger className="h-7 text-xs w-48">
                 <SelectValue />
               </SelectTrigger>
@@ -408,6 +419,11 @@ function ExerciseDetail({
                     est. 1RM{weightUnit ? ` (${weightUnit})` : ''}
                   </SelectItem>
                 )}
+                {numericParamNames.filter(hasTotal).map(p => (
+                  <SelectItem key={totalOption(p)} value={totalOption(p)}>
+                    Total {p}{paramUnits[p] ? ` (${paramUnits[p]})` : ''}
+                  </SelectItem>
+                ))}
                 {numericParamNames.map(p => (
                   <SelectItem key={p} value={p}>
                     {p}{paramUnits[p] ? ` (${paramUnits[p]})` : ''}
@@ -416,9 +432,9 @@ function ExerciseDetail({
               </SelectContent>
             </Select>
 
-            {/* Aggregation picker — only for raw params */}
-            {chartMetric !== 'e1rm' && (
-              <Select value={aggregation} onValueChange={v => setAggregation(v as Aggregation)}>
+            {/* Aggregation picker — only for raw params (a total is an entry of its own) */}
+            {chartMetric !== 'e1rm' && !isTotal && (
+              <Select value={aggregation} onValueChange={v => onChooseChart(chartMetric, v as ChartAggregation)}>
                 <SelectTrigger className="h-7 text-xs w-24">
                   <SelectValue />
                 </SelectTrigger>
@@ -454,7 +470,7 @@ function ExerciseDetail({
           {chartMetric !== 'e1rm' && chartData.length > 0 && (
             <div className="flex items-baseline gap-1.5">
               <span className="text-3xl font-bold tabular-nums">
-                {chartData[chartData.length - 1].value.toFixed(1)}
+                {parseFloat(chartData[chartData.length - 1].value.toFixed(1))}
               </span>
               <span className="text-muted-foreground text-sm">{activeMetricLabel}</span>
             </div>
@@ -500,7 +516,7 @@ function ExerciseDetail({
                         fontSize: '12px',
                       }}
                       formatter={(v: number) => [
-                        `${v.toFixed(1)}${activeMetricUnit ? ` ${activeMetricUnit}` : ''}`,
+                        `${parseFloat(v.toFixed(1))}${activeMetricUnit ? ` ${activeMetricUnit}` : ''}`,
                         activeMetricLabel,
                       ]}
                       labelStyle={{ color: 'hsl(var(--muted-foreground))' }}
@@ -569,6 +585,8 @@ export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connec
   const connectionId = connection?.id ?? null;
 
   const { exercises, loading, paramTags, setParamTags, getExerciseHistory } = useExerciseMetrics(connectionId);
+
+  const { chartChoices, chooseChart } = useExerciseCharts(athlete.id);
 
   const [search, setSearch] = useState('');
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -714,6 +732,8 @@ export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connec
           paramUnits={selectedExercise.allParamUnits}
           sessions={history}
           tags={tags}
+          chartChoices={chartChoices(selectedExercise.name)}
+          onChooseChart={(metric, aggregation) => chooseChart(selectedExercise.name, metric, aggregation)}
           onConfigureTags={openTagDialog}
         />
       )}
@@ -731,7 +751,11 @@ export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connec
           ]))}
           paramUnits={selectedExercise?.allParamUnits ?? {}}
           current={tags}
-          onSave={t => setParamTags(selectedName, t)}
+          onSave={t => {
+            setParamTags(selectedName, t);
+            // Just set up: show it (unless the chart already does)
+            if (!tags && chartChoices(selectedName).own) chooseChart(selectedName, E1RM_METRIC, 'max');
+          }}
           onClear={() => setParamTags(selectedName, null)}
           onClose={() => setTagDialogOpen(false)}
         />

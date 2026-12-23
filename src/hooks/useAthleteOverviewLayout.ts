@@ -6,14 +6,20 @@
  * — the "_" keeps it out of "Recent changes", it's a view setting, not an item). Before
  * (2026-11-23) the choice lived only in the browser (localStorage ov_panels_<id> / ov_perf_<id>):
  * an athlete without a stored layout shows this browser's, and the first change stores it.
+ *
+ * The same row holds the chart chosen per exercise (hooks/useExerciseCharts) — so a row can exist
+ * without a layout, and saving the one must keep the other.
  */
 import { useCallback, useMemo, useRef } from 'react';
 import { createRecordStore, useRecordStore } from '@/lib/recordStore';
 import { joinMap, splitMap } from '@/lib/recordSplit';
+import { isChartChoice, type ExerciseChartChoice } from '@/utils/exerciseChart';
 
 interface OverviewLayout {
   panels?: unknown[];
   perf?: unknown[];
+  /** Exercise name (exerciseChartKey) → the value its chart shows */
+  exerciseCharts?: Record<string, ExerciseChartChoice>;
 }
 type LayoutIndex = Record<string, OverviewLayout>;
 
@@ -28,6 +34,9 @@ function normalize(raw: unknown): LayoutIndex {
     out[athleteId] = {
       ...(Array.isArray(v.panels) ? { panels: v.panels } : {}),
       ...(Array.isArray(v.perf) ? { perf: v.perf } : {}),
+      ...(v.exerciseCharts && typeof v.exerciseCharts === 'object' ? {
+        exerciseCharts: Object.fromEntries(Object.entries(v.exerciseCharts).filter(([, c]) => isChartChoice(c))),
+      } : {}),
     };
   });
   return out;
@@ -63,7 +72,9 @@ type Update<T> = T[] | ((prev: T[]) => T[]);
 
 export function useAthleteOverviewLayout<P, S>(athleteId: string) {
   const [index, , isLoading] = useRecordStore(athleteOverviewStore);
-  const stored = index[athleteId];
+  const row = index[athleteId];
+  // A row with only exercise charts is no stored layout
+  const stored = row?.panels || row?.perf ? row : undefined;
 
   // Not stored for this athlete yet: what this browser had (before the layout was shared)
   const browserPanels = useMemo(() => readBrowserCopy<P>(`ov_panels_${athleteId}`), [athleteId]);
@@ -79,7 +90,7 @@ export function useAthleteOverviewLayout<P, S>(athleteId: string) {
     latest.current = next;
     const state = athleteOverviewStore.getState();
     if (state.status !== 'loaded') return; // still loading: not stored (recordStore would warn)
-    void athleteOverviewStore.save({ ...state.data, [athleteId]: { panels: next.panels, perf: next.perf } })
+    void athleteOverviewStore.save({ ...state.data, [athleteId]: { ...state.data[athleteId], panels: next.panels, perf: next.perf } })
       .catch(err => console.error('[overview] layout not saved', err));
   }, [athleteId]);
 
