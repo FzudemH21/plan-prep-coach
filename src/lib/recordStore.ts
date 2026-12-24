@@ -132,6 +132,13 @@ export async function refreshAllRecordStores(): Promise<void> {
   await Promise.all([...allStores].map(s => s.refresh().catch(err => { console.warn(`[recordStore] ${s.label}: refresh failed`, err); return false; })));
 }
 
+/** JSON with sorted keys: the database returns keys in its own order, which is no change — else the
+ *  first save after loading would write every record, over newer versions of other people */
+const jsonOf = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : v));
+
 const timeOf = (s: string | null | undefined): number => {
   const t = s ? Date.parse(s) : NaN;
   return Number.isNaN(t) ? 0 : t;
@@ -372,7 +379,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
       versions.set(r.id, timeOf(r.updated_at));
       if (r.deleted_at) return;
       records[r.id] = r.data;
-      stored.set(r.id, JSON.stringify(r.data));
+      stored.set(r.id, jsonOf(r.data));
     });
 
     // The old row: everything on the first load; later only records missing here (only the
@@ -389,7 +396,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
         const toCopy = Object.entries(legacyRecords).filter(([id]) => !known.has(id));
         // Copied rows aren't marked as stored until written: a failed copy is retried with the next save
         toCopy.forEach(([id, data]) => { records[id] = data; });
-        const results = await writeAll(userId, toCopy.map(([id, data]) => ({ id, data, json: JSON.stringify(data), deleted: false })));
+        const results = await writeAll(userId, toCopy.map(([id, data]) => ({ id, data, json: jsonOf(data), deleted: false })));
         if (toCopy.length > 0) console.info(`[recordStore] copied ${toCopy.length} record(s) of the ${config.label} from the old storage`);
         if (results.every(Boolean)) {
           try { localStorage.setItem(seenKey(userId), legacyMeta?.updated_at ?? ''); } catch { /* copied again next time — harmless */ }
@@ -488,7 +495,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
     const parts = config.split(next);
     const changed: Pending[] = [];
     Object.entries(parts).forEach(([id, data]) => {
-      const json = JSON.stringify(data);
+      const json = jsonOf(data);
       if (stored.get(id) !== json) changed.push({ id, data, json, deleted: false });
     });
     const removed = [...stored.keys()].filter(id => !(id in parts));
@@ -531,11 +538,14 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
       if ((data ?? []).length < PAGE) break;
     }
     if (busy()) return false;
-    // An empty answer for the organization's data means "not readable right now" — keep what is shown
-    if (sharedMode && metas.length === 0 && !config.sharedMayBeEmpty) return false;
+    // An empty answer where there were records means "not readable right now" (rows are never
+    // physically removed, deleting marks them) — keep what is shown
+    if (metas.length === 0 && (versions.size > 0 || (sharedMode && !config.sharedMayBeEmpty))) return false;
     const seen = new Set(metas.map(m => m.id));
     const changedIds = metas.filter(m => versions.get(m.id) !== timeOf(m.updated_at)).map(m => m.id);
-    const goneIds = [...versions.keys()].filter(id => !seen.has(id));
+    // Gone = no longer reachable (e.g. an athlete now looked after by someone else). Bookkeeping rows
+    // (groups, list order …) are never gone: without them the next save would store them empty
+    const goneIds = [...versions.keys()].filter(id => !seen.has(id) && (config.guardedPrefix?.(id) ?? true));
     if (changedIds.length === 0 && goneIds.length === 0) return false;
 
     // 2. Only the changed records
@@ -565,7 +575,7 @@ export function createRecordStore<T>(config: RecordStoreConfig<T>): RecordStore<
         stored.delete(r.id);
         return;
       }
-      const json = JSON.stringify(r.data);
+      const json = jsonOf(r.data);
       if (stored.get(r.id) !== json || !(r.id in records)) { records[r.id] = r.data; touched = true; }
       stored.set(r.id, json);
     });

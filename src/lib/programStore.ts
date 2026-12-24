@@ -436,6 +436,8 @@ export async function refreshPrograms(): Promise<string[]> {
   }
   if (res.error || busy()) return [];
   const metas = (res.data ?? []) as Meta[];
+  // Nothing at all where there were programs: not readable right now (deleting only marks a row)
+  if (metas.length === 0 && state.programs.length > 0) return [];
   const local = new Map(state.programs.map(p => [p.id, p]));
   // Only newer versions are taken over (this tab may be ahead when its last save failed)
   const changed = metas.filter(m => !m.deleted_at && !unsavedPrograms.has(m.id)
