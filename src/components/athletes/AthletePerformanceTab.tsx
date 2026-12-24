@@ -78,6 +78,7 @@ import {
 import { ParameterV2 } from '@/types/parametersV2';
 import { hasCustomMeasures, limbSymmetryIndex, measureById, measureRef, parameterMeasures } from '@/utils/parameterMeasures';
 import { allValuesOf, valuesOfMeasure } from '@/utils/goalMeasures';
+import { timeAxisProps, timeLabel } from '@/utils/timeAxis';
 import { useAthletes } from '@/hooks/useAthletes';
 import { useParametersDataV2 } from '@/hooks/useParametersDataV2';
 
@@ -124,20 +125,20 @@ const toChartData = (values: ParameterValue[], range: TimeRange) => {
     .filter(v => !isNaN((parseMeasuredNumber(v.value) ?? NaN)))
     .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime())
     .map(v => ({
-      date: format(parseRecordedAt(v.recordedAt), 'MMM d'),
+      t: parseRecordedAt(v.recordedAt).getTime(),
       value: (parseMeasuredNumber(v.value) ?? NaN),
       id: v.id,
     }));
 };
 
-/** Left and right per day for one chart: { date, L, R } (the latest value of a side per day) */
+/** Left and right per day for one chart: { t, L, R } (the latest value of a side per day) */
 const toSideChartData = (values: ParameterValue[], range: TimeRange) => {
-  const rows = new Map<string, { day: string; date: string; L?: number; R?: number }>();
+  const rows = new Map<string, { day: string; t: number; L?: number; R?: number }>();
   for (const v of [...filterByRange(values, range)].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))) {
     const n = parseMeasuredNumber(v.value);
     if (n === null || n === undefined || isNaN(n) || !v.side) continue;
     const day = v.recordedAt.slice(0, 10);
-    const row = rows.get(day) ?? { day, date: format(parseRecordedAt(v.recordedAt), 'MMM d') };
+    const row = rows.get(day) ?? { day, t: parseISO(`${day}T12:00:00`).getTime() };
     row[v.side] = n;
     rows.set(day, row);
   }
@@ -788,11 +789,13 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChartRc data={sideChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                        <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                        <XAxis dataKey="t" type="number" scale="time" {...timeAxisProps(sideChartData.map(d => d.t))} padding={{ left: 6, right: 6 }}
+                          tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
                         <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={yDomain} ticks={yTicks} />
                         <Tooltip
                           contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
                           formatter={(v: number, name: string) => [`${v}${selectedUnit ? ` ${selectedUnit}` : ''}`, name]}
+                          labelFormatter={timeLabel}
                           labelStyle={{ color: 'hsl(var(--muted-foreground))' }}
                         />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -815,7 +818,12 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                         <XAxis
-                          dataKey="date"
+                          // True to time: points stand by their date, not at equal distances
+                          dataKey="t"
+                          type="number"
+                          scale="time"
+                          {...timeAxisProps(chartData.map(d => d.t))}
+                          padding={{ left: 6, right: 6 }}
                           tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                           axisLine={false}
                           tickLine={false}
@@ -834,6 +842,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                             fontSize: '12px',
                           }}
                           formatter={(v: number) => [`${v}${selectedUnit ? ` ${selectedUnit}` : ''}`, selectedName]}
+                          labelFormatter={timeLabel}
                           labelStyle={{ color: 'hsl(var(--muted-foreground))' }}
                         />
                         <Area

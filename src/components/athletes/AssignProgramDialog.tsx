@@ -38,7 +38,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { toParameterId } from '@/utils/parameterRef';
 import { useParametersDataV2 } from '@/hooks/useParametersDataV2';
-import { allValuesOf, formatGoalRange, goalBaseline, mainSeries, valuesOfMeasure } from '@/utils/goalMeasures';
+import { allValuesOf, formatGoalRange, goalBaseline, lsiSideTargets, mainSeries, valuesOfMeasure } from '@/utils/goalMeasures';
 import { useProgramAccess } from '@/hooks/useProgramAccess';
 import { useCoachFilter, useOrgCoaches } from '@/hooks/useOrgCoaches';
 
@@ -273,7 +273,7 @@ export function AssignProgramDialog({
         ...((sg.measureId || sg.side) && goalParam
           ? { targetText: formatGoalRange({ ...sg, percentChange: 0 }, goalParam).split(' → ').pop() }
           : {}),
-        ...(sg.side === 'lsi' && sg.sideTargets ? { sideTargets: sg.sideTargets } : {}),
+        ...(sg.side === 'lsi' ? { sideTargets: lsiSideTargets({ ...sg, percentChange: 0 }, smartGoals.map(g => ({ ...g, percentChange: 0 })), goalParam) } : {}),
       });
     });
 

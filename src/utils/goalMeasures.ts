@@ -88,10 +88,40 @@ export function latestValueLines(param: ParameterV2 | undefined, values: Measure
   return lines;
 }
 
-/** The side a new goal of a parameter recorded per side starts with: the LSI for numbers, both sides otherwise */
-export function defaultGoalSide(param: ParameterV2 | undefined, measureId: string | undefined): GoalSide | undefined {
-  if (!param?.perSide) return undefined;
-  return measureById(param, measureId)?.kind === 'number' ? 'lsi' : 'both';
+/** Goal dialog: baseline and target per side and for the LSI ('' = empty) */
+export interface SideRow { baseline: number | ''; target: number | '' }
+export type SideRows = Record<'L' | 'R' | 'lsi', SideRow>;
+export const NO_SIDE_ROWS: SideRows = {
+  L: { baseline: '', target: '' }, R: { baseline: '', target: '' }, lsi: { baseline: '', target: '' },
+};
+
+/**
+ * The sides new goals are for: one goal per side. Without a side given, a number recorded per side gets
+ * the LSI, everything else a goal for left and one for right. "Both sides" / "weaker side" are only on
+ * older goals (their baseline hid the other side); asked for now, they become left and right.
+ */
+export function newGoalSides(param: ParameterV2 | undefined, measureId: string | undefined, side?: GoalSide): Array<'L' | 'R' | 'lsi' | undefined> {
+  if (!param?.perSide) return [undefined];
+  if (side === 'L' || side === 'R') return [side];
+  const isNumber = measureById(param, measureId)?.kind === 'number';
+  return isNumber && (side === 'lsi' || !side) ? ['lsi'] : ['L', 'R'];
+}
+
+/**
+ * The targets the athlete gets per side with the tests of an LSI goal: set on the goal itself (older
+ * goals), else those of the left / right goals of the same measure (of the same phase, if there is one).
+ */
+export function lsiSideTargets(goal: SmartGoal, goals: SmartGoal[], param: ParameterV2 | undefined): { L?: string; R?: string } | undefined {
+  const of = (side: 'L' | 'R'): string | undefined => {
+    if (goal.sideTargets?.[side]) return goal.sideTargets[side];
+    const own = goals.filter((g) => g.side === side && !!g.linkedParameterId && g.linkedParameterId === goal.linkedParameterId
+      && (g.measureId ?? MAIN_MEASURE_ID) === (goal.measureId ?? MAIN_MEASURE_ID) && !!g.desiredValue);
+    const g = own.find((x) => (x.phaseNote ?? '') === (goal.phaseNote ?? '')) ?? own[0];
+    return g ? formatGoalRange(g, param).split(' → ').pop() : undefined;
+  };
+  const L = of('L');
+  const R = of('R');
+  return L || R ? { ...(L ? { L } : {}), ...(R ? { R } : {}) } : undefined;
 }
 
 /** A stored value as the goal's number: level → index, pass / fail → 0 / 1, else the number */
@@ -226,4 +256,54 @@ export function groupGoalsByParameter<G extends Pick<SmartGoal, 'id' | 'linkedPa
     else groups.push({ key: g.linkedParameterId ?? g.id, parameterId: g.linkedParameterId, goals: [g] });
   }
   return groups;
+}
+
+// ── Past values of a measure (what a goal is set from) ──
+
+type NotedValue = MeasuredValue & { note?: string };
+export interface HistoryPoint { t: number; value: number; note?: string }
+export interface HistorySeries {
+  key: 'L' | 'R' | 'lsi' | 'value';
+  label: string;
+  points: HistoryPoint[];
+  latest: HistoryPoint;
+  highest: HistoryPoint;
+  lowest: HistoryPoint;
+  /** Which value is the best one — unset when the parameter doesn't say which direction is better */
+  best?: HistoryPoint;
+}
+
+/**
+ * All values of one measure over time (left, right and the LSI of the days with both; values without a
+ * side only when there are no others), each with its latest, highest, lowest and best value.
+ */
+export function measureHistory(param: ParameterV2, measureId: string | undefined, values: NotedValue[]): HistorySeries[] {
+  const measure = measureById(param, measureId);
+  if (!measure) return [];
+  const own = valuesOfMeasure(values, measure.id);
+  const pointsOf = (list: NotedValue[]): HistoryPoint[] => list
+    .map((v) => ({ t: new Date(v.recordedAt).getTime(), value: goalNumberOf(measure, v.value), note: v.note?.trim() || undefined }))
+    .flatMap(({ t, value, note }): HistoryPoint[] => (value !== null && Number.isFinite(value) && Number.isFinite(t) ? [{ t, value, ...(note ? { note } : {}) }] : []))
+    .sort((a, b) => a.t - b.t);
+  const better = measure.kind === 'number' ? measure.betterWhen
+    : measure.kind === 'scale' ? (measure.betterWhen ?? 'lower') : 'higher';
+  const seriesFrom = (key: HistorySeries['key'], label: string, points: HistoryPoint[], direction = better): HistorySeries[] => {
+    if (points.length === 0) return [];
+    // The first time a value was reached counts
+    const highest = points.reduce((a, b) => (b.value > a.value ? b : a));
+    const lowest = points.reduce((a, b) => (b.value < a.value ? b : a));
+    return [{ key, label, points, latest: points[points.length - 1], highest, lowest, best: direction === 'higher' ? highest : direction === 'lower' ? lowest : undefined }];
+  };
+  const left = param.perSide ? pointsOf(own.filter((v) => v.side === 'L')) : [];
+  const right = param.perSide ? pointsOf(own.filter((v) => v.side === 'R')) : [];
+  if (left.length === 0 && right.length === 0) return seriesFrom('value', param.perSide ? 'No side' : 'Value', pointsOf(own.filter((v) => !v.side)));
+  const day = (t: number) => new Date(t).toDateString();
+  const rightOf = new Map(right.map((x) => [day(x.t), x]));
+  const leftOf = new Map(left.map((x) => [day(x.t), x]));
+  const lsi = measure.kind !== 'number' ? [] : [...leftOf].flatMap(([d, l]) => {
+    const r = rightOf.get(d);
+    const value = r ? limbSymmetryIndex(l.value, r.value) : null;
+    return value === null ? [] : [{ t: l.t, value }];
+  });
+  return [...seriesFrom('L', 'Left', left), ...seriesFrom('R', 'Right', right), ...seriesFrom('lsi', 'LSI', lsi, 'higher')];
 }

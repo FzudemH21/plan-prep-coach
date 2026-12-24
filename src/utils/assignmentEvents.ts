@@ -24,7 +24,10 @@ export function assignmentTestsEvents(
   const existingSet = new Set(existingEvents.map(e => existingKey(e.type, e.title, e.date)));
   const toAdd: Array<Omit<CalendarEvent, 'id'>> = [];
 
-  (assignment.reviewedSubGoals || []).forEach(sg => {
+  // The left / right goals first: a day with the LSI goal's test too asks each side only once
+  const ownSide = (sg: ReviewedSubGoal) => (sg.side === 'L' || sg.side === 'R' ? 0 : 1);
+  const sideTests = new Map<string, Omit<CalendarEvent, 'id'>>();
+  [...(assignment.reviewedSubGoals || [])].sort((a, b) => ownSide(a) - ownSide(b)).forEach(sg => {
     // A goal per measure: the test is of that measure; per side: one test per side
     // (left / right — both sides, the weaker side and the LSI need both values)
     const param = sg.parameterLinkedId ? parameters?.find(p => p.id === sg.parameterLinkedId) : undefined;
@@ -37,7 +40,14 @@ export function assignmentTestsEvents(
         const title = split ? `${sg.testMethod.replace(/ · (Both sides|Weaker side|LSI)$/, '')} · ${side === 'L' ? 'Left' : 'Right'}` : sg.testMethod;
         if (existingSet.has(existingKey('test', title, date))) return;
         const target = sg.targetText ?? (sg.goalValue ? String(sg.goalValue) : undefined);
-        toAdd.push({
+        const lsiNote = sg.side === 'lsi' && target ? `LSI goal ${target}` : undefined;
+        const sideKey = side && sg.parameterLinkedId ? `${measureRef(sg.parameterLinkedId, sg.measureId, side)}|${date}` : undefined;
+        const sameTest = split && sideKey ? sideTests.get(sideKey) : undefined;
+        if (sameTest) {
+          if (lsiNote && !sameTest.coachNote) sameTest.coachNote = lsiNote;
+          return;
+        }
+        const test: Omit<CalendarEvent, 'id'> = {
           type: 'test',
           title,
           date,
@@ -47,8 +57,10 @@ export function assignmentTestsEvents(
           // note); the athlete gets the goal's targets per side, if the coach set any
           targetValue: sg.side === 'lsi' ? (side ? sg.sideTargets?.[side] : undefined) : target,
           notes: sg.comments || undefined,
-          ...(sg.side === 'lsi' && target ? { coachNote: `LSI goal ${target}` } : {}),
-        });
+          ...(lsiNote ? { coachNote: lsiNote } : {}),
+        };
+        toAdd.push(test);
+        if (sideKey) sideTests.set(sideKey, test);
       });
     });
   });

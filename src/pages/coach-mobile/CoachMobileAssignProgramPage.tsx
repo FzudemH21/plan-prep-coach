@@ -20,7 +20,7 @@ import { useAthleteConnections } from '@/hooks/useAthleteConnections';
 import { useTrainingPrograms, TrainingProgram } from '@/hooks/useTrainingPrograms';
 import { useToolboxData } from '@/hooks/useToolboxData';
 import { useParametersDataV2 } from '@/hooks/useParametersDataV2';
-import { allValuesOf, formatGoalRange, goalBaseline, valuesOfMeasure, type MeasuredValue } from '@/utils/goalMeasures';
+import { allValuesOf, formatGoalRange, goalBaseline, lsiSideTargets, valuesOfMeasure, type MeasuredValue } from '@/utils/goalMeasures';
 import type { ParameterV2 } from '@/types/parametersV2';
 import { useAuth } from '@/hooks/useAuth';
 import { syncAthleteSchedule, type AthleteFormulaData } from '@/utils/athleteScheduleSync';
@@ -192,7 +192,7 @@ function buildTestsAndEvents(
       ...((sg.measureId || sg.side) && goalParam
         ? { targetText: formatGoalRange({ ...sg, percentChange: 0 }, goalParam).split(' → ').pop() }
         : {}),
-      ...(sg.side === 'lsi' && sg.sideTargets ? { sideTargets: sg.sideTargets } : {}),
+      ...(sg.side === 'lsi' ? { sideTargets: lsiSideTargets(sg, macro.smartGoals ?? [], goalParam) } : {}),
     });
   });
 

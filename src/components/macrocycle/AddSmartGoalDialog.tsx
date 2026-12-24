@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -31,8 +31,10 @@ import { SmartGoal, type GoalSide } from "@/types/training";
 import { AthletePerformanceParameter } from "@/types/athlete";
 import { ParameterV2 } from "@/types/parametersV2";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { hasCustomMeasures, measureById, parameterMeasures } from "@/utils/parameterMeasures";
-import { GOAL_SIDE_LABELS, allValuesOf, defaultGoalSide, goalBaseline, goalDescription, goalShowsPercent, goalUnit, valuesOfMeasure } from "@/utils/goalMeasures";
+import { hasCustomMeasures, limbSymmetryIndex, measureById, parameterMeasures } from "@/utils/parameterMeasures";
+import { GOAL_SIDE_LABELS, NO_SIDE_ROWS, type SideRows, allValuesOf, goalBaseline, goalDescription, goalShowsPercent, goalUnit, valuesOfMeasure } from "@/utils/goalMeasures";
+import { ParameterHistoryPopover } from "./ParameterHistoryPopover";
+import { GoalSideTable } from "./GoalSideTable";
 
 interface ParameterOptionItem {
   id: string;
@@ -87,6 +89,13 @@ export function AddSmartGoalDialog({
   const selectedParam = useMemo(() => athleticismParameters.find((p) => p.id === selectedParameterId), [athleticismParameters, selectedParameterId]);
   const measure = selectedParam ? measureById(selectedParam, measureId) : undefined;
   const kind = measure?.kind ?? "number";
+  // New goals of a parameter recorded per side: left, right and LSI at once, every target its own goal
+  const [sideRows, setSideRows] = useState<SideRows>(NO_SIDE_ROWS);
+  const isSideTable = !editGoal && !!selectedParam?.perSide;
+  const historyValues = useMemo(() => {
+    const own = athletePerformanceParams.find((pp) => pp.athleticismParameterId === selectedParameterId);
+    return own ? allValuesOf(own) : [];
+  }, [athletePerformanceParams, selectedParameterId]);
 
   /** Baseline = the athlete's latest value of exactly this measure (and side) */
   const fillBaseline = (paramId: string | null, mId: string | undefined, sd: GoalSide | undefined) => {
@@ -94,11 +103,20 @@ export function AddSmartGoalDialog({
     const athleteParam = athletePerformanceParams.find((pp) => pp.athleticismParameterId === paramId);
     const latest = param && athleteParam ? goalBaseline({ measureId: mId, side: sd }, param, allValuesOf(athleteParam)) : null;
     const m = param ? measureById(param, mId) : undefined;
+    const sideRow = (s: "L" | "R") => ({
+      baseline: (param && athleteParam ? goalBaseline({ measureId: mId, side: s }, param, allValuesOf(athleteParam)) : null) ?? (m?.kind === "passFail" ? 0 : "" as const),
+      target: m?.kind === "passFail" ? 1 : "" as const,
+    });
+    setSideRows({ L: sideRow("L"), R: sideRow("R"), lsi: { baseline: "", target: "" } });
     setBaselineValue(latest ?? (m?.kind === "passFail" ? 0 : ""));
     setDesiredValue(m?.kind === "passFail" ? 1 : "");
   };
-  /** The side to start with for a parameter recorded per side: the LSI for numbers, both sides otherwise */
-  const defaultSide = (param: ParameterV2 | undefined, mId: string | undefined): GoalSide | undefined => defaultGoalSide(param, mId);
+  /** The side of an edited goal that moves to another parameter / measure (new goals have a row per side) */
+  const defaultSide = (param: ParameterV2 | undefined, mId: string | undefined): GoalSide | undefined => {
+    if (!editGoal || !param?.perSide) return undefined;
+    if (side === "L" || side === "R") return side;
+    return measureById(param, mId)?.kind === "number" ? "lsi" : "L";
+  };
 
   // Pre-fill form when editing
   useEffect(() => {
@@ -116,8 +134,12 @@ export function AddSmartGoalDialog({
   }, [editGoal]);
 
   // Reset form when dialog closes or pre-select parameter when it opens
+  // Once per opening: values arriving meanwhile must not empty what was already typed in
+  const preselected = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
+      preselected.current = null;
+      setSideRows(NO_SIDE_ROWS);
       setSelectedParameterId(null);
       setDescription("");
       setBaselineValue("");
@@ -129,7 +151,9 @@ export function AddSmartGoalDialog({
       setSideTargets({});
     } else if (!editGoal && defaultParameterId) {
       const param = athleticismParameters.find((p) => p.id === defaultParameterId);
-      if (param) {
+      const key = `${defaultParameterId}|${defaultMeasureId ?? ""}`;
+      if (param && preselected.current !== key) {
+        preselected.current = key;
         setSelectedParameterId(param.id);
         setDescription(param.name);
         setUnit(param.unit ?? "");
@@ -221,7 +245,34 @@ export function AddSmartGoalDialog({
     onOpenCreateParameter?.();
   };
 
+  // The LSI follows from left and right (typed in only while one of them is missing)
+  const lsiNow = kind === "number" ? limbSymmetryIndex(sideRows.L.baseline || undefined, sideRows.R.baseline || undefined) : null;
+  const newSideGoals = !isSideTable ? [] : (["L", "R", "lsi"] as const)
+    .filter((sd) => sd !== "lsi" || kind === "number")
+    .map((sd) => ({ side: sd, target: sideRows[sd].target, baseline: sd === "lsi" ? (lsiNow ?? sideRows.lsi.baseline) : sideRows[sd].baseline }))
+    .filter((r) => r.target !== "");
+
+  const handleSaveSides = () => {
+    if (!selectedParam) return;
+    for (const { side: sd, target, baseline } of newSideGoals) {
+      if (target === "" || baseline === "") continue;
+      const ref = { measureId: measureId && measureId !== "main" ? measureId : undefined, side: sd as GoalSide };
+      onAddGoal({
+        description: goalDescription(selectedParam, ref),
+        baselineValue: baseline,
+        desiredValue: target,
+        unit: goalUnit(measure, sd, selectedParam.unit ?? unit),
+        percentChange: goalShowsPercent(ref, selectedParam) && baseline > 0 ? ((target - baseline) / baseline) * 100 : 0,
+        linkedParameterId: selectedParam.id,
+        ...ref,
+        phaseNote: phaseNote.trim() || undefined,
+      });
+    }
+    onOpenChange(false);
+  };
+
   const handleSave = () => {
+    if (isSideTable) { handleSaveSides(); return; }
     if (!description || baselineValue === "" || desiredValue === "") {
       return;
     }
@@ -268,7 +319,9 @@ export function AddSmartGoalDialog({
     onOpenChange(false);
   };
 
-  const isValid = description && baselineValue !== "" && desiredValue !== "";
+  const isValid = isSideTable
+    ? newSideGoals.length > 0 && newSideGoals.every((r) => r.baseline !== "")
+    : description && baselineValue !== "" && desiredValue !== "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -404,13 +457,13 @@ export function AddSmartGoalDialog({
             </div>
           )}
 
-          {/* Side — parameters recorded per side */}
-          {selectedParam?.perSide && (
+          {/* Side of an existing goal (both sides / weaker side only on older goals that have it) */}
+          {!isSideTable && selectedParam?.perSide && (
             <div className="space-y-2">
               <Label>Side</Label>
               <div className="flex flex-wrap gap-1.5">
                 {(Object.keys(GOAL_SIDE_LABELS) as GoalSide[])
-                  .filter((sd) => sd !== "lsi" || kind === "number")
+                  .filter((sd) => sd === "L" || sd === "R" || (sd === "lsi" ? kind === "number" : editGoal?.side === sd))
                   .map((sd) => (
                     <Button key={sd} type="button" size="sm" variant={side === sd ? "default" : "outline"} className="h-8"
                       onClick={() => { setSide(sd); fillBaseline(selectedParam.id, measureId, sd); }}>
@@ -423,8 +476,16 @@ export function AddSmartGoalDialog({
             </div>
           )}
 
+          {selectedParam && historyValues.length > 0 && (
+            <div className="-mb-2 flex justify-end">
+              <ParameterHistoryPopover param={selectedParam} measureId={measureId} values={historyValues} />
+            </div>
+          )}
+
+          {isSideTable && measure && <GoalSideTable measure={measure} unit={unit} rows={sideRows} lsiNow={lsiNow} onChange={setSideRows} />}
+
           {/* Baseline & target — the input matches the measure */}
-          {(kind === "number" || side === "lsi") && (
+          {!isSideTable && (kind === "number" || side === "lsi") && (
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="baseline">Baseline Value</Label>
@@ -438,7 +499,7 @@ export function AddSmartGoalDialog({
               </div>
             </div>
           )}
-          {kind === "scale" && side !== "lsi" && measure && (
+          {!isSideTable && kind === "scale" && side !== "lsi" && measure && (
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -465,7 +526,7 @@ export function AddSmartGoalDialog({
               )}
             </div>
           )}
-          {kind === "levels" && side !== "lsi" && measure && (
+          {!isSideTable && kind === "levels" && side !== "lsi" && measure && (
             <div className="grid grid-cols-2 gap-4">
               {([["Now", baselineValue, setBaselineValue], ["Target level", desiredValue, setDesiredValue]] as const).map(([label, value, set]) => (
                 <div key={label} className="space-y-2">
@@ -480,7 +541,7 @@ export function AddSmartGoalDialog({
               ))}
             </div>
           )}
-          {kind === "passFail" && side !== "lsi" && (
+          {!isSideTable && kind === "passFail" && side !== "lsi" && (
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Now</Label>
@@ -500,7 +561,7 @@ export function AddSmartGoalDialog({
           )}
 
           {/* Unit display and percent change */}
-          {(kind === "number" || side === "lsi") && (
+          {!isSideTable && (kind === "number" || side === "lsi") && (
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">{side === "lsi" ? "Unit: % (LSI)" : unit ? `Unit: ${unit}` : ""}</span>
               {percentChange !== 0 && (
@@ -511,8 +572,8 @@ export function AddSmartGoalDialog({
             </div>
           )}
 
-          {/* LSI goal: optional targets the athlete gets per side */}
-          {side === "lsi" && selectedParam && (
+          {/* Older LSI goals: the targets the athlete gets per side (new ones take them from the left / right goals) */}
+          {editGoal?.sideTargets && side === "lsi" && selectedParam && (
             <div className="space-y-2">
               <Label>Targets for the athlete <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <div className="grid grid-cols-2 gap-2">
@@ -540,7 +601,7 @@ export function AddSmartGoalDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!isValid}>
-            {editGoal ? "Save Changes" : "Add Goal"}
+            {editGoal ? "Save Changes" : newSideGoals.length > 1 ? `Add ${newSideGoals.length} Goals` : "Add Goal"}
           </Button>
         </DialogFooter>
       </DialogContent>

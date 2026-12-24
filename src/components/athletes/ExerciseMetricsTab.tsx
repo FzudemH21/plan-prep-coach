@@ -3,6 +3,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer,
 } from 'recharts';
+import { timeAxisProps, timeLabel } from '@/utils/timeAxis';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -351,12 +352,12 @@ function ExerciseDetail({
       if (!tags) return [];
       return filteredSessions
         .filter(s => s.e1rm !== null)
-        .map(s => ({ label: formatShortDate(s.date), value: parseFloat((s.e1rm as number).toFixed(1)) }));
+        .map(s => ({ t: new Date(s.date + 'T12:00:00').getTime(), value: parseFloat((s.e1rm as number).toFixed(1)) }));
     }
     if (activeFormula) {
       return filteredSessions
-        .map(s => ({ label: formatShortDate(s.date), value: sessionValue(activeFormula, s.sets, paramUnits, aggregation) }))
-        .filter((d): d is { label: string; value: number } => d.value !== null)
+        .map(s => ({ t: new Date(s.date + 'T12:00:00').getTime(), value: sessionValue(activeFormula, s.sets, paramUnits, aggregation) }))
+        .filter((d): d is { t: number; value: number } => d.value !== null)
         .map(d => ({ ...d, value: parseFloat(d.value.toFixed(2)) }));
     }
     // Single param: aggregate completed-set values per session
@@ -369,9 +370,9 @@ function ExerciseDetail({
           if (!isNaN(v)) vals.push(v);
         }
         if (vals.length === 0) return null;
-        return { label: formatShortDate(s.date), value: parseFloat(aggregate(vals, aggregation).toFixed(2)) };
+        return { t: new Date(s.date + 'T12:00:00').getTime(), value: parseFloat(aggregate(vals, aggregation).toFixed(2)) };
       })
-      .filter((d): d is { label: string; value: number } => d !== null);
+      .filter((d): d is { t: number; value: number } => d !== null);
   }, [filteredSessions, chartMetric, aggregation, tags, activeFormula, paramUnits]);
 
   const latestE1RM = useMemo(() => {
@@ -531,7 +532,12 @@ function ExerciseDetail({
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                     <XAxis
-                      dataKey="label"
+                      // True to time: sessions stand by their date, not at equal distances
+                      dataKey="t"
+                      type="number"
+                      scale="time"
+                      {...timeAxisProps(chartData.map(d => d.t))}
+                      padding={{ left: 6, right: 6 }}
                       tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       axisLine={false}
                       tickLine={false}
@@ -560,6 +566,7 @@ function ExerciseDetail({
                         `${parseFloat(v.toFixed(1))}${activeMetricUnit ? ` ${activeMetricUnit}` : ''}`,
                         activeMetricLabel,
                       ]}
+                      labelFormatter={timeLabel}
                       labelStyle={{ color: 'hsl(var(--muted-foreground))' }}
                     />
                     <Area

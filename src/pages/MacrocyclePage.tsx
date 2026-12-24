@@ -54,7 +54,7 @@ import { useCalendarEvents, groupConsecutiveDates } from "@/hooks/useCalendarEve
 import { TEST_COLOR, EVENT_COLOR, testEventGradient } from "@/lib/eventColors";
 import { PlanNotesField } from "@/components/shared/PlanNotesField";
 import type { NewParameterInput } from "@/types/parametersV2";
-import { allValuesOf, defaultGoalSide, formatGoalRange, goalBaseline, goalDescription, goalMeasurePart, goalNumberOf, goalShowsPercent, goalUnit, GOAL_SIDE_LABELS, groupGoalsByParameter, latestValueLines, relinkMergedSideGoal, valuesOfMeasure } from "@/utils/goalMeasures";
+import { allValuesOf, formatGoalRange, goalBaseline, goalDescription, goalMeasurePart, goalNumberOf, goalShowsPercent, goalUnit, GOAL_SIDE_LABELS, groupGoalsByParameter, latestValueLines, newGoalSides, relinkMergedSideGoal, valuesOfMeasure } from "@/utils/goalMeasures";
 import { appliesToMeasure, hasCustomMeasures, measureById, parameterMeasures } from "@/utils/parameterMeasures";
 import { isDatabaseAction, useDatabaseAIActions } from "@/hooks/useDatabaseAIActions";
 import { applyNotesAction, readNotesHistory, restoreNotesVersion, strategyContext, WRITE_UP_PROMPT, type PlanNotesVersion } from "@/utils/planStrategy";
@@ -3056,30 +3056,27 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
           ? parameterMeasures(param).find((m) => m.name.trim().toLowerCase() === action.measureName!.trim().toLowerCase())
           : undefined;
         const measureId = measure && measure.id !== "main" ? measure.id : undefined;
-        // Per side without a side given: the same default as the goal dialog (LSI for numbers, else both sides)
-        const goalRef = {
-          measureId,
-          side: param?.perSide ? (action.side ?? defaultGoalSide(param, measureId)) : undefined,
-        };
-        const baseline = param && athleteParam ? goalBaseline(goalRef, param, allValuesOf(athleteParam)) ?? 0 : 0;
-        const target = action.targetValue === undefined ? 0
-          : (goalNumberOf(param ? measureById(param, goalRef.measureId) : undefined, String(action.targetValue)) ?? 0);
-        const pct = goalShowsPercent(goalRef, param) && baseline > 0 && action.targetValue !== undefined ? ((target - baseline) / baseline) * 100 : 0;
-        setSmartGoals((prev) => [
-          ...prev,
-          {
+        // One goal per side; per side without a side given: the LSI for numbers, else left and right
+        const newGoals = newGoalSides(param, measureId, action.side).map((side): SmartGoal => {
+          const goalRef = { measureId, side };
+          const baseline = param && athleteParam ? goalBaseline(goalRef, param, allValuesOf(athleteParam)) ?? 0 : 0;
+          const target = action.targetValue === undefined ? 0
+            : (goalNumberOf(param ? measureById(param, measureId) : undefined, String(action.targetValue)) ?? 0);
+          const pct = goalShowsPercent(goalRef, param) && baseline > 0 && action.targetValue !== undefined ? ((target - baseline) / baseline) * 100 : 0;
+          return {
             id: generateId(),
             description: param ? goalDescription(param, goalRef) : action.parameterName,
             baselineValue: baseline,
             desiredValue: target,
-            unit: param ? goalUnit(measureById(param, goalRef.measureId), goalRef.side, param.unit ?? "") : "",
+            unit: param ? goalUnit(measureById(param, measureId), side, param.unit ?? "") : "",
             percentChange: pct,
             testDates: [],
             ...(param ? { linkedParameterId: param.id } : {}),
             ...goalRef,
             ...(action.phaseNote ? { phaseNote: action.phaseNote } : {}),
-          },
-        ]);
+          };
+        });
+        setSmartGoals((prev) => [...prev, ...newGoals]);
         break;
       }
       case "remove_goal":
