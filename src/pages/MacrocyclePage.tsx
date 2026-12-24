@@ -307,14 +307,15 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
       }
     });
     
-    // Add "Ungrouped" for athletes without any group
+    // Everyone else — also athletes whose group no longer exists, else they couldn't be chosen
+    const groupIds = new Set(groups.map(g => g.id));
     const ungroupedAthletes = athletes
-      .filter(a => a.groupIds.length === 0)
+      .filter(a => !a.groupIds.some(id => groupIds.has(id)))
       .sort((a, b) => 
         getAthleteDisplayName(a).localeCompare(getAthleteDisplayName(b))
       );
     if (ungroupedAthletes.length > 0) {
-      grouped["Ungrouped"] = ungroupedAthletes;
+      grouped[Object.keys(grouped).length > 0 ? "Ungrouped" : "Athletes"] = ungroupedAthletes;
     }
     
     return grouped;

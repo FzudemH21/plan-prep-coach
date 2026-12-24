@@ -353,6 +353,20 @@ export function AthleteProfileView({
     }
   };
 
+  const [newGroupName, setNewGroupName] = useState('');
+  /** Creates a group with this athlete in it */
+  const createGroupWithAthlete = async () => {
+    const name = newGroupName.trim();
+    if (!name) return;
+    setNewGroupName('');
+    try {
+      const group = groups.find(g => g.name.trim().toLowerCase() === name.toLowerCase()) ?? await athleteData.createGroup(name);
+      addToGroup(group.id);
+    } catch (err) {
+      console.error('[groups] not created', err); // the store tells the coach
+    }
+  };
+
   const removeFromGroup = (groupId: string) => {
     const currentGroups = athlete.groupIds;
     onUpdateAthlete({ groupIds: currentGroups.filter((id) => id !== groupId) });
@@ -825,31 +839,39 @@ export function AthleteProfileView({
                 ) : (
                   <span className="text-sm text-muted-foreground">No groups</span>
                 )}
-                {availableGroups.length > 0 && (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-6 w-6 p-0 rounded-full">
-                        <Plus className="h-3 w-3" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-48 p-2" align="start">
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium text-muted-foreground mb-2">Add to group</p>
-                        {availableGroups.map((group) => (
-                          <Button
-                            key={group.id}
-                            variant="ghost"
-                            size="sm"
-                            className="w-full justify-start text-sm h-8"
-                            onClick={() => addToGroup(group.id)}
-                          >
-                            {group.name}
-                          </Button>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                )}
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-6 w-6 p-0 rounded-full" aria-label="Add to group">
+                      <Plus className="h-3 w-3" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-56 p-2" align="start">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-muted-foreground mb-2">Add to group</p>
+                      {availableGroups.map((group) => (
+                        <Button
+                          key={group.id}
+                          variant="ghost"
+                          size="sm"
+                          className="w-full justify-start text-sm h-8"
+                          onClick={() => addToGroup(group.id)}
+                        >
+                          {group.name}
+                        </Button>
+                      ))}
+                      <form className="flex gap-1 pt-1" onSubmit={e => { e.preventDefault(); void createGroupWithAthlete(); }}>
+                        <Input
+                          value={newGroupName}
+                          onChange={e => setNewGroupName(e.target.value)}
+                          placeholder="New group"
+                          aria-label="New group"
+                          className="h-8 text-sm"
+                        />
+                        <Button type="submit" variant="outline" size="sm" className="h-8 px-2" disabled={!newGroupName.trim()}>Add</Button>
+                      </form>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </div>
             </div>
 
