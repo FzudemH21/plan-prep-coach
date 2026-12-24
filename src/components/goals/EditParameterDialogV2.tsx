@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { Plus, X, ChevronDown } from 'lucide-react';
 import { useReadOnly } from '@/hooks/useDataScope';
+import { MethodEvidenceFields } from '@/components/goals/MethodEvidenceFields';
 import { ParameterV2, ParameterInteraction, ParameterMethodV2, PARAMETER_CATEGORIES, INTERACTION_STRENGTHS, InteractionDirection, InteractionStrength } from '@/types/parametersV2';
 import { ToolboxEntry } from '@/types/toolbox';
 import { ParameterMeasuresEditor } from '@/components/goals/ParameterMeasuresEditor';
@@ -40,13 +41,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-
-const EVIDENCE_QUALITY_OPTIONS = [
-  { value: "strong",         label: "Strong",         description: "Systematic review / meta-analysis with consistent results" },
-  { value: "moderate",       label: "Moderate",       description: "Single or multiple RCTs / well-controlled studies" },
-  { value: "preliminary",    label: "Preliminary",    description: "Observational, cohort, or cross-sectional evidence" },
-  { value: "expert_opinion", label: "Expert Opinion", description: "Case reports, coaching practice, or expert consensus" },
-] as const;
 
 interface EditParameterDialogV2Props {
   open: boolean;
@@ -107,11 +101,6 @@ export function EditParameterDialogV2({
   const [newContributesToStrength, setNewContributesToStrength] = useState<InteractionStrength>('moderate');
   const [newImprovedByStrength, setNewImprovedByStrength] = useState<InteractionStrength>('moderate');
   
-  // State for editing method rationale / evidence
-  const [editingRationale, setEditingRationale] = useState<string | null>(null);
-  const [rationaleValue, setRationaleValue] = useState('');
-  const [editingEvidence, setEditingEvidence] = useState<string | null>(null);
-  const [evidenceValue, setEvidenceValue] = useState('');
 
   // Get interactions where this parameter is the SOURCE (contributes to others)
   const contributesToInteractions = useMemo(() => 
@@ -234,32 +223,6 @@ export function EditParameterDialogV2({
     onAddInteraction(sourceParameterId, parameter.id, 'contributes_to', newImprovedByStrength);
     setImprovedBySearchOpen(false);
     setNewImprovedByStrength('moderate');
-  };
-
-  const handleStartEditRationale = (methodId: string, currentRationale: string) => {
-    setEditingRationale(methodId);
-    setRationaleValue(currentRationale || '');
-  };
-
-  const handleSaveRationale = (methodDbId: string) => {
-    onUpdateMethod(methodDbId, { rationale: rationaleValue });
-    setEditingRationale(null);
-    setRationaleValue('');
-  };
-
-  const handleStartEditEvidence = (methodId: string, currentEvidence: string) => {
-    setEditingEvidence(methodId);
-    setEvidenceValue(currentEvidence || '');
-  };
-
-  const handleSaveEvidence = (methodDbId: string) => {
-    onUpdateMethod(methodDbId, { evidence: evidenceValue });
-    setEditingEvidence(null);
-    setEvidenceValue('');
-  };
-
-  const handleSaveEvidenceQuality = (methodDbId: string, value: string) => {
-    onUpdateMethod(methodDbId, { evidenceQuality: value === "__none__" ? undefined : value || undefined });
   };
 
   const getStrengthIcon = (strength?: InteractionStrength) => {
@@ -810,122 +773,7 @@ export function EditParameterDialogV2({
                         </Button>
                       </div>
                       
-                      {/* Rationale section */}
-                      {editingRationale === method.id ? (
-                        <div className="mt-2 space-y-2">
-                          <Textarea
-                            value={rationaleValue}
-                            onChange={(e) => setRationaleValue(e.target.value)}
-                            placeholder="Why does this method improve this parameter?"
-                            className="text-sm min-h-[60px]"
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => handleSaveRationale(method.id)}
-                            >
-                              Save
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditingRationale(null);
-                                setRationaleValue('');
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-1">
-                          {method.rationale ? (
-                            <p
-                              className="text-xs text-muted-foreground cursor-pointer hover:text-foreground"
-                              onClick={() => handleStartEditRationale(method.id, method.rationale || '')}
-                            >
-                              {method.rationale}
-                            </p>
-                          ) : (
-                            <button
-                              className="text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() => handleStartEditRationale(method.id, '')}
-                            >
-                              + Add rationale
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Evidence section */}
-                      {editingEvidence === method.id ? (
-                        <div className="mt-2 space-y-2">
-                          <Textarea
-                            value={evidenceValue}
-                            onChange={(e) => setEvidenceValue(e.target.value)}
-                            placeholder="Research citations or supporting evidence..."
-                            className="text-sm min-h-[60px]"
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => handleSaveEvidence(method.id)}
-                            >
-                              Save
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditingEvidence(null);
-                                setEvidenceValue('');
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-1">
-                          {method.evidence ? (
-                            <p
-                              className="text-xs text-blue-600 dark:text-blue-400 cursor-pointer hover:text-foreground"
-                              onClick={() => handleStartEditEvidence(method.id, method.evidence || '')}
-                            >
-                              {method.evidence}
-                            </p>
-                          ) : (
-                            <button
-                              className="text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() => handleStartEditEvidence(method.id, '')}
-                            >
-                              + Add evidence
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Evidence Quality section */}
-                      <div className="mt-1">
-                        <Select
-                          value={method.evidenceQuality ?? "__none__"}
-                          onValueChange={(v) => handleSaveEvidenceQuality(method.id, v)}
-                        >
-                          <SelectTrigger className="h-7 text-xs w-full">
-                            <SelectValue placeholder="+ Set evidence quality" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">— none —</SelectItem>
-                            {EVIDENCE_QUALITY_OPTIONS.map((opt) => (
-                              <SelectItem key={opt.value} value={opt.value}>
-                                <span className="font-medium">{opt.label}</span>
-                                <span className="text-muted-foreground ml-1 text-xs">— {opt.description}</span>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
+                      <MethodEvidenceFields value={method} onChange={(updates) => onUpdateMethod(method.id, updates)} />
                     </div>
                   ))}
                 </div>

@@ -19,7 +19,7 @@ import { Plus, Trophy, Calendar, X, ChevronDown, Check } from 'lucide-react';
 import { SubGoal, Event } from '@/types/training';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ParameterV2, type ParameterMeasure } from '@/types/parametersV2';
+import { ParameterV2, type NewParameterInput } from '@/types/parametersV2';
 import { ToolboxEntry } from '@/types/toolbox';
 import { AddParameterDialogV2 } from '@/components/goals/AddParameterDialogV2';
 import { AthletePerformanceParameter, BiometricDefinition, AthleteBiometric } from '@/types/athlete';
@@ -61,19 +61,7 @@ interface CombinedTestEventDialogProps {
   // New props for parameters database integration
   allParameters?: ParameterV2[];
   toolboxEntries?: ToolboxEntry[];
-  onAddParameter?: (parameter: {
-    name: string;
-    unit?: string;
-    category?: string;
-    isBiometric?: boolean;
-    measures?: ParameterMeasure[];
-    perSide?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    interactions: { targetParameterId: string; direction: string; strength: string }[];
-    methods: { methodId: string; rationale?: string }[];
-  }) => void;
+  onAddParameter?: (parameter: NewParameterInput) => void;
   // New props for baseline auto-population
   selectedAthleteId?: string;
   athletePerformanceParameters?: AthletePerformanceParameter[];
@@ -200,19 +188,7 @@ export function CombinedTestEventDialog({
     }
   };
 
-  const handleAddNewParameter = (parameter: {
-    name: string;
-    unit?: string;
-    category?: string;
-    isBiometric?: boolean;
-    measures?: ParameterMeasure[];
-    perSide?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    interactions: any[];
-    methods: any[];
-  }) => {
+  const handleAddNewParameter = (parameter: NewParameterInput) => {
     onAddParameter?.(parameter);
     // Auto-select the new parameter name
     setNewName(parameter.name);

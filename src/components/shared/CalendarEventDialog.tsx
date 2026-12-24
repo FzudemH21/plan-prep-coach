@@ -1,6 +1,6 @@
 import { valuesOfMeasure } from '@/utils/goalMeasures';
 import { hasCustomMeasures, measureById, measureRef, parameterMeasures, parseMeasureRef } from '@/utils/parameterMeasures';
-import type { ParameterMeasure } from '@/types/parametersV2';
+import type { NewParameterInput } from '@/types/parametersV2';
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -69,7 +69,7 @@ export function CalendarEventDialog({
   const selfReported = useSelfReportedResults(
     athleteId ?? athletePerformanceParameters[0]?.athleteId ?? athleteBiometrics[0]?.athleteId ?? null
   );
-  const { data: parametersData, addParameter } = useParametersDataV2();
+  const { data: parametersData, createParameter } = useParametersDataV2();
   const { data: toolboxData } = useToolboxData();
   const athleteData = useAthletes();
 
@@ -214,32 +214,11 @@ export function CalendarEventDialog({
     resetForm();
   };
 
-  const handleCreateParameter = async (paramData: {
-    name: string;
-    unit?: string;
-    category?: string;
-    measures?: ParameterMeasure[];
-    perSide?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    interactions: unknown[];
-    methods: unknown[];
-  }) => {
-    const newParam = await addParameter({
-      name: paramData.name,
-      unit: paramData.unit,
-      category: paramData.category,
-      measures: paramData.measures,
-      perSide: paramData.perSide,
-      testInstructions: paramData.testInstructions,
-      testVideoUrl: paramData.testVideoUrl,
-    });
+  const handleCreateParameter = async (paramData: NewParameterInput) => {
+    const newParam = await createParameter(paramData);
     setCreateParamDialogOpen(false);
     // Auto-select the newly created parameter
-    if (newParam?.id) {
-      setSelectedParameterId(newParam.id);
-    }
+    setSelectedParameterId(newParam.id);
   };
 
   const tests = events.filter(e => e.type === 'test');

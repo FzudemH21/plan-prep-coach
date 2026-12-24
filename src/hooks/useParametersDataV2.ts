@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { createRecordStore, useRecordStore } from '@/lib/recordStore';
 import { joinFields, splitFields } from '@/lib/recordSplit';
-import { ParametersDatabaseV2, ParameterV2, ParameterInteraction, ParameterMethodV2, InteractionDirection, InteractionStrength } from '@/types/parametersV2';
+import { ParametersDatabaseV2, ParameterV2, ParameterInteraction, ParameterMethodV2, NewParameterInput, InteractionDirection, InteractionStrength } from '@/types/parametersV2';
 
 const LEGACY_KEY = 'parameters-database-v2';
 const OLD_LEGACY_KEY = 'goals-database-v2';
@@ -137,6 +137,36 @@ export function useParametersDataV2() {
     await saveData({ ...data, parameters: [...data.parameters, newParameter] });
     return newParameter;
   }, [data, saveData]);
+
+  /** Add a parameter together with its influences and methods, in a single save */
+  const createParameter = useCallback(async ({ interactions, methods, ...parameter }: NewParameterInput): Promise<ParameterV2> => {
+    const base = pendingRef.current;
+    const now = Date.now();
+    const created: ParameterV2 = { ...parameter, id: now.toString(), createdAt: new Date(now).toISOString() };
+    const pairs = new Set<string>();
+    const newInteractions: ParameterInteraction[] = [];
+    interactions.forEach((i) => {
+      // Always stored as "contributes to"
+      const [source, target] = i.direction === 'contributes_to' ? [created.id, i.targetParameterId] : [i.targetParameterId, created.id];
+      if (pairs.has(`${source}|${target}`)) return;
+      pairs.add(`${source}|${target}`);
+      newInteractions.push({ id: `${now}_i${newInteractions.length}`, sourceParameterId: source, targetParameterId: target, direction: 'contributes_to', strength: i.strength });
+    });
+    const next: ParametersDatabaseV2 = {
+      ...base,
+      parameters: [...base.parameters, created],
+      interactions: [...base.interactions, ...newInteractions],
+      parameterMethods: [...base.parameterMethods, ...methods.map((m, i) => ({ ...m, id: `${now}_m${i}`, parameterId: created.id }))],
+    };
+    pendingRef.current = next;
+    try {
+      await saveData(next);
+    } catch (err) {
+      pendingRef.current = base;
+      throw err;
+    }
+    return created;
+  }, [saveData]);
 
   /** Add complete parameters with their own ids (skips ids that already exist) — e.g. the body
    *  metrics moved over from the athlete database, which keep their ids so references stay valid. */
@@ -308,6 +338,7 @@ export function useParametersDataV2() {
     data,
     isLoading,
     addParameter,
+    createParameter,
     addParametersBulk,
     importParameters,
     updateParameter,

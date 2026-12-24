@@ -16,7 +16,8 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { Plus, X, ArrowUp, ArrowRight, ChevronDown } from 'lucide-react';
-import { ParameterV2, PARAMETER_CATEGORIES, INTERACTION_STRENGTHS, InteractionDirection, InteractionStrength } from '@/types/parametersV2';
+import { MethodEvidenceFields, type MethodEvidence } from '@/components/goals/MethodEvidenceFields';
+import { ParameterV2, NewParameterInput, PARAMETER_CATEGORIES, INTERACTION_STRENGTHS, InteractionDirection, InteractionStrength } from '@/types/parametersV2';
 import { ToolboxEntry } from '@/types/toolbox';
 import { ParameterMeasuresEditor } from '@/components/goals/ParameterMeasuresEditor';
 import { measuresToStore, parameterMeasures } from '@/utils/parameterMeasures';
@@ -48,32 +49,14 @@ interface PendingInteraction {
   strength: InteractionStrength;
 }
 
-interface PendingMethod {
-  methodId: string;
-  rationale?: string;
-}
+type PendingMethod = NewParameterInput['methods'][number];
 
 interface AddParameterDialogV2Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   allParameters: ParameterV2[];
   toolboxEntries: ToolboxEntry[];
-  onAdd: (parameter: {
-    name: string;
-    unit?: string;
-    category?: string;
-    /** Body measurement rather than a performance metric */
-    isBiometric?: boolean;
-    /** What is recorded (unset = one number measure in `unit`) */
-    measures?: ParameterMeasure[];
-    /** Recorded per side (left / right) */
-    perSide?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    interactions: PendingInteraction[];
-    methods: PendingMethod[];
-  }) => void;
+  onAdd: (parameter: NewParameterInput) => void;
   /** Custom z-index class for nested dialog scenarios */
   containerClassName?: string;
 }
@@ -111,10 +94,6 @@ export function AddParameterDialogV2({
   const [newContributesToStrength, setNewContributesToStrength] = useState<InteractionStrength>('moderate');
   const [newImprovedByStrength, setNewImprovedByStrength] = useState<InteractionStrength>('moderate');
   
-  // State for editing method rationale
-  const [editingRationale, setEditingRationale] = useState<string | null>(null);
-  const [rationaleValue, setRationaleValue] = useState('');
-
   const COMMON_UNITS = [
     'kg', 'lbs', 's', 'min', 'm', 'cm', 'km', 'mph', 'm/s', '%', 'reps', 'sets',
     'kg/bw', '%1RM', 'W', 'W/kg', 'bpm', 'kcal', 'RPE', 'RiR'
@@ -195,7 +174,7 @@ export function AddParameterDialogV2({
   const handleAddMethod = (methodId: string) => {
     setPendingMethods([
       ...pendingMethods,
-      { methodId, rationale: '' },
+      { methodId },
     ]);
     setMethodSearchOpen(false);
   };
@@ -204,21 +183,8 @@ export function AddParameterDialogV2({
     setPendingMethods(pendingMethods.filter((m) => m.methodId !== methodId));
   };
 
-  const handleStartEditRationale = (methodId: string, currentRationale: string) => {
-    setEditingRationale(methodId);
-    setRationaleValue(currentRationale || '');
-  };
-
-  const handleSaveRationale = (methodId: string) => {
-    setPendingMethods(
-      pendingMethods.map((m) =>
-        m.methodId === methodId
-          ? { ...m, rationale: rationaleValue }
-          : m
-      )
-    );
-    setEditingRationale(null);
-    setRationaleValue('');
+  const handleUpdateMethod = (methodId: string, updates: MethodEvidence) => {
+    setPendingMethods((prev) => prev.map((m) => (m.methodId === methodId ? { ...m, ...updates } : m)));
   };
 
   const handleSubmit = () => {
@@ -251,6 +217,7 @@ export function AddParameterDialogV2({
     setName('');
     setUnit('');
     setCategory('');
+    setIsBiometric(false);
     setMeasures(parameterMeasures({}));
     setPerSide(false);
     setTestInstructions('');
@@ -258,8 +225,6 @@ export function AddParameterDialogV2({
     setPendingContributesTo([]);
     setPendingImprovedBy([]);
     setPendingMethods([]);
-    setEditingRationale(null);
-    setRationaleValue('');
     setNewContributesToStrength('moderate');
     setNewImprovedByStrength('moderate');
     onOpenChange(false);
@@ -730,53 +695,7 @@ export function AddParameterDialogV2({
                         </Button>
                       </div>
                       
-                      {/* Rationale section */}
-                      {editingRationale === method.methodId ? (
-                        <div className="mt-2 space-y-2">
-                          <Textarea
-                            value={rationaleValue}
-                            onChange={(e) => setRationaleValue(e.target.value)}
-                            placeholder="Why does this method improve this parameter?"
-                            className="text-sm min-h-[60px]"
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => handleSaveRationale(method.methodId)}
-                            >
-                              Save
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditingRationale(null);
-                                setRationaleValue('');
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-1">
-                          {method.rationale ? (
-                            <p 
-                              className="text-xs text-muted-foreground cursor-pointer hover:text-foreground"
-                              onClick={() => handleStartEditRationale(method.methodId, method.rationale || '')}
-                            >
-                              {method.rationale}
-                            </p>
-                          ) : (
-                            <button
-                              className="text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() => handleStartEditRationale(method.methodId, '')}
-                            >
-                              + Add rationale
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      <MethodEvidenceFields value={method} onChange={(updates) => handleUpdateMethod(method.methodId, updates)} />
                     </div>
                   ))}
                 </div>

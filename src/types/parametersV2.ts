@@ -90,6 +90,12 @@ export interface ParameterMethodV2 {
   measureIds?: string[];
 }
 
+/** What the "Add New Parameter" dialog returns */
+export type NewParameterInput = Omit<ParameterV2, 'id' | 'createdAt'> & {
+  interactions: Array<{ targetParameterId: string; direction: InteractionDirection; strength: InteractionStrength }>;
+  methods: Array<Pick<ParameterMethodV2, 'methodId' | 'rationale' | 'evidence' | 'evidenceQuality'>>;
+};
+
 export interface ParametersDatabaseV2 {
   parameters: ParameterV2[];
   /** Body metrics already added from the old athlete-database list (ids). A body metric deleted

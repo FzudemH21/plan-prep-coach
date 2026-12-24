@@ -37,7 +37,7 @@ import { useToolboxData } from '@/hooks/useToolboxData';
 import { isDatabaseAction, useDatabaseAIActions } from '@/hooks/useDatabaseAIActions';
 import { hasCustomMeasures, measureSummary, parameterMeasures } from '@/utils/parameterMeasures';
 import { useToast } from '@/hooks/use-toast';
-import { ParameterV2, ParameterInteraction, ParameterMethodV2, PARAMETER_CATEGORIES, InteractionDirection, InteractionStrength, type ParameterMeasure } from '@/types/parametersV2';
+import { ParameterV2, NewParameterInput, ParameterInteraction, ParameterMethodV2, PARAMETER_CATEGORIES, InteractionDirection, InteractionStrength, type ParameterMeasure } from '@/types/parametersV2';
 import { AddParameterDialogV2 } from '@/components/goals/AddParameterDialogV2';
 import { EditParameterDialogV2 } from '@/components/goals/EditParameterDialogV2';
 import { useReadOnly } from '@/hooks/useDataScope';
@@ -64,6 +64,7 @@ export default function AthleticismDatabaseV2() {
     getInteractionsForParameter,
     getContributesToParameters,
     getImprovedByParameters,
+    createParameter,
     addParameterMethod,
     addParameterMethodsBulk,
     updateParameterMethod,
@@ -182,54 +183,12 @@ export default function AthleticismDatabaseV2() {
     setCategoryFilterOpen(false);
   };
 
-  const handleAddParameter = (parameterData: {
-    name: string;
-    unit?: string;
-    category?: string;
-    isBiometric?: boolean;
-    measures?: ParameterMeasure[];
-    perSide?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    interactions: { targetParameterId: string; direction: InteractionDirection; strength: InteractionStrength }[];
-    methods: { methodId: string; rationale?: string }[];
-  }) => {
-    const newParameterId = Date.now().toString();
-    const newParameter: ParameterV2 = {
-      id: newParameterId,
-      name: parameterData.name,
-      unit: parameterData.unit,
-      category: parameterData.category,
-      isBiometric: parameterData.isBiometric,
-      measures: parameterData.measures,
-      perSide: parameterData.perSide,
-      testInstructions: parameterData.testInstructions,
-      testVideoUrl: parameterData.testVideoUrl,
-      createdAt: new Date().toISOString(),
-    };
-
-    const newInteractions: ParameterInteraction[] = parameterData.interactions.map((interaction, idx) => ({
-      id: (Date.now() + idx + 1).toString(),
-      sourceParameterId: interaction.direction === 'contributes_to' ? newParameterId : interaction.targetParameterId,
-      targetParameterId: interaction.direction === 'contributes_to' ? interaction.targetParameterId : newParameterId,
-      direction: 'contributes_to' as InteractionDirection,
-      strength: interaction.strength,
-    }));
-
-    const newMethods: ParameterMethodV2[] = parameterData.methods.map((method, idx) => ({
-      id: (Date.now() + parameterData.interactions.length + idx + 1).toString(),
-      parameterId: newParameterId,
-      methodId: method.methodId,
-      rationale: method.rationale,
-    }));
-
-    saveData({
-      ...data,
-      parameters: [...data.parameters, newParameter],
-      interactions: [...data.interactions, ...newInteractions],
-      parameterMethods: [...data.parameterMethods, ...newMethods],
-    });
+  const handleAddParameter = async (parameterData: NewParameterInput) => {
+    try {
+      await createParameter(parameterData);
+    } catch {
+      return; // the store has already said why it wasn't saved
+    }
 
     toast({ title: 'Parameter added', description: `"${parameterData.name}" has been created.` });
   };

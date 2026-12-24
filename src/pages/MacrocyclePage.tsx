@@ -53,7 +53,7 @@ import { useTrainingPrograms } from "@/hooks/useTrainingPrograms";
 import { useCalendarEvents, groupConsecutiveDates } from "@/hooks/useCalendarEvents";
 import { TEST_COLOR, EVENT_COLOR, testEventGradient } from "@/lib/eventColors";
 import { PlanNotesField } from "@/components/shared/PlanNotesField";
-import type { ParameterMeasure } from "@/types/parametersV2";
+import type { NewParameterInput } from "@/types/parametersV2";
 import { allValuesOf, defaultGoalSide, formatGoalRange, goalBaseline, goalDescription, goalMeasurePart, goalNumberOf, goalShowsPercent, goalUnit, GOAL_SIDE_LABELS, groupGoalsByParameter, latestValueLines, relinkMergedSideGoal, valuesOfMeasure } from "@/utils/goalMeasures";
 import { appliesToMeasure, hasCustomMeasures, measureById, parameterMeasures } from "@/utils/parameterMeasures";
 import { isDatabaseAction, useDatabaseAIActions } from "@/hooks/useDatabaseAIActions";
@@ -100,7 +100,7 @@ export default function MacrocyclePage() {
   const { markDirty, status: autoSaveStatus } = useWizardAutoSave();
   const { setMacrocycleData: setContextMacrocycleData } = useWizardData();
   const { getEventsForDate } = useCalendarEvents();
-  const { data: parametersDataV2, addParameter: addAthleticismParameter, addInteraction: addParameterInteraction } = useParametersDataV2();
+  const { data: parametersDataV2, createParameter } = useParametersDataV2();
   const { data: toolboxData } = useToolboxData();
   const { athletes, groups, getAthletePerformanceParameters, getAthleteBiometrics, biometricDefinitions, getAthleteCalendarAssignments } = useAthletes();
   const { retrieve: ragRetrieve } = useRAGRetrieval();
@@ -879,39 +879,9 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
   const [newlyCreatedParameterId, setNewlyCreatedParameterId] = useState<string | null>(null);
 
   // Handler for creating a new parameter from the goal dialog
-  const handleCreateParameter = async (paramData: {
-    name: string;
-    unit?: string;
-    category?: string;
-    isBiometric?: boolean;
-    measures?: ParameterMeasure[];
-    perSide?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    interactions: any[];
-    methods: any[];
-  }) => {
-    // Add parameter to Athleticism Database
-    const newParam = await addAthleticismParameter({
-      name: paramData.name,
-      unit: paramData.unit,
-      category: paramData.category,
-      isBiometric: paramData.isBiometric,
-      measures: paramData.measures,
-      perSide: paramData.perSide,
-      testInstructions: paramData.testInstructions,
-      testVideoUrl: paramData.testVideoUrl,
-    });
-    const newParamId = newParam?.id;
-    
-    // Add parameter interactions and methods if provided
-    paramData.interactions.forEach(interaction => {
-      // Would need to call addInteraction but keeping it simple for now
-    });
-    paramData.methods.forEach(method => {
-      // Would need to call addParameterMethod but keeping it simple for now
-    });
+  const handleCreateParameter = async (paramData: NewParameterInput) => {
+    // Add the parameter, with its influences and methods, to the parameter database
+    const newParam = await createParameter(paramData);
 
     // NOTE: intentionally NOT auto-adding this parameter to the athlete's
     // performance parameters here — that's a separate decision (start tracking
@@ -921,7 +891,7 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
     // in the goal picker, which was confusing.
 
     setIsCreateParameterDialogOpen(false);
-    setNewlyCreatedParameterId(newParamId ?? null);
+    setNewlyCreatedParameterId(newParam.id);
 
     // Reopen the goal dialog so user can select the newly created parameter
     if (pendingGoalAfterParameterCreation) {
@@ -1041,41 +1011,14 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
   };
 
   // Handler for when a new parameter is created via the parameter dialog
-  const handleParameterCreatedAsSubGoal = async (paramData: {
-    name: string;
-    unit?: string;
-    category?: string;
-    measures?: ParameterMeasure[];
-    perSide?: boolean;
-    isBiometric?: boolean;
-    /** How to perform the test and a demo video — shown to athletes ("Test details") */
-    testInstructions?: string;
-    testVideoUrl?: string;
-    contributesTo?: Array<{ parameterId: string; strength?: 'strong' | 'moderate' | 'weak' }>;
-    improvedBy?: Array<{ parameterId: string; strength?: 'strong' | 'moderate' | 'weak' }>;
-    methods?: Array<{ methodId: string; rationale?: string }>;
-  }) => {
-    // Create the parameter in the database
-    const newParam = await addAthleticismParameter({
-      name: paramData.name,
-      unit: paramData.unit,
-      category: paramData.category,
-      measures: paramData.measures,
-      perSide: paramData.perSide,
-      isBiometric: paramData.isBiometric,
-      testInstructions: paramData.testInstructions,
-      testVideoUrl: paramData.testVideoUrl,
-    });
-    
-    // If there's a parent goal and it's linked to a parameter, create an interaction
-    if (createParameterForGoalId) {
-      const parentGoal = smartGoals.find(g => g.id === createParameterForGoalId);
-      if (parentGoal?.linkedParameterId) {
-        // This new parameter contributes_to the parent goal's parameter
-        addParameterInteraction(newParam.id, parentGoal.linkedParameterId, 'contributes_to', 'moderate');
-      }
-    }
-    
+  const handleParameterCreatedAsSubGoal = async (paramData: NewParameterInput) => {
+    // Under a goal linked to a parameter, the new parameter contributes to that one
+    const parentParameterId = smartGoals.find(g => g.id === createParameterForGoalId)?.linkedParameterId;
+    const newParam = await createParameter(parentParameterId ? {
+      ...paramData,
+      interactions: [...paramData.interactions, { targetParameterId: parentParameterId, direction: 'contributes_to', strength: 'moderate' }],
+    } : paramData);
+
     // Create a sub-goal for this parameter
     const newSubGoal: SubGoal = {
       id: `subgoal-${Date.now()}`,

@@ -599,7 +599,7 @@ export function MasterPlannerColumn({
   } | null>(null);
   
   // Parameters database hook for test method dropdown
-  const { data: parametersData, addParameter } = useParametersDataV2();
+  const { data: parametersData, createParameter } = useParametersDataV2();
   const { data: parametersToolboxData } = useToolboxData();
   const { getExerciseHistory } = useExerciseMetrics(athleteConnectionId ?? null);
   
@@ -2578,18 +2578,7 @@ export function MasterPlannerColumn({
         onUpdateTestValues={onUpdateTestValues}
         allParameters={parametersData.parameters}
         toolboxEntries={parametersToolboxData?.entries || []}
-        onAddParameter={(param) => {
-          addParameter({
-            name: param.name,
-            unit: param.unit,
-            category: param.category,
-            isBiometric: param.isBiometric,
-            measures: param.measures,
-            perSide: param.perSide,
-            testInstructions: param.testInstructions,
-            testVideoUrl: param.testVideoUrl,
-          });
-        }}
+        onAddParameter={(param) => { void createParameter(param).catch(() => { /* the store has already said why */ }); }}
         selectedAthleteId={selectedAthleteId}
         athletePerformanceParameters={athletePerformanceParameters}
         biometricDefinitions={biometricDefinitions}
