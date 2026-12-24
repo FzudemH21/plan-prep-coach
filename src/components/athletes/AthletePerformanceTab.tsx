@@ -478,7 +478,12 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
   const sideChartData = sideView === 'both' ? toSideChartData(selectedValues, timeRange) : [];
   const chartNumbers = sideView === 'both' ? sideChartData.flatMap(d => [d.L, d.R]) : chartData.map(d => d.value);
   // The open end is rounded by the chart; with negative values only, 0 is the top
-  const yDomain: ['auto' | 0, 'auto' | 0] = !fromZero ? ['auto', 'auto']
+  // LSI (weaker ÷ stronger side) can't be above 100 %: 100 is always the top; zoomed in, the bottom is 90, 75, 50 or 0
+  const lsiMin = Math.min(100, ...chartNumbers.map(n => n ?? 100));
+  const lsiStep = fromZero ? 20 : [2, 5, 10].find(step => lsiMin >= 100 - 5 * step) ?? 20;
+  const yTicks = sideView === 'lsi' ? [5, 4, 3, 2, 1, 0].map(n => 100 - n * lsiStep) : undefined;
+  const yDomain: [number | 'auto', number | 'auto'] = yTicks ? [yTicks[0], 100]
+    : !fromZero ? ['auto', 'auto']
     : [chartNumbers.some(n => (n ?? 0) < 0) ? 'auto' : 0, chartNumbers.some(n => (n ?? 0) > 0) ? 'auto' : 0];
   /** Both sides: the latest value of each, and the LSI when both are from the same day */
   const latestSides = useMemo(() => {
@@ -784,7 +789,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                       <LineChartRc data={sideChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                         <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={yDomain} />
+                        <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={yDomain} ticks={yTicks} />
                         <Tooltip
                           contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
                           formatter={(v: number, name: string) => [`${v}${selectedUnit ? ` ${selectedUnit}` : ''}`, name]}
@@ -793,7 +798,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {(['L', 'R'] as const).map(sd => (
                           <Line key={sd} type="monotone" dataKey={sd} name={SIDE_NAMES[sd]} stroke={SIDE_COLORS[sd]} strokeWidth={2}
-                            dot={{ r: 3, fill: SIDE_COLORS[sd] }} activeDot={{ r: 5 }} connectNulls />
+                            dot={{ r: 3, fill: SIDE_COLORS[sd] }} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
                         ))}
                       </LineChartRc>
                     </ResponsiveContainer>
@@ -819,7 +824,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                           tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                           axisLine={false}
                           tickLine={false}
-                          domain={yDomain}
+                          domain={yDomain} ticks={yTicks}
                         />
                         <Tooltip
                           contentStyle={{
@@ -839,6 +844,8 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                           fill="url(#performanceGrad)"
                           dot={{ r: 3, fill: 'hsl(var(--primary))' }}
                           activeDot={{ r: 5 }}
+                          // While it runs, the line would stand at its old place on the new axis
+                          isAnimationActive={false}
                         />
                       </AreaChart>
                     </ResponsiveContainer>
