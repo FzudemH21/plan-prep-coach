@@ -529,9 +529,9 @@ export function CombinedTestEventDialog({
                         variant="outline"
                         role="combobox"
                         aria-expanded={parameterDropdownOpen}
-                        className="w-full justify-between font-normal h-10"
+                        className="w-full justify-between font-normal h-auto min-h-10 whitespace-normal text-left"
                       >
-                        <span className={cn(!newName && "text-muted-foreground")}>
+                        <span className={cn("min-w-0 break-words", !newName && "text-muted-foreground")}>
                           {newName || "Select a parameter..."}
                         </span>
                         <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />

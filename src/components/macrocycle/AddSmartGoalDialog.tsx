@@ -293,10 +293,10 @@ export function AddSmartGoalDialog({
                   variant="outline"
                   role="combobox"
                   aria-expanded={comboboxOpen}
-                  className="w-full justify-between"
+                  className="w-full justify-between h-auto min-h-10 whitespace-normal text-left"
                 >
                   {selectedParameterId ? (
-                    <span className="truncate">{description}</span>
+                    <span className="min-w-0 break-words">{description}</span>
                   ) : (
                     "Select a parameter..."
                   )}
@@ -325,7 +325,7 @@ export function AddSmartGoalDialog({
                               )}
                             />
                             <div className="flex-1 min-w-0">
-                              <span className="truncate">{param.name}</span>
+                              <span className="break-words">{param.name}</span>
                               {param.latestValue && (
                                 <span className="ml-2 text-muted-foreground text-sm">
                                   (current: {param.latestValue} {param.unit})
@@ -355,7 +355,7 @@ export function AddSmartGoalDialog({
                                 )}
                               />
                               <div className="flex-1 min-w-0">
-                                <span className="truncate">{param.name}</span>
+                                <span className="break-words">{param.name}</span>
                                 {param.unit && (
                                   <span className="ml-2 text-muted-foreground text-sm">
                                     ({param.unit})

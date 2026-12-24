@@ -391,9 +391,9 @@ export function CalendarEventDialog({
                         role="combobox"
                         aria-expanded={parameterComboOpen}
                         onClick={() => setParameterComboOpen(o => !o)}
-                        className="w-full justify-between font-normal min-h-[44px] sm:min-h-0"
+                        className="w-full justify-between font-normal h-auto min-h-[44px] sm:min-h-10 whitespace-normal text-left"
                       >
-                        <span className={cn('min-w-0 truncate', !selectedParameter && 'text-muted-foreground')}>
+                        <span className={cn('min-w-0 break-words', !selectedParameter && 'text-muted-foreground')}>
                           {selectedParameter?.name ?? 'Select a parameter...'}
                         </span>
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />

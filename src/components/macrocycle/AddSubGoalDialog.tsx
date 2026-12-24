@@ -382,10 +382,10 @@ export function AddSubGoalDialog({
                       variant="outline"
                       role="combobox"
                       aria-expanded={comboboxOpen}
-                      className="w-full justify-between"
+                      className="w-full justify-between h-auto min-h-10 whitespace-normal text-left"
                     >
                       {description ? (
-                        <span className="truncate">{description}</span>
+                        <span className="min-w-0 break-words">{description}</span>
                       ) : (
                         "Select or create a parameter..."
                       )}

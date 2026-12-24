@@ -176,7 +176,7 @@ function MetricRow({
         isSelected ? 'bg-primary/10' : 'hover:bg-muted/40'
       )}
     >
-      <span className={cn('flex-1 min-w-0 text-sm font-medium truncate', isSelected && 'text-primary')}>
+      <span title={name} className={cn('flex-1 min-w-0 text-sm font-medium break-words line-clamp-3', isSelected && 'text-primary')}>
         {name}
       </span>
       <span className="w-[72px] shrink-0 text-xs text-muted-foreground text-right truncate" title={valueText ? `Left / right: ${valueText}` : undefined}>
@@ -1082,7 +1082,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
       <div className="flex flex-1 min-h-0">
 
       {/* ── Left panel ────────────────────────────────────────────────────── */}
-      {/* Rows truncate long names: the scroll area's inner wrapper is a block, not the default table (which grew to the full text width and pushed Value / Updated out of view) */}
+      {/* Rows wrap long names: the scroll area's inner wrapper is a block, not the default table (which grew to the full text width and pushed Value / Updated out of view) */}
       <div className="w-96 shrink-0 border-r flex flex-col">
 
         {/* Search + Add */}
@@ -1287,10 +1287,12 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
               <Label>Select parameter</Label>
               <Popover open={performanceComboOpen} onOpenChange={setPerformanceComboOpen}>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" role="combobox" className="w-full justify-between">
-                    {selectedAthleticismParamId
-                      ? athleticismParameters.find(p => p.id === selectedAthleticismParamId)?.name
-                      : 'Select a parameter…'}
+                  <Button variant="outline" role="combobox" className="w-full justify-between h-auto min-h-10 whitespace-normal text-left">
+                    <span className="min-w-0 break-words">
+                      {selectedAthleticismParamId
+                        ? athleticismParameters.find(p => p.id === selectedAthleticismParamId)?.name
+                        : 'Select a parameter…'}
+                    </span>
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
@@ -1309,10 +1311,10 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                               setPerformanceComboOpen(false);
                             }}
                           >
-                            <Check className={cn('mr-2 h-4 w-4', selectedAthleticismParamId === param.id ? 'opacity-100' : 'opacity-0')} />
-                            <span>{param.name}</span>
-                            {param.unit && <span className="ml-2 text-muted-foreground text-sm">({param.unit})</span>}
-                            {param.category && <Badge variant="secondary" className="ml-2 text-xs">{param.category}</Badge>}
+                            <Check className={cn('mr-2 h-4 w-4 shrink-0', selectedAthleticismParamId === param.id ? 'opacity-100' : 'opacity-0')} />
+                            <span className="min-w-0 break-words">{param.name}</span>
+                            {param.unit && <span className="ml-2 shrink-0 text-muted-foreground text-sm">({param.unit})</span>}
+                            {param.category && <Badge variant="secondary" className="ml-2 shrink-0 text-xs">{param.category}</Badge>}
                           </CommandItem>
                         ))}
                       </CommandGroup>
