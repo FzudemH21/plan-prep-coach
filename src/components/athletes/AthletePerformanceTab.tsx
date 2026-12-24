@@ -53,6 +53,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
+import { usePersistentFlags } from '@/hooks/usePersistentState';
 import {
   Plus,
   Trash2,
@@ -467,9 +468,18 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
         : resolvedSelected.param.name
     : '';
 
+  // Chart axis: performance starts at 0 (true proportions), body metrics are zoomed in (81 → 79 kg would
+  // be a flat line). Can be switched per parameter; remembered in this browser.
+  const [axisFromZero, setAxisFromZero] = usePersistentFlags('view:performanceAxisFromZero');
+  const axisKey = resolvedSelected ? (resolvedSelected.kind === 'biometric' ? resolvedSelected.def.id : resolvedSelected.param.id) : '';
+  const fromZero = axisFromZero[axisKey] ?? topTab === 'performance';
   const latestValue = getLatestValue(selectedValues);
   const chartData = toChartData(selectedValues, timeRange);
   const sideChartData = sideView === 'both' ? toSideChartData(selectedValues, timeRange) : [];
+  const chartNumbers = sideView === 'both' ? sideChartData.flatMap(d => [d.L, d.R]) : chartData.map(d => d.value);
+  // The open end is rounded by the chart; with negative values only, 0 is the top
+  const yDomain: ['auto' | 0, 'auto' | 0] = !fromZero ? ['auto', 'auto']
+    : [chartNumbers.some(n => (n ?? 0) < 0) ? 'auto' : 0, chartNumbers.some(n => (n ?? 0) > 0) ? 'auto' : 0];
   /** Both sides: the latest value of each, and the LSI when both are from the same day */
   const latestSides = useMemo(() => {
     if (sideView !== 'both') return null;
@@ -756,6 +766,17 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                       {r}
                     </Button>
                   ))}
+                  {(sideView === 'both' ? sideChartData : chartData).length >= 2 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-7 text-xs px-2.5 text-muted-foreground"
+                      title={fromZero ? 'Show small changes larger' : 'Start the axis at 0'}
+                      onClick={() => setAxisFromZero(prev => ({ ...prev, [axisKey]: !fromZero }))}
+                    >
+                      {fromZero ? 'Zoom in' : 'Start at 0'}
+                    </Button>
+                  )}
                 </div>
                 {sideView === 'both' && sideChartData.length >= 2 ? (
                   <div className="h-48 w-full">
@@ -763,7 +784,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                       <LineChartRc data={sideChartData} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                         <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
+                        <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={yDomain} />
                         <Tooltip
                           contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
                           formatter={(v: number, name: string) => [`${v}${selectedUnit ? ` ${selectedUnit}` : ''}`, name]}
@@ -798,7 +819,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                           tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                           axisLine={false}
                           tickLine={false}
-                          domain={['auto', 'auto']}
+                          domain={yDomain}
                         />
                         <Tooltip
                           contentStyle={{
