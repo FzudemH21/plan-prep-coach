@@ -80,6 +80,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
   const [editing, setEditing] = useState(false);
   const [printing, setPrinting] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
   const { cardData, options, optionsLoading, metricOptions, metricOption, choiceOfOption } = useOverviewCards({
     athleteId, connection, parameters, tracked, biometrics, reported, cards, choosing: editing,
   });
@@ -94,6 +95,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
   });
   const { drag, ghostRef, onPointerDown } = useTileDrag({
     ids: cards.map(c => c.id),
+    grid,
     scroller,
     // Cards another coach added in the meantime stay, at the end
     onDrop: order => setCards(prev => {
@@ -132,7 +134,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
           </Button>
         )}
       </div>
-      <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3', drag && '[&_svg]:pointer-events-none')}>
+      <div ref={grid} className={cn('relative grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3', drag && '[&_svg]:pointer-events-none')}>
         {shown.map((card, index) => {
           const data = cardData(card);
           const s = card.source;

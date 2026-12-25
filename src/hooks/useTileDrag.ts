@@ -1,13 +1,14 @@
 /**
- * useTileDrag — dragging tiles of a grid into order with mouse, pen or finger. The other tiles make room
- * while dragging, a copy of the tile follows the pointer, and letting go keeps the order shown. (The
+ * useTileDrag — dragging tiles of a grid into order with mouse, pen or finger. The other tiles slide
+ * aside while dragging, a copy of the tile follows the pointer, and letting go keeps the order shown;
+ * between tiles or after the last one the nearest place counts. (The
  * browser's own drag & drop loses the drop when the button is released quickly.)
  *
- * Tiles carry data-tile={id}. Fields and buttons inside a tile keep working: a drag never starts on them,
+ * Tiles carry data-tile={id} and are children of `grid` (position: relative). Fields and buttons inside a tile keep working: a drag never starts on them,
  * except on data-drag-ok ones (a click on those still works). With a finger only data-drag-handle
  * elements start a drag — everywhere else the page scrolls. Escape cancels.
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 
 /** Moved less than this it is a click */
 const START_DISTANCE = 5;
@@ -33,8 +34,25 @@ export function moveTile(order: string[], id: string, to: string): string[] {
   return next;
 }
 
-export function useTileDrag({ ids, scroller, onDrop }: {
+const tilesOf = (grid: HTMLElement | null) => [...(grid?.querySelectorAll<HTMLElement>(':scope > [data-tile]') ?? [])];
+
+/** The tile at a point, else the nearest — by the places in the grid, not where a sliding tile is just now */
+function nearestTile(grid: HTMLElement | null, x: number, y: number): string | null {
+  if (!grid) return null;
+  const { left, top } = grid.getBoundingClientRect();
+  let best: { id: string; distance: number } | null = null;
+  for (const el of tilesOf(grid)) {
+    const dx = Math.max(left + el.offsetLeft - x, 0, x - (left + el.offsetLeft + el.offsetWidth));
+    const dy = Math.max(top + el.offsetTop - y, 0, y - (top + el.offsetTop + el.offsetHeight));
+    const distance = dy * 10_000 + dx; // the row first: beside the last tile is the end, not the tile above
+    if (!best || distance < best.distance) best = { id: el.dataset.tile!, distance };
+  }
+  return best?.id ?? null;
+}
+
+export function useTileDrag({ ids, grid, scroller, onDrop }: {
   ids: string[];
+  grid: RefObject<HTMLElement>;
   scroller: RefObject<HTMLElement>;
   onDrop: (order: string[]) => void;
 }) {
@@ -46,6 +64,24 @@ export function useTileDrag({ ids, scroller, onDrop }: {
   const latest = useRef({ ids, onDrop });
   latest.current = { ids, onDrop };
   useEffect(() => () => stop.current?.(), []);
+
+  // Tiles slide to their new place
+  const places = useRef(new Map<string, { x: number; y: number }>());
+  const dragId = drag?.id;
+  const orderKey = drag?.order.join('\n');
+  useLayoutEffect(() => {
+    const before = places.current;
+    places.current = new Map();
+    if (orderKey === undefined) return; // not dragging
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const el of tilesOf(grid.current)) {
+      const now = { x: el.offsetLeft, y: el.offsetTop };
+      places.current.set(el.dataset.tile!, now);
+      const old = before.get(el.dataset.tile!);
+      if (!old || still || el.dataset.tile === dragId || (old.x === now.x && old.y === now.y)) continue;
+      el.animate([{ transform: `translate(${old.x - now.x}px, ${old.y - now.y}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    }
+  }, [orderKey, dragId, grid]);
 
   const place = useCallback(() => {
     if (ghost.current) ghost.current.style.transform = `translate(${position.current.x}px, ${position.current.y}px)`;
@@ -75,7 +111,7 @@ export function useTileDrag({ ids, scroller, onDrop }: {
 
     const reorder = () => {
       if (!order) return;
-      const tile = document.elementsFromPoint(at.x, at.y).map(el => el.closest<HTMLElement>('[data-tile]')).find(Boolean)?.dataset.tile ?? null;
+      const tile = nearestTile(grid.current, at.x, at.y);
       if (tile === over) return; // tiles of different heights: no jumping back and forth
       over = tile;
       if (!tile || tile === id) return;
@@ -137,7 +173,7 @@ export function useTileDrag({ ids, scroller, onDrop }: {
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('keydown', key, true);
-  }, [place, scroller]);
+  }, [place, scroller, grid]);
 
   return { drag, ghostRef, onPointerDown };
 }
