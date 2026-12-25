@@ -47,12 +47,12 @@ export const sourceKey = (s: CardSource): string =>
 
 const TEXT = {
   en: {
-    left: 'Left', right: 'Right', goal: 'Goal', lsi: 'LSI', noValues: 'No values yet', weekAverage: '7-day average', to: '7 days to',
+    left: 'Left', right: 'Right', goal: 'Goal', previous: 'Previous', lsi: 'LSI', noValues: 'No values yet', weekAverage: '7-day average', to: '7 days to',
     wellness: { score: 'Wellness score', fatigue: 'Energy', sleep: 'Sleep', soreness: 'Soreness', stress: 'Stress', mood: 'Mood', pain: 'Pain (highest)' },
     metric: { e1rm: 'Estimated 1RM', sum: 'Total', max: 'Max', min: 'Min', avg: 'Avg' },
   },
   de: {
-    left: 'Links', right: 'Rechts', goal: 'Ziel', lsi: 'LSI', noValues: 'Noch keine Werte', weekAverage: '7-Tage-Schnitt', to: '7 Tage bis',
+    left: 'Links', right: 'Rechts', goal: 'Ziel', previous: 'Zuvor', lsi: 'LSI', noValues: 'Noch keine Werte', weekAverage: '7-Tage-Schnitt', to: '7 Tage bis',
     wellness: { score: 'Wellness-Score', fatigue: 'Energie', sleep: 'Schlaf', soreness: 'Muskelkater', stress: 'Stress', mood: 'Stimmung', pain: 'Schmerz (höchster)' },
     metric: { e1rm: 'Geschätztes 1RM', sum: 'Summe', max: 'Max.', min: 'Min.', avg: 'Ø' },
   },
@@ -80,6 +80,8 @@ export interface CardSeries {
   /** Latest value as text (also levels, pass / fail) */
   latest?: string;
   latestT?: number;
+  /** The value before the latest one */
+  previous?: { text: string; t: number };
   /** Since the first value; `better` only when the parameter says which direction is better */
   change?: { text: string; better?: boolean };
 }
@@ -94,6 +96,8 @@ export interface CardData {
   goals: CardGoal[];
   /** Lowest and highest value of the chart */
   domain: [number, number];
+  /** Values written on the y-axis */
+  ticks: number[];
   /** The points are averages of 7 days (daily check-in) */
   weekly?: boolean;
   latestT?: number;
@@ -188,10 +192,15 @@ export function valueCard(input: {
       return v === null ? [] : [{ t: noon(day), v }];
     }) : [];
     const last = days[days.length - 1];
-    const n = last && numeric ? parseMeasuredNumber(last.value) : null;
+    const before = days[days.length - 2];
+    const textOf = (value: string) => {
+      const n = numeric ? parseMeasuredNumber(value) : null;
+      return n !== null ? cardNumber(n, lang) : value;
+    };
     return {
       ...(side ? { side } : {}), points,
-      ...(last ? { latest: n !== null ? cardNumber(n, lang) : last.value, latestT: noon(last.day) } : {}),
+      ...(last ? { latest: textOf(last.value), latestT: noon(last.day) } : {}),
+      ...(before ? { previous: { text: textOf(before.value), t: noon(before.day) } } : {}),
       change: changeOf(points, kind === 'scale', measure?.betterWhen, lang),
     };
   };
@@ -207,16 +216,25 @@ export function valueCard(input: {
   }, kind === 'scale' ? { kind: 'scale', min: measure?.scaleMin ?? 0, max: measure?.scaleMax ?? 10 } : { kind: input.zoomed ? 'zoom' : 'zero' });
 }
 
+/** Latest value and the one before */
+function lastTwo(points: CardPoint[], lang: Lang): Pick<CardSeries, 'latest' | 'latestT' | 'previous'> {
+  const last = points[points.length - 1];
+  const before = points[points.length - 2];
+  return {
+    ...(last ? { latest: cardNumber(last.v, lang), latestT: last.t } : {}),
+    ...(before ? { previous: { text: cardNumber(before.v, lang), t: before.t } } : {}),
+  };
+}
+
 /** An exercise: one value per session */
 export function exerciseCard(input: {
   title: string; detail: string; unit: string; points: { t: number; value: number }[]; goals: CardGoal[]; lang?: Lang;
 }): CardData {
   const { lang = 'en' } = input;
   const points = input.points.map((p) => ({ t: p.t, v: p.value }));
-  const last = points[points.length - 1];
   return finish({
     title: input.title, detail: input.detail, unit: input.unit, lsi: null, goals: input.goals,
-    series: [{ points, ...(last ? { latest: cardNumber(last.v, lang), latestT: last.t } : {}), change: changeOf(points, false, undefined, lang) }],
+    series: [{ points, ...lastTwo(points, lang), change: changeOf(points, false, undefined, lang) }],
   }, { kind: 'zero' });
 }
 
@@ -245,10 +263,9 @@ export function checkinCard(input: {
   const { lang = 'en' } = input;
   const series = input.series.map(({ side, days }): CardSeries => {
     const points = weeklyAverages(days);
-    const last = points[points.length - 1];
     return {
       ...(side ? { side } : {}), points,
-      ...(last ? { latest: cardNumber(last.v, lang), latestT: last.t } : {}),
+      ...lastTwo(points, lang),
       change: changeOf(points, !!input.scale, input.better, lang),
     };
   });
@@ -257,10 +274,28 @@ export function checkinCard(input: {
   }, input.scale ? { kind: 'scale', ...input.scale } : { kind: 'zoom' });
 }
 
-function finish(data: Omit<CardData, 'domain' | 'latestT'>, axis: AxisMode): CardData {
+/** Round values for the y-axis: the widest steps (1, 2, 5, 10 …) with at least three of them */
+export function axisTicks([min, max]: [number, number]): number[] {
+  const span = max - min;
+  if (!(span > 0)) return [min];
+  for (let exp = Math.ceil(Math.log10(span)); ; exp--) {
+    for (const base of [5, 2, 1]) {
+      const step = base * 10 ** exp;
+      const from = Math.ceil(min / step - 1e-9);
+      const to = Math.floor(max / step + 1e-9);
+      if (to - from >= 2) return Array.from({ length: to - from + 1 }, (_, i) => Number(((from + i) * step).toPrecision(12)));
+    }
+  }
+}
+
+function finish(data: Omit<CardData, 'domain' | 'ticks' | 'latestT'>, axis: AxisMode): CardData {
   const times = data.series.flatMap((s) => (s.latestT === undefined ? [] : [s.latestT]));
   const values = [...data.series.flatMap((s) => s.points.map((p) => p.v)), ...data.goals.map((g) => g.value)];
-  return { ...data, domain: domainOf(values, axis), ...(times.length ? { latestT: Math.max(...times) } : {}) };
+  const domain = domainOf(values, axis);
+  const middle = (domain[0] + domain[1]) / 2;
+  // A scale shows its ends (and the middle, when it is a whole number)
+  const ticks = axis.kind === 'scale' ? [domain[0], ...(Number.isInteger(middle) ? [middle] : []), domain[1]] : axisTicks(domain);
+  return { ...data, domain, ticks, ...(times.length ? { latestT: Math.max(...times) } : {}) };
 }
 
 const WELLNESS_FIELD = {
@@ -282,23 +317,31 @@ export function wellnessDays(checkins: AthleteCheckin[], item: WellnessItem): { 
 export interface MiniChart {
   lines: { side?: Side; dots: { x: number; y: number; t: number; v: number }[] }[];
   goals: { side?: Side; y: number }[];
+  ticks: { y: number; label: string }[];
+  /** Where the chart starts, right of the y-axis values */
+  left: number;
   /** First and last day (the only dates written under the chart) */
   first: number;
   last: number;
 }
 
 /** Positions in a box of w × h, true to time; null when there is nothing to draw */
-export function miniChart(data: CardData, w: number, h: number, pad = 6): MiniChart | null {
+export function miniChart(data: CardData, w: number, h: number, opts: { pad?: number; charWidth?: number; lang?: Lang } = {}): MiniChart | null {
+  const { pad = 6, charWidth = 5.4, lang = 'en' } = opts;
   const times = data.series.flatMap((s) => s.points.map((p) => p.t));
   if (times.length === 0) return null;
   const first = Math.min(...times);
   const last = Math.max(...times);
   const [min, max] = data.domain;
-  const x = (t: number) => (first === last ? w / 2 : pad + ((t - first) / (last - first)) * (w - 2 * pad));
+  const labels = data.ticks.map((v) => cardNumber(v, lang));
+  const left = Math.ceil(Math.max(...labels.map((l) => l.length)) * charWidth) + 5;
+  const x = (t: number) => (first === last ? (left + w) / 2 : left + pad + ((t - first) / (last - first)) * (w - left - 2 * pad));
   const y = (v: number) => (max === min ? h / 2 : h - pad - ((v - min) / (max - min)) * (h - 2 * pad));
   return {
     lines: data.series.map((s) => ({ ...(s.side ? { side: s.side } : {}), dots: s.points.map((p) => ({ x: x(p.t), y: y(p.v), t: p.t, v: p.v })) })),
     goals: data.goals.map((g) => ({ ...(g.side ? { side: g.side } : {}), y: y(g.value) })),
+    ticks: data.ticks.map((v, i) => ({ y: y(v), label: labels[i] })),
+    left,
     first, last,
   };
 }

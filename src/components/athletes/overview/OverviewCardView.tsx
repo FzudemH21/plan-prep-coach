@@ -15,6 +15,10 @@ function Change({ change }: { change: CardSeries['change'] }) {
 export function OverviewCardView({ data, numberOnly, onOpen }: { data: CardData; numberOnly?: boolean; onOpen?: () => void }) {
   const t = overviewText();
   const sided = data.series.length > 1;
+  // Without the chart: large numbers with the value before
+  const previous = (s: CardSeries) => (numberOnly && s.previous
+    ? <p className="mt-0.5 text-xs text-muted-foreground">{t.previous} {withCardUnit(s.previous.text, data.unit)}<span className="block text-[10px]">{cardDate(s.previous.t)}</span></p>
+    : null);
   const sub = [data.detail, data.latestT !== undefined ? cardDate(data.latestT) : null].filter(Boolean).join(' · ');
   return (
     <>
@@ -25,32 +29,36 @@ export function OverviewCardView({ data, numberOnly, onOpen }: { data: CardData;
         {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       </div>
       {data.latestT === undefined ? <p className="text-sm text-muted-foreground">{t.noValues}</p> : sided ? (
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-1">
+        <div className={cn('flex flex-wrap gap-x-5', numberOnly ? 'my-auto items-start gap-x-8 gap-y-3 py-2' : 'items-end gap-y-1')}>
           {data.series.map(s => (
             <div key={s.side}>
               <p className="flex items-baseline gap-1.5 text-xs font-medium" style={{ color: SIDE_COLORS[s.side!] }}>
                 {s.side === 'L' ? t.left : t.right}<Change change={s.change} />
               </p>
-              <p className="text-xl font-bold tabular-nums leading-tight">
+              <p className={cn('font-bold tabular-nums leading-tight', numberOnly ? 'text-4xl' : 'text-xl')}>
                 {s.latest ?? '–'}{s.latest && data.unit && <span className="ml-1 text-xs font-normal text-muted-foreground">{data.unit}</span>}
               </p>
               {/* Last tested on another day than the other side */}
               {s.latestT !== undefined && s.latestT !== data.latestT && <p className="text-[10px] text-muted-foreground">{cardDate(s.latestT)}</p>}
+              {previous(s)}
             </div>
           ))}
           {data.lsi !== null && (
-            <div className="ml-auto text-right">
+            <div className={numberOnly ? 'flex basis-full items-baseline gap-1.5' : 'ml-auto text-right'}>
               <p className="text-xs text-muted-foreground">{t.lsi}</p>
-              <p className="text-sm font-semibold tabular-nums leading-tight">{data.lsi}%</p>
+              <p className={cn('font-semibold tabular-nums leading-tight', numberOnly ? 'text-base' : 'text-sm')}>{data.lsi}%</p>
             </div>
           )}
         </div>
       ) : (
-        <p className="flex items-baseline gap-1.5">
-          <span className="text-2xl font-bold tabular-nums leading-tight">{data.series[0].latest}</span>
-          {data.unit && <span className="text-xs text-muted-foreground">{data.unit}</span>}
-          <span className="ml-auto"><Change change={data.series[0].change} /></span>
-        </p>
+        <div className={cn(numberOnly && 'my-auto py-2')}>
+          <p className="flex items-baseline gap-1.5">
+            <span className={cn('font-bold tabular-nums leading-tight', numberOnly ? 'text-4xl' : 'text-2xl')}>{data.series[0].latest}</span>
+            {data.unit && <span className="text-xs text-muted-foreground">{data.unit}</span>}
+            <span className="ml-auto"><Change change={data.series[0].change} /></span>
+          </p>
+          {previous(data.series[0])}
+        </div>
       )}
       {!numberOnly && <div className="mt-auto pt-1"><MiniTrend data={data} /></div>}
       {data.goals.length > 0 && (

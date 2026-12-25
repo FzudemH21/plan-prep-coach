@@ -4,7 +4,7 @@ import { SIDE_COLORS, cardDate, cardNumber, miniChart, overviewText, withCardUni
 const W = 260;
 const H = 92;
 
-/** The small chart of an overview card: first and last date below, exact values and date on hover */
+/** The small chart of an overview card: a few values on the y-axis, first and last date below, exact values and date on hover */
 export function MiniTrend({ data }: { data: CardData }) {
   const [hover, setHover] = useState<number | null>(null);
   const chart = miniChart(data, W, H);
@@ -28,9 +28,14 @@ export function MiniTrend({ data }: { data: CardData }) {
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-pan-y" role="img" aria-label={`${data.title}. ${label}`}
         onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
-        <line x1={0} x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-border" />
+        {chart.ticks.map(tick => (
+          <g key={tick.label}>
+            <line x1={chart.left} x2={W} y1={tick.y} y2={tick.y} className="stroke-border" strokeWidth={0.8} />
+            <text x={chart.left - 5} y={tick.y} dy="0.35em" textAnchor="end" fontSize={9} className="fill-muted-foreground">{tick.label}</text>
+          </g>
+        ))}
         {chart.goals.map((g, i) => (
-          <line key={i} x1={0} x2={W} y1={g.y} y2={g.y} strokeDasharray="5 4" strokeWidth={1.2} opacity={0.6}
+          <line key={i} x1={chart.left} x2={W} y1={g.y} y2={g.y} strokeDasharray="5 4" strokeWidth={1.2} opacity={0.6}
             stroke={g.side ? SIDE_COLORS[g.side] : 'hsl(var(--muted-foreground))'} />
         ))}
         {active[0] && <line x1={active[0].x} x2={active[0].x} y1={0} y2={H} className="stroke-border" />}
@@ -41,7 +46,7 @@ export function MiniTrend({ data }: { data: CardData }) {
           </g>
         ))}
       </svg>
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground" style={{ paddingLeft: `${(chart.left / W) * 100}%` }}>
         {chart.first === chart.last
           ? <span className="mx-auto">{cardDate(chart.first)}</span>
           : <><span>{cardDate(chart.first)}</span><span>{cardDate(chart.last)}</span></>}

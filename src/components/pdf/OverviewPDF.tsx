@@ -45,7 +45,7 @@ const s = StyleSheet.create({
 
 function Card({ data, numberOnly, lang }: { data: CardData; numberOnly?: boolean; lang: Lang }) {
   const t = overviewText(lang);
-  const chart = numberOnly ? null : miniChart(data, W, H, 5);
+  const chart = numberOnly ? null : miniChart(data, W, H, { pad: 5, charWidth: 3.8, lang });
   const name = (side?: Side) => (side === 'L' ? t.left : t.right);
   return (
     <View style={s.card}>
@@ -59,11 +59,12 @@ function Card({ data, numberOnly, lang }: { data: CardData; numberOnly?: boolean
             <View key={i} style={{ marginRight: 18 }}>
               {x.side ? <Text style={{ fontSize: 7.5, fontWeight: 500, color: SIDE[x.side] }}>{name(x.side)}</Text> : null}
               <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                <Text style={{ fontSize: x.side ? 14 : 17, fontWeight: 700 }}>{x.latest ?? '–'}</Text>
+                <Text style={{ fontSize: numberOnly ? 24 : x.side ? 14 : 17, fontWeight: 700 }}>{x.latest ?? '–'}</Text>
                 {data.unit && x.latest ? <Text style={[s.small, { marginLeft: 2.5 }]}>{data.unit}</Text> : null}
                 {x.change ? <Text style={{ fontSize: 7.5, marginLeft: 5, color: x.change.better ? C.good : C.fg3 }}>{x.change.text}</Text> : null}
               </View>
               {x.latestT !== undefined && x.latestT !== data.latestT ? <Text style={s.small}>{cardDate(x.latestT, lang)}</Text> : null}
+              {numberOnly && x.previous ? <Text style={[s.small, { marginTop: 2 }]}>{t.previous} {withCardUnit(x.previous.text, data.unit)}{'\n'}{cardDate(x.previous.t, lang)}</Text> : null}
             </View>
           ))}
           {data.lsi !== null && (
@@ -77,16 +78,17 @@ function Card({ data, numberOnly, lang }: { data: CardData; numberOnly?: boolean
       {chart && (
         <View style={{ marginTop: 6 }}>
           <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
-            <Line x1={0} x2={W} y1={H - 0.4} y2={H - 0.4} stroke={C.border} strokeWidth={0.8} />
+            {chart.ticks.map((tick) => <Line key={`t${tick.label}`} x1={chart.left} x2={W} y1={tick.y} y2={tick.y} stroke={C.border} strokeWidth={0.6} />)}
+            {chart.ticks.map((tick) => <Text key={`v${tick.label}`} x={chart.left - 4} y={tick.y + 2.2} textAnchor="end" style={{ fontSize: 6.5, fill: C.fg3 }}>{tick.label}</Text>)}
             {chart.goals.map((g, i) => (
-              <Line key={`g${i}`} x1={0} x2={W} y1={g.y} y2={g.y} stroke={g.side ? SIDE[g.side] : C.fg3} strokeWidth={0.8} strokeDasharray="4 3" opacity={0.7} />
+              <Line key={`g${i}`} x1={chart.left} x2={W} y1={g.y} y2={g.y} stroke={g.side ? SIDE[g.side] : C.fg3} strokeWidth={0.8} strokeDasharray="4 3" opacity={0.7} />
             ))}
             {chart.lines.filter(l => l.dots.length > 1).map((l, i) => (
               <Polyline key={`l${i}`} points={l.dots.map(d => `${d.x},${d.y}`).join(' ')} fill="none" stroke={l.side ? SIDE[l.side] : C.left} strokeWidth={1.3} />
             ))}
             {chart.lines.flatMap((l, i) => l.dots.map((d, j) => <Circle key={`c${i}-${j}`} cx={d.x} cy={d.y} r={2} fill={l.side ? SIDE[l.side] : C.left} />))}
           </Svg>
-          <View style={{ flexDirection: 'row', justifyContent: chart.first === chart.last ? 'center' : 'space-between', marginTop: 2 }}>
+          <View style={{ flexDirection: 'row', justifyContent: chart.first === chart.last ? 'center' : 'space-between', marginTop: 2, paddingLeft: chart.left }}>
             <Text style={{ fontSize: 6.5, color: C.fg3 }}>{cardDate(chart.first, lang)}</Text>
             {chart.first !== chart.last ? <Text style={{ fontSize: 6.5, color: C.fg3 }}>{cardDate(chart.last, lang)}</Text> : null}
           </View>
