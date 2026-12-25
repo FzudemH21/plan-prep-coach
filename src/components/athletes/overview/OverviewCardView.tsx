@@ -24,9 +24,10 @@ export function OverviewCardView({ data, numberOnly, onOpen }: { data: CardData;
   const heading = <>{data.title}{data.metric && <span className="block">{data.metric}</span>}</>;
   return (
     <>
-      <div>
+      {/* Room for the handle in the corner */}
+      <div className="pr-6">
         {onOpen
-          ? <button type="button" data-drag-ok onClick={onOpen} className="text-left text-sm font-semibold leading-snug hover:underline">{heading}</button>
+          ? <button type="button" onClick={onOpen} className="text-left text-sm font-semibold leading-snug hover:underline">{heading}</button>
           : <p className="text-sm font-semibold leading-snug">{heading}</p>}
         {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       </div>

@@ -93,7 +93,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
     next.splice(to, 0, ...next.splice(from, 1));
     return next;
   });
-  const { drag, ghostRef, onPointerDown } = useTileDrag({
+  const { drag, ghostRef, onHandleDown } = useTileDrag({
     ids: cards.map(c => c.id),
     grid,
     scroller,
@@ -140,10 +140,20 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
           const s = card.source;
           const automatic = data && data !== 'loading' && !card.goal ? data.goals.map(g => g.text).join(' / ') : undefined;
           return (
-            <div key={card.id} data-tile={card.id} onPointerDown={canEdit ? e => onPointerDown(e, card.id) : undefined}
-              className={cn('flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4', canEdit && 'cursor-grab', drag?.id === card.id && 'border-dashed border-primary/50 opacity-40')}>
+            <div key={card.id} data-tile={card.id}
+              className={cn('relative flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4', drag?.id === card.id && 'border-dashed border-primary/50 opacity-40')}>
+              {canEdit && (
+                <button type="button" aria-label={`Move card ${index + 1} (arrow keys)`} title="Drag to move" onPointerDown={e => onHandleDown(e, card.id)}
+                  onKeyDown={e => {
+                    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
+                    if (step) { e.preventDefault(); move(card.id, index + step); }
+                  }}
+                  className="absolute right-1.5 top-2.5 cursor-grab touch-none rounded-md p-1.5 text-muted-foreground/70 hover:bg-muted hover:text-foreground">
+                  <GripVertical className="h-4 w-4" />
+                </button>
+              )}
               {data === 'loading' ? <Loader2 className="m-auto h-5 w-5 animate-spin text-muted-foreground" />
-                : data === null ? <p className="text-sm text-muted-foreground">This value is no longer tracked for {athleteName}.</p>
+                : data === null ? <p className="pr-6 text-sm text-muted-foreground">This value is no longer tracked for {athleteName}.</p>
                 : <OverviewCardView data={data} numberOnly={card.numberOnly} onOpen={!editing && s.type !== 'wellness' && s.type !== 'checkin' ? () => onOpen(s) : undefined} />}
               {editing && (
                 <div className="mt-auto space-y-2 border-t pt-2">
@@ -154,14 +164,6 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
                     </Select>
                   )}
                   <div className="flex items-center gap-1">
-                    <button type="button" data-drag-handle aria-label={`Move card ${index + 1} (arrow keys)`} title="Drag to move"
-                      onKeyDown={e => {
-                        const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
-                        if (step) { e.preventDefault(); move(card.id, index + step); }
-                      }}
-                      className="cursor-grab touch-none rounded p-1 text-muted-foreground hover:text-foreground">
-                      <GripVertical className="h-4 w-4" />
-                    </button>
                     <GoalInput value={card.goal ?? ''} automatic={automatic} onChange={goal => change(card.id, { goal: goal || undefined })} />
                     <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" title={card.numberOnly ? 'Show the chart' : 'Show only the number'}
                       onClick={() => change(card.id, { numberOnly: card.numberOnly ? undefined : true })}>
@@ -182,6 +184,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
       {drag && dragged && draggedData && draggedData !== 'loading' && createPortal(
         <div ref={ghostRef} aria-hidden style={{ width: drag.width, minHeight: drag.height }}
           className="pointer-events-none fixed left-0 top-0 z-50 flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-xl ring-2 ring-primary/30">
+          <GripVertical className="absolute right-3 top-4 h-4 w-4" />
           <OverviewCardView data={draggedData} numberOnly={dragged.numberOnly} />
         </div>, document.body,
       )}

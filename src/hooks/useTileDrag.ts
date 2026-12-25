@@ -4,9 +4,8 @@
  * between tiles or after the last one the nearest place counts. (The
  * browser's own drag & drop loses the drop when the button is released quickly.)
  *
- * Tiles carry data-tile={id} and are children of `grid` (position: relative). Fields and buttons inside a tile keep working: a drag never starts on them,
- * except on data-drag-ok ones (a click on those still works). With a finger only data-drag-handle
- * elements start a drag — everywhere else the page scrolls. Escape cancels.
+ * Tiles carry data-tile={id} and are children of `grid` (position: relative). `onHandleDown` goes on a
+ * tile's handle, which needs the class touch-none (otherwise a finger scrolls the page). Escape cancels.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 
@@ -14,7 +13,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 const START_DISTANCE = 5;
 /** This close to the edge of the scrolling area it scrolls along */
 const SCROLL_EDGE = 60;
-const CONTROLS = 'input, textarea, select, button, a, [role="combobox"]';
 
 export interface TileDrag {
   id: string;
@@ -92,17 +90,11 @@ export function useTileDrag({ ids, grid, scroller, onDrop }: {
     place();
   }, [place]);
 
-  const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>, id: string) => {
-    if (e.button !== 0 || !e.isPrimary || stop.current) return;
-    const target = e.target as Element;
-    // e.g. the list of a select: a React child of the tile, but not inside it on the page
-    if (!e.currentTarget.contains(target)) return;
-    const onHandle = !!target.closest('[data-drag-handle]');
-    if (!onHandle && (e.pointerType === 'touch' || target.closest(CONTROLS)?.matches(':not([data-drag-ok])'))) return;
-
+  const onHandleDown = useCallback((e: ReactPointerEvent<HTMLElement>, id: string) => {
+    const box = e.currentTarget.closest('[data-tile]')?.getBoundingClientRect();
+    if (e.button !== 0 || !e.isPrimary || stop.current || !box) return;
     const pointerId = e.pointerId;
     const start = { x: e.clientX, y: e.clientY };
-    const box = e.currentTarget.getBoundingClientRect();
     const grip = { x: start.x - box.left, y: start.y - box.top };
     let at = start;
     let order: string[] | null = null; // set once it is a drag
@@ -175,5 +167,5 @@ export function useTileDrag({ ids, grid, scroller, onDrop }: {
     window.addEventListener('keydown', key, true);
   }, [place, scroller, grid]);
 
-  return { drag, ghostRef, onPointerDown };
+  return { drag, ghostRef, onHandleDown };
 }
