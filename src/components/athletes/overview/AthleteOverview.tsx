@@ -2,7 +2,7 @@
  * AthleteOverview — Performance → Overview: the coach puts together the values that matter for this
  * athlete as cards. Every athlete has their own; only coaches see it.
  */
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type DragEvent } from 'react';
 import { GripVertical, Hash, LayoutGrid, LineChart, Loader2, Pencil, Plus, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -91,6 +91,11 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
     next.splice(to, 0, ...next.splice(from, 1));
     return next;
   });
+  const dragProps = (id: string) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setDragId(id); },
+    onDragEnd: () => { setDragId(null); setOverId(null); },
+  });
   const add = (source: CardSource) => setCards(prev => [...prev, { id: `card-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, source }]);
 
   if (cards.length === 0 && !editing) {
@@ -125,10 +130,11 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
           const s = card.source;
           const automatic = data && data !== 'loading' && !card.goal ? data.goals.map(g => g.text).join(' / ') : undefined;
           return (
-            <div key={card.id}
+            // The whole card can be dragged; while editing only the handle, so the fields keep working
+            <div key={card.id} {...(canEdit && !editing ? dragProps(card.id) : {})}
               onDragOver={dragId ? e => { e.preventDefault(); setOverId(card.id); } : undefined}
               onDrop={dragId ? e => { e.preventDefault(); move(dragId, index); setDragId(null); setOverId(null); } : undefined}
-              className={cn('flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4', dragId === card.id && 'opacity-40', overId === card.id && dragId !== card.id && 'ring-2 ring-primary/40')}>
+              className={cn('flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4', canEdit && !editing && 'cursor-grab active:cursor-grabbing', dragId === card.id && 'opacity-40', overId === card.id && dragId !== card.id && 'ring-2 ring-primary/40')}>
               {data === 'loading' ? <Loader2 className="m-auto h-5 w-5 animate-spin text-muted-foreground" />
                 : data === null ? <p className="text-sm text-muted-foreground">This value is no longer tracked for {athleteName}.</p>
                 : <OverviewCardView data={data} numberOnly={card.numberOnly} onOpen={!editing && s.type !== 'wellness' && s.type !== 'checkin' ? () => onOpen(s) : undefined} />}
@@ -141,9 +147,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
                     </Select>
                   )}
                   <div className="flex items-center gap-1">
-                    <button type="button" draggable aria-label={`Move card ${index + 1} (arrow keys)`} title="Drag to move"
-                      onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.id); setDragId(card.id); }}
-                      onDragEnd={() => { setDragId(null); setOverId(null); }}
+                    <button type="button" {...dragProps(card.id)} aria-label={`Move card ${index + 1} (arrow keys)`} title="Drag to move"
                       onKeyDown={e => {
                         const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
                         if (step) { e.preventDefault(); move(card.id, index + step); }

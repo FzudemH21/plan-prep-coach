@@ -20,13 +20,14 @@ export function OverviewCardView({ data, numberOnly, onOpen }: { data: CardData;
   const previous = (s: CardSeries) => (numberOnly && s.previous
     ? <p className="mt-0.5 text-xs text-muted-foreground">{t.previous} {withCardUnit(s.previous.text, data.unit)}<span className="block text-[10px]">{cardDate(s.previous.t)}</span></p>
     : null);
-  const sub = [data.detail, data.latestT !== undefined ? cardDate(data.latestT) : null].filter(Boolean).join(' · ');
+  const sub = [data.note, data.latestT !== undefined ? cardDate(data.latestT) : null].filter(Boolean).join(' · ');
+  const heading = <>{data.title}{data.metric && <span className="block">{data.metric}</span>}</>;
   return (
     <>
       <div>
         {onOpen
-          ? <button type="button" onClick={onOpen} className="text-left text-sm font-semibold leading-snug hover:underline">{data.title}</button>
-          : <p className="text-sm font-semibold leading-snug">{data.title}</p>}
+          ? <button type="button" onClick={onOpen} className="text-left text-sm font-semibold leading-snug hover:underline">{heading}</button>
+          : <p className="text-sm font-semibold leading-snug">{heading}</p>}
         {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       </div>
       {data.latestT === undefined ? <p className="text-sm text-muted-foreground">{t.noValues}</p> : sided ? (

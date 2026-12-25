@@ -49,9 +49,9 @@ function Card({ data, numberOnly, lang }: { data: CardData; numberOnly?: boolean
   const name = (side?: Side) => (side === 'L' ? t.left : t.right);
   return (
     <View style={s.card}>
-      <Text style={{ fontSize: 10, fontWeight: 600 }}>{data.title}</Text>
+      <Text style={{ fontSize: 10, fontWeight: 600 }}>{data.title}{data.metric ? `\n${data.metric}` : ''}</Text>
       <Text style={[s.small, { marginTop: 1, marginBottom: 6 }]}>
-        {[data.detail, data.latestT !== undefined ? cardDate(data.latestT, lang) : t.noValues].filter(Boolean).join(' · ')}
+        {[data.note, data.latestT !== undefined ? cardDate(data.latestT, lang) : t.noValues].filter(Boolean).join(' · ')}
       </Text>
       {data.latestT !== undefined && (
         <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>

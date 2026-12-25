@@ -407,21 +407,13 @@ export function AthleteProfileView({
             <Activity className="h-4 w-4" />
             Monitoring
           </TabsTrigger>
-          <TabsTrigger value="performance" className="gap-1.5 px-2.5">
-            <TrendingUp className="h-4 w-4" />
-            Performance
-          </TabsTrigger>
           <TabsTrigger value="calendar" className="gap-1.5 px-2.5">
             <Calendar className="h-4 w-4" />
             Calendar
           </TabsTrigger>
-          <TabsTrigger value="documents" className="gap-1.5 px-2.5">
-            <Files className="h-4 w-4" />
-            Documents
-          </TabsTrigger>
-          <TabsTrigger value="services" className="gap-1.5 px-2.5">
-            <Receipt className="h-4 w-4" />
-            Services
+          <TabsTrigger value="performance" className="gap-1.5 px-2.5">
+            <TrendingUp className="h-4 w-4" />
+            Performance
           </TabsTrigger>
           <TabsTrigger value="analysis" className="gap-1.5 px-2.5">
             <BarChart2 className="h-4 w-4" />
@@ -435,6 +427,14 @@ export function AthleteProfileView({
                 {chatUnread}
               </span>
             )}
+          </TabsTrigger>
+          <TabsTrigger value="services" className="gap-1.5 px-2.5">
+            <Receipt className="h-4 w-4" />
+            Services
+          </TabsTrigger>
+          <TabsTrigger value="documents" className="gap-1.5 px-2.5">
+            <Files className="h-4 w-4" />
+            Documents
           </TabsTrigger>
           <TabsTrigger value="settings" className="gap-1.5 px-2.5">
             <Settings className="h-4 w-4" />

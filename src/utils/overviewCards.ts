@@ -88,8 +88,10 @@ export interface CardSeries {
 export interface CardGoal { side?: Side; value: number; text: string }
 export interface CardData {
   title: string;
-  /** What exactly is shown, e.g. the measure */
-  detail?: string;
+  /** What exactly is shown (the measure, the exercise's value) — part of the heading */
+  metric?: string;
+  /** How it is worked out, in small print */
+  note?: string;
   unit: string;
   series: CardSeries[];
   lsi: number | null;
@@ -179,7 +181,7 @@ export function cardGoals(
 
 /** A test, body metric or parameter */
 export function valueCard(input: {
-  title: string; detail?: string; values: ParameterValue[]; measure: ParameterMeasure | undefined; unit: string;
+  title: string; metric?: string; values: ParameterValue[]; measure: ParameterMeasure | undefined; unit: string;
   perSide: boolean; zoomed: boolean; goals: CardGoal[]; lang?: Lang;
 }): CardData {
   const { values, measure, lang = 'en' } = input;
@@ -212,7 +214,7 @@ export function valueCard(input: {
   const lsi = sided && kind === 'number' && l.latestT !== undefined && l.latestT === r.latestT
     ? limbSymmetryIndex(l.points[l.points.length - 1]?.v, r.points[r.points.length - 1]?.v) : null;
   return finish({
-    title: input.title, detail: input.detail, unit: input.unit, series, lsi, goals: numeric ? input.goals : [],
+    title: input.title, metric: input.metric, unit: input.unit, series, lsi, goals: numeric ? input.goals : [],
   }, kind === 'scale' ? { kind: 'scale', min: measure?.scaleMin ?? 0, max: measure?.scaleMax ?? 10 } : { kind: input.zoomed ? 'zoom' : 'zero' });
 }
 
@@ -228,12 +230,12 @@ function lastTwo(points: CardPoint[], lang: Lang): Pick<CardSeries, 'latest' | '
 
 /** An exercise: one value per session */
 export function exerciseCard(input: {
-  title: string; detail: string; unit: string; points: { t: number; value: number }[]; goals: CardGoal[]; better?: 'higher' | 'lower'; lang?: Lang;
+  title: string; metric: string; unit: string; points: { t: number; value: number }[]; goals: CardGoal[]; better?: 'higher' | 'lower'; lang?: Lang;
 }): CardData {
   const { lang = 'en' } = input;
   const points = input.points.map((p) => ({ t: p.t, v: p.value }));
   return finish({
-    title: input.title, detail: input.detail, unit: input.unit, lsi: null, goals: input.goals,
+    title: input.title, metric: input.metric, unit: input.unit, lsi: null, goals: input.goals,
     series: [{ points, ...lastTwo(points, lang), change: changeOf(points, false, input.better, lang) }],
   }, { kind: 'zero' });
 }
@@ -270,7 +272,7 @@ export function checkinCard(input: {
     };
   });
   return finish({
-    title: input.title, detail: TEXT[lang].weekAverage, unit: input.unit, series, lsi: null, goals: input.goals, weekly: true,
+    title: input.title, note: TEXT[lang].weekAverage, unit: input.unit, series, lsi: null, goals: input.goals, weekly: true,
   }, input.scale ? { kind: 'scale', ...input.scale } : { kind: 'zoom' });
 }
 

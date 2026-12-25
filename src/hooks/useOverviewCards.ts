@@ -134,7 +134,7 @@ export function useOverviewCards(input: {
         return [...own, ...extra];
       });
       return valueCard({
-        title: param.name, detail: hasCustomMeasures(param) ? measure.name : undefined, values, measure,
+        title: param.name, metric: hasCustomMeasures(param) ? measure.name : undefined, values, measure,
         unit: goalUnit(measure, undefined, param.unit ?? ''), perSide: !!param.perSide, zoomed: !!param.isBiometric,
         goals: cardGoals(card.goal, tests, { parameterId: s.id, measureId: s.measureId }, !!param.perSide, today), lang,
       });
@@ -154,7 +154,7 @@ export function useOverviewCards(input: {
       const units = m?.entry.allParamUnits ?? {};
       const weight = paramTags[s.name]?.weightParam;
       return exerciseCard({
-        title: s.name, detail: metricLabel(s.metric, s.aggregation, lang),
+        title: s.name, metric: metricLabel(s.metric, s.aggregation, lang),
         unit: (s.metric === E1RM_METRIC ? (weight ? units[weight] : '') : units[s.metric]) ?? '',
         points: m ? exercisePoints(m.sessions, s, formulas, units) : [], goals: ownGoals, lang,
         // More weight is better; for totals (volume) and own formulas that depends on the plan

@@ -9,6 +9,7 @@ import { format } from 'date-fns';
 import { createPortal } from 'react-dom';
 import { Download, GripVertical, Loader2, Plus, X } from 'lucide-react';
 import { OverviewPDF, type OverviewPdfItem } from '@/components/pdf/OverviewPDF';
+import { PdfPreview } from '@/components/pdf/PdfPreview';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -29,6 +30,7 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
   const { profile } = useCoachProfile();
   const [lang, setLang] = useState<Lang>('en');
   const [items, setItems] = useState<Item[]>(() => cards.map(card => ({ id: card.id, on: true, card })));
+  const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(true);
@@ -48,9 +50,9 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
     let cancelled = false;
     setWorking(true);
     const timer = setTimeout(() => {
-      pdf(doc).toBlob().then(blob => {
+      pdf(doc).toBlob().then(next => {
         if (cancelled) return;
-        setUrl(URL.createObjectURL(blob));
+        setBlob(next);
         setFailed(false);
       }).catch(err => {
         console.error('[overview] PDF error', err);
@@ -59,15 +61,13 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
     }, 700);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [doc]);
-  // The preview before stays visible until the next one is drawn, then it is released
-  const [shownUrl, setShownUrl] = useState<string | null>(null);
-  const urls = useRef(new Set<string>());
-  const drawn = (next: string) => setTimeout(() => setShownUrl(next), 400); // the PDF viewer needs a moment after loading
+  // The download link; released once there is a newer one (or the dialog closes)
   useEffect(() => {
-    if (url) urls.current.add(url);
-    for (const old of urls.current) if (old !== url && old !== shownUrl) { URL.revokeObjectURL(old); urls.current.delete(old); }
-  }, [url, shownUrl]);
-  useEffect(() => { const all = urls.current; return () => all.forEach(u => URL.revokeObjectURL(u)); }, []);
+    if (!blob) return;
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
 
   const newText = useRef<string | null>(null);
   const addText = () => {
@@ -120,7 +120,7 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
                                     <Checkbox className="mt-0.5" checked={item.on} onCheckedChange={on => setItems(prev => prev.map(i => (i.id === item.id ? { ...i, on: on === true } as Item : i)))} />
                                     <span className="min-w-0 text-sm leading-snug">
                                       {data && data !== 'loading' ? data.title : 'No longer tracked'}
-                                      {data && data !== 'loading' && data.detail && <span className="block text-xs text-muted-foreground">{data.detail}</span>}
+                                      {data && data !== 'loading' && data.metric && <span className="block">{data.metric}</span>}
                                     </span>
                                   </label>
                                 ) : (
@@ -152,12 +152,9 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
             </Button>
           </div>
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg border bg-muted">
-            {[...new Set([shownUrl, url])].map(u => u && (
-              <iframe key={u} src={`${u}#toolbar=0&navpanes=0&view=FitH`} title="Preview" onLoad={() => { if (u !== shownUrl) drawn(u); }}
-                aria-hidden={u !== shownUrl && !!shownUrl} className={`absolute inset-0 h-full w-full ${u === shownUrl ? 'z-10' : 'z-0'}`} />
-            ))}
-            {failed && <p className="absolute inset-x-0 top-1/2 z-20 mx-auto w-fit rounded-md bg-background px-3 py-2 text-center text-sm text-destructive">The PDF couldn't be created. Reload the page and try again.</p>}
-            {!url && !failed && <Loader2 className="absolute left-1/2 top-1/2 h-6 w-6 animate-spin text-muted-foreground" />}
+            {failed
+              ? <p className="absolute inset-x-0 top-1/2 text-center text-sm text-destructive">The PDF couldn't be created. Reload the page and try again.</p>
+              : <PdfPreview blob={blob} label="Page" />}
           </div>
         </div>
       </DialogContent>
