@@ -26,7 +26,7 @@ export function OverviewCardView({ data, numberOnly, onOpen }: { data: CardData;
     <>
       <div>
         {onOpen
-          ? <button type="button" onClick={onOpen} className="text-left text-sm font-semibold leading-snug hover:underline">{heading}</button>
+          ? <button type="button" data-drag-ok onClick={onOpen} className="text-left text-sm font-semibold leading-snug hover:underline">{heading}</button>
           : <p className="text-sm font-semibold leading-snug">{heading}</p>}
         {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       </div>

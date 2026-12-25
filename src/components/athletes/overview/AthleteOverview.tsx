@@ -2,7 +2,8 @@
  * AthleteOverview — Performance → Overview: the coach puts together the values that matter for this
  * athlete as cards. Every athlete has their own; only coaches see it.
  */
-import { lazy, Suspense, useEffect, useState, type DragEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { GripVertical, Hash, LayoutGrid, LineChart, Loader2, Pencil, Plus, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AthleteConnection } from '@/hooks/useAthleteConnections';
 import { useDataScope } from '@/hooks/useDataScope';
+import { useTileDrag } from '@/hooks/useTileDrag';
 import { useOverviewCards, type CardOptionGroup } from '@/hooks/useOverviewCards';
 import { cn } from '@/lib/utils';
 import type { AthleteBiometric, AthletePerformanceParameter, BiometricDefinition, ParameterValue } from '@/types/athlete';
@@ -77,8 +79,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
   const { canEdit } = useDataScope('athletes');
   const [editing, setEditing] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const { cardData, options, optionsLoading, metricOptions, metricOption, choiceOfOption } = useOverviewCards({
     athleteId, connection, parameters, tracked, biometrics, reported, cards, choosing: editing,
   });
@@ -91,11 +92,18 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
     next.splice(to, 0, ...next.splice(from, 1));
     return next;
   });
-  const dragProps = (id: string) => ({
-    draggable: true,
-    onDragStart: (e: DragEvent) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setDragId(id); },
-    onDragEnd: () => { setDragId(null); setOverId(null); },
+  const { drag, ghostRef, onPointerDown } = useTileDrag({
+    ids: cards.map(c => c.id),
+    scroller,
+    // Cards another coach added in the meantime stay, at the end
+    onDrop: order => setCards(prev => {
+      const place = (c: OverviewCard) => { const i = order.indexOf(c.id); return i < 0 ? order.length : i; };
+      return [...prev].sort((x, y) => place(x) - place(y));
+    }),
   });
+  const shown = drag ? drag.order.flatMap(id => cards.find(c => c.id === id) ?? []) : cards;
+  const dragged = drag && cards.find(c => c.id === drag.id);
+  const draggedData = dragged && cardData(dragged);
   const add = (source: CardSource) => setCards(prev => [...prev, { id: `card-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, source }]);
 
   if (cards.length === 0 && !editing) {
@@ -113,7 +121,7 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="mb-3 flex justify-end gap-2">
         {!editing && (
           <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setPrinting(true)}><Printer className="h-3.5 w-3.5" /> Print</Button>
@@ -124,17 +132,14 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
           </Button>
         )}
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3">
-        {cards.map((card, index) => {
+      <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3', drag && '[&_svg]:pointer-events-none')}>
+        {shown.map((card, index) => {
           const data = cardData(card);
           const s = card.source;
           const automatic = data && data !== 'loading' && !card.goal ? data.goals.map(g => g.text).join(' / ') : undefined;
           return (
-            // The whole card can be dragged; while editing only the handle, so the fields keep working
-            <div key={card.id} {...(canEdit && !editing ? dragProps(card.id) : {})}
-              onDragOver={dragId ? e => { e.preventDefault(); setOverId(card.id); } : undefined}
-              onDrop={dragId ? e => { e.preventDefault(); move(dragId, index); setDragId(null); setOverId(null); } : undefined}
-              className={cn('flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4', canEdit && !editing && 'cursor-grab active:cursor-grabbing', dragId === card.id && 'opacity-40', overId === card.id && dragId !== card.id && 'ring-2 ring-primary/40')}>
+            <div key={card.id} data-tile={card.id} onPointerDown={canEdit ? e => onPointerDown(e, card.id) : undefined}
+              className={cn('flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4', canEdit && 'cursor-grab', drag?.id === card.id && 'border-dashed border-primary/50 opacity-40')}>
               {data === 'loading' ? <Loader2 className="m-auto h-5 w-5 animate-spin text-muted-foreground" />
                 : data === null ? <p className="text-sm text-muted-foreground">This value is no longer tracked for {athleteName}.</p>
                 : <OverviewCardView data={data} numberOnly={card.numberOnly} onOpen={!editing && s.type !== 'wellness' && s.type !== 'checkin' ? () => onOpen(s) : undefined} />}
@@ -147,12 +152,12 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
                     </Select>
                   )}
                   <div className="flex items-center gap-1">
-                    <button type="button" {...dragProps(card.id)} aria-label={`Move card ${index + 1} (arrow keys)`} title="Drag to move"
+                    <button type="button" data-drag-handle aria-label={`Move card ${index + 1} (arrow keys)`} title="Drag to move"
                       onKeyDown={e => {
                         const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
                         if (step) { e.preventDefault(); move(card.id, index + step); }
                       }}
-                      className="cursor-grab rounded p-1 text-muted-foreground hover:text-foreground active:cursor-grabbing">
+                      className="cursor-grab touch-none rounded p-1 text-muted-foreground hover:text-foreground">
                       <GripVertical className="h-4 w-4" />
                     </button>
                     <GoalInput value={card.goal ?? ''} automatic={automatic} onChange={goal => change(card.id, { goal: goal || undefined })} />
@@ -172,6 +177,12 @@ export function AthleteOverview({ athleteId, athleteName, connection, parameters
         })}
         {editing && <AddCard options={options} loading={optionsLoading} onAdd={add} />}
       </div>
+      {drag && dragged && draggedData && draggedData !== 'loading' && createPortal(
+        <div ref={ghostRef} aria-hidden style={{ width: drag.width, minHeight: drag.height }}
+          className="pointer-events-none fixed left-0 top-0 z-50 flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-xl ring-2 ring-primary/30">
+          <OverviewCardView data={draggedData} numberOnly={dragged.numberOnly} />
+        </div>, document.body,
+      )}
       {printing && (
         <Suspense fallback={null}>
           <PrintOverviewDialog athleteName={athleteName} cards={cards} cardData={cardData} onClose={() => setPrinting(false)} />
