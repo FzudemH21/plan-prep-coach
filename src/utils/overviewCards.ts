@@ -228,13 +228,13 @@ function lastTwo(points: CardPoint[], lang: Lang): Pick<CardSeries, 'latest' | '
 
 /** An exercise: one value per session */
 export function exerciseCard(input: {
-  title: string; detail: string; unit: string; points: { t: number; value: number }[]; goals: CardGoal[]; lang?: Lang;
+  title: string; detail: string; unit: string; points: { t: number; value: number }[]; goals: CardGoal[]; better?: 'higher' | 'lower'; lang?: Lang;
 }): CardData {
   const { lang = 'en' } = input;
   const points = input.points.map((p) => ({ t: p.t, v: p.value }));
   return finish({
     title: input.title, detail: input.detail, unit: input.unit, lsi: null, goals: input.goals,
-    series: [{ points, ...lastTwo(points, lang), change: changeOf(points, false, undefined, lang) }],
+    series: [{ points, ...lastTwo(points, lang), change: changeOf(points, false, input.better, lang) }],
   }, { kind: 'zero' });
 }
 

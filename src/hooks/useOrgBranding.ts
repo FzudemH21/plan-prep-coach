@@ -11,7 +11,7 @@
  *
  * Read-only — nothing is ever written from here.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { useCoachProfile, type CoachBranding } from '@/hooks/useCoachProfile';
@@ -98,16 +98,16 @@ export function useOrgBranding(): { branding: CoachBranding; businessName: strin
     };
   }, [user?.id]);
 
-  const own = profile?.branding ?? {};
-  let branding: CoachBranding;
-  if (!org) {
-    branding = own; // no organization (or not loaded yet)
-  } else if (!org.ownerId || org.ownerId === user?.id) {
+  // The same object until something changes: PDFs and effects depend on it
+  const ownBranding = profile?.branding;
+  const userId = user?.id;
+  const branding = useMemo((): CoachBranding => {
+    const own = ownBranding ?? {};
+    if (!org) return own; // no organization (or not loaded yet)
     // The owner — or the SQL hasn't run: own branding, the organization's name when none is set
-    branding = { ...own, businessName: own.businessName?.trim() || org.orgName };
-  } else {
-    branding = { ...org.branding, businessName: org.branding.businessName?.trim() || org.orgName };
-  }
+    if (!org.ownerId || org.ownerId === userId) return { ...own, businessName: own.businessName?.trim() || org.orgName };
+    return { ...org.branding, businessName: org.branding.businessName?.trim() || org.orgName };
+  }, [ownBranding, org, userId]);
   return { branding, businessName: branding.businessName?.trim() ?? '', loaded: org !== undefined };
 }
 

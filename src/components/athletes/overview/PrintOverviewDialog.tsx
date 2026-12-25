@@ -38,11 +38,11 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
     const data = item.on ? cardData(item.card, lang) : null;
     return data && data !== 'loading' ? [{ kind: 'card', data, numberOnly: item.card.numberOnly }] : [];
   });
-  // Only a real change makes a new PDF (the data is worked out anew with every render)
-  const content = JSON.stringify([lang, athleteName, pdfItems, businessName, profile?.name]);
+  // Only a real change makes a new PDF — compared by content: the data is worked out anew with every render
+  const content = JSON.stringify([lang, athleteName, pdfItems, businessName, branding, profile?.name]);
   const doc = useMemo(() => (
     <OverviewPDF lang={lang} athleteName={athleteName} coachName={profile?.name} branding={{ ...branding, businessName }} items={pdfItems} />
-  ), [content, branding]); // eslint-disable-line react-hooks/exhaustive-deps
+  ), [content]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let cancelled = false;
@@ -59,8 +59,15 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
     }, 700);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [doc]);
-  // The preview before is released once the next one is there (or the dialog closes)
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  // The preview before stays visible until the next one is drawn, then it is released
+  const [shownUrl, setShownUrl] = useState<string | null>(null);
+  const urls = useRef(new Set<string>());
+  const drawn = (next: string) => setTimeout(() => setShownUrl(next), 400); // the PDF viewer needs a moment after loading
+  useEffect(() => {
+    if (url) urls.current.add(url);
+    for (const old of urls.current) if (old !== url && old !== shownUrl) { URL.revokeObjectURL(old); urls.current.delete(old); }
+  }, [url, shownUrl]);
+  useEffect(() => { const all = urls.current; return () => all.forEach(u => URL.revokeObjectURL(u)); }, []);
 
   const newText = useRef<string | null>(null);
   const addText = () => {
@@ -145,8 +152,11 @@ export default function PrintOverviewDialog({ athleteName, cards, cardData, onCl
             </Button>
           </div>
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg border bg-muted">
-            {url && <iframe key={url} src={`${url}#toolbar=0&navpanes=0&view=FitH`} title="Preview" className="h-full w-full" />}
-            {failed && <p className="absolute inset-x-0 top-1/2 text-center text-sm text-destructive">The PDF couldn't be created. Reload the page and try again.</p>}
+            {[...new Set([shownUrl, url])].map(u => u && (
+              <iframe key={u} src={`${u}#toolbar=0&navpanes=0&view=FitH`} title="Preview" onLoad={() => { if (u !== shownUrl) drawn(u); }}
+                aria-hidden={u !== shownUrl && !!shownUrl} className={`absolute inset-0 h-full w-full ${u === shownUrl ? 'z-10' : 'z-0'}`} />
+            ))}
+            {failed && <p className="absolute inset-x-0 top-1/2 z-20 mx-auto w-fit rounded-md bg-background px-3 py-2 text-center text-sm text-destructive">The PDF couldn't be created. Reload the page and try again.</p>}
             {!url && !failed && <Loader2 className="absolute left-1/2 top-1/2 h-6 w-6 animate-spin text-muted-foreground" />}
           </div>
         </div>

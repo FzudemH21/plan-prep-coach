@@ -31,7 +31,7 @@ const L = {
   de: { title: 'Leistungsübersicht', by: 'Coach', date: 'Datum', page: (p: number, n: number) => `Seite ${p} von ${n}` },
 } as const;
 
-const C = { fg1: '#18181b', fg2: '#57534e', fg3: '#78716c', border: '#e7e5e4', left: '#1e293b', right: '#ea580c', good: '#15803d' };
+const C = { fg1: '#18181b', fg2: '#57534e', fg3: '#78716c', border: '#e7e5e4', left: '#1e293b', right: '#ea580c', good: '#15803d', bad: '#b91c1c' };
 const SIDE: Record<Side, string> = { L: C.left, R: C.right };
 const W = 234;
 const H = 74;
@@ -61,7 +61,7 @@ function Card({ data, numberOnly, lang }: { data: CardData; numberOnly?: boolean
               <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
                 <Text style={{ fontSize: numberOnly ? 24 : x.side ? 14 : 17, fontWeight: 700 }}>{x.latest ?? '–'}</Text>
                 {data.unit && x.latest ? <Text style={[s.small, { marginLeft: 2.5 }]}>{data.unit}</Text> : null}
-                {x.change ? <Text style={{ fontSize: 7.5, marginLeft: 5, color: x.change.better ? C.good : C.fg3 }}>{x.change.text}</Text> : null}
+                {x.change ? <Text style={{ fontSize: 7.5, marginLeft: 5, color: x.change.better === undefined ? C.fg3 : x.change.better ? C.good : C.bad }}>{x.change.text}</Text> : null}
               </View>
               {x.latestT !== undefined && x.latestT !== data.latestT ? <Text style={s.small}>{cardDate(x.latestT, lang)}</Text> : null}
               {numberOnly && x.previous ? <Text style={[s.small, { marginTop: 2 }]}>{t.previous} {withCardUnit(x.previous.text, data.unit)}{'\n'}{cardDate(x.previous.t, lang)}</Text> : null}

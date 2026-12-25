@@ -157,6 +157,8 @@ export function useOverviewCards(input: {
         title: s.name, detail: metricLabel(s.metric, s.aggregation, lang),
         unit: (s.metric === E1RM_METRIC ? (weight ? units[weight] : '') : units[s.metric]) ?? '',
         points: m ? exercisePoints(m.sessions, s, formulas, units) : [], goals: ownGoals, lang,
+        // More weight is better; for totals (volume) and own formulas that depends on the plan
+        better: s.metric === E1RM_METRIC ? 'higher' : undefined,
       });
     }
     if (s.type === 'wellness') {

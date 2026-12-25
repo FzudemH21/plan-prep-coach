@@ -5,7 +5,8 @@ import { MiniTrend } from './MiniTrend';
 function Change({ change }: { change: CardSeries['change'] }) {
   if (!change) return null;
   return (
-    <span title="Since the first value" className={cn('text-xs tabular-nums', change.better ? 'text-green-600 dark:text-green-500' : 'text-muted-foreground')}>
+    <span title={`Since the first value${change.better === undefined ? '' : change.better ? ' – better' : ' – worse'}`} className={cn('text-xs tabular-nums', 
+      change.better === undefined ? 'text-muted-foreground' : change.better ? 'text-green-600 dark:text-green-500' : 'text-red-600 dark:text-red-500')}>
       {change.text}
     </span>
   );
