@@ -4,8 +4,9 @@ import type { AthleteConnection } from '@/hooks/useAthleteConnections';
 import { ExerciseMetricsTab } from '@/components/athletes/ExerciseMetricsTab';
 import { format, subDays, parseISO } from 'date-fns';
 import { supabase } from '@/lib/supabase';
-import { attachmentLabel, attachmentUrl, isVideoPath } from '@/utils/athleteUploads';
-import { Image as ImageIcon, Video } from 'lucide-react';
+import { SideHistory } from '@/components/athletes/SideHistory';
+import { ValueAttachments } from '@/components/athletes/ValueAttachments';
+import { sideEntryChanges, type SideEntry, type SideEntryEdit } from '@/utils/sideEntries';
 import { withSelfReported } from '@/hooks/useSelfReportedResults';
 import {
   AreaChart,
@@ -590,6 +591,20 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
     setEditingValueId(null);
   }, [resolvedSelected, editValue, editDate, editNote, athleteData]);
 
+  const handleSaveSideEntry = useCallback((entry: SideEntry, edit: SideEntryEdit) => {
+    if (resolvedSelected?.kind !== 'performance') return;
+    const ppId = resolvedSelected.pp.id;
+    for (const c of sideEntryChanges(entry, edit)) {
+      if (c.type === 'update') athleteData.updatePerformanceParameterValue(ppId, c.id, c.patch);
+      else if (c.type === 'delete') athleteData.deletePerformanceParameterValue(ppId, c.id);
+      else athleteData.addPerformanceParameterValue(ppId, c.value, c.recordedAt, c.note, { measureId: measureView.measureId, side: c.side });
+    }
+  }, [resolvedSelected, athleteData, measureView.measureId]);
+
+  const handleDeleteSideEntry = useCallback((entry: SideEntry) => {
+    for (const v of [entry.L, entry.R]) if (v) handleDeleteValue(v.id);
+  }, [handleDeleteValue]);
+
   // Selecting another metric (or another measure / side of it) ends an open edit, and a value or
   // note typed but not added is not carried over — it would land on the wrong metric (82 cm became
   // 82 % body fat). The date stays.
@@ -960,6 +975,18 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
             {sortedHistory.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-sm font-medium">History</h4>
+                {sideView === 'both' ? (
+                  // Left and right of one testing occasion are one entry
+                  <SideHistory
+                    key={`${selectedKey}|${measureView.measureId ?? ''}`}
+                    values={sortedHistory}
+                    unit={selectedUnit}
+                    showLsi={activeMeasure?.kind === 'number'}
+                    colors={SIDE_COLORS}
+                    onSave={handleSaveSideEntry}
+                    onDelete={handleDeleteSideEntry}
+                  />
+                ) : (
                 <div className="border rounded-lg divide-y">
                   {sortedHistory.map(v => editingValueId === v.id ? (
                     <div key={v.id} className="px-4 py-3 text-sm space-y-2 bg-muted/30">
@@ -1012,16 +1039,13 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                           {format(parseRecordedAt(v.recordedAt), 'MMM d, yyyy')}
                         </span>
                         <span className="font-medium flex-1">
-                          {sideView === 'both' && v.side && (
-                            <span className="text-xs font-medium mr-2" style={{ color: SIDE_COLORS[v.side] }}>{SIDE_NAMES[v.side]}</span>
-                          )}
                           {v.value}{selectedUnit ? ` ${selectedUnit}` : ''}
                         </span>
                         {v.selfReported ? (
                           <span className="text-[10px] font-medium text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 shrink-0">
                             Self-reported
                           </span>
-                        ) : (
+                        ) : sideView === 'lsi' ? null /* calculated from left and right */ : (
                           <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 shrink-0">
                             <Button
                               variant="ghost"
@@ -1049,28 +1073,11 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                           "{v.note}"
                         </p>
                       )}
-                      {v.attachments && v.attachments.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mt-1.5 ml-28">
-                          {v.attachments.map(path => (
-                            <button
-                              key={path}
-                              type="button"
-                              onClick={async () => {
-                                const url = await attachmentUrl(path);
-                                if (url) window.open(url, '_blank', 'noopener,noreferrer');
-                              }}
-                              className="inline-flex items-center gap-1 text-xs rounded-md border bg-background px-2 py-1 hover:bg-muted"
-                              title="Open attachment"
-                            >
-                              {isVideoPath(path) ? <Video className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}
-                              <span className="max-w-[160px] truncate">{attachmentLabel(path)}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <ValueAttachments paths={v.attachments} />
                     </div>
                   ))}
                 </div>
+                )}
               </div>
             )}
 

@@ -88,6 +88,45 @@ export function latestValueLines(param: ParameterV2 | undefined, values: Measure
   return lines;
 }
 
+/**
+ * The goals after one was edited. When it is a left / right goal, the LSI goal of the same measure
+ * follows: its target (and baseline) become the LSI of left and right — as long as they were that
+ * before. An LSI the coach set by hand stays (`kept`: what left and right give now).
+ */
+export function applyGoalEdit(goals: SmartGoal[], edited: SmartGoal): { goals: SmartGoal[]; lsi?: { goal: SmartGoal; before: number; kept?: number } } {
+  const before = goals.find((g) => g.id === edited.id);
+  const next = goals.map((g) => (g.id === edited.id ? edited : g));
+  const side = edited.side;
+  const sameMeasure = (a: SmartGoal, b: SmartGoal) => !!a.linkedParameterId && a.linkedParameterId === b.linkedParameterId
+    && (a.measureId ?? MAIN_MEASURE_ID) === (b.measureId ?? MAIN_MEASURE_ID);
+  if (!before || (side !== 'L' && side !== 'R') || before.side !== side || !sameMeasure(before, edited)) return { goals: next };
+  // Several goals per side (one per phase): the ones of the same phase belong together
+  const partner = (of: GoalSide): SmartGoal | undefined => {
+    const all = goals.filter((g) => g.id !== edited.id && g.side === of && sameMeasure(g, before));
+    return all.find((g) => (g.phaseNote ?? '') === (before.phaseNote ?? '')) ?? (all.length === 1 ? all[0] : undefined);
+  };
+  const other = partner(side === 'L' ? 'R' : 'L');
+  const lsi = partner('lsi');
+  if (!other || !lsi) return { goals: next };
+
+  const targetBefore = limbSymmetryIndex(before.desiredValue, other.desiredValue);
+  const targetNow = limbSymmetryIndex(edited.desiredValue, other.desiredValue);
+  const baselineBefore = limbSymmetryIndex(before.baselineValue, other.baselineValue);
+  const baselineNow = limbSymmetryIndex(edited.baselineValue, other.baselineValue);
+  const followed = lsi.desiredValue === targetBefore;
+  const desiredValue = followed && targetNow !== null ? targetNow : lsi.desiredValue;
+  const baselineValue = lsi.baselineValue === baselineBefore && baselineNow !== null ? baselineNow : lsi.baselineValue;
+  const goal: SmartGoal = {
+    ...lsi, desiredValue, baselineValue,
+    percentChange: baselineValue > 0 ? ((desiredValue - baselineValue) / baselineValue) * 100 : lsi.percentChange,
+  };
+  const targetChanged = targetNow !== null && targetNow !== targetBefore;
+  return {
+    goals: desiredValue === lsi.desiredValue && baselineValue === lsi.baselineValue ? next : next.map((g) => (g.id === lsi.id ? goal : g)),
+    ...(targetChanged ? { lsi: { goal, before: lsi.desiredValue, ...(!followed && targetNow !== lsi.desiredValue ? { kept: targetNow } : {}) } } : {}),
+  };
+}
+
 /** Goal dialog: baseline and target per side and for the LSI ('' = empty) */
 /** `typed` (LSI target only): the coach typed or emptied it — it no longer follows left and right */
 export interface SideRow { baseline: number | ''; target: number | ''; typed?: boolean }

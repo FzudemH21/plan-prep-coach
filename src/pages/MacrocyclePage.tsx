@@ -54,7 +54,7 @@ import { useCalendarEvents, groupConsecutiveDates } from "@/hooks/useCalendarEve
 import { TEST_COLOR, EVENT_COLOR, testEventGradient } from "@/lib/eventColors";
 import { PlanNotesField } from "@/components/shared/PlanNotesField";
 import type { NewParameterInput } from "@/types/parametersV2";
-import { allValuesOf, formatGoalRange, goalBaseline, goalDescription, goalMeasurePart, goalNumberOf, goalShowsPercent, goalUnit, GOAL_SIDE_LABELS, groupGoalsByParameter, latestValueLines, newGoalSides, relinkMergedSideGoal, valuesOfMeasure } from "@/utils/goalMeasures";
+import { allValuesOf, applyGoalEdit, formatGoalRange, goalBaseline, goalDescription, goalMeasurePart, goalNumberOf, goalShowsPercent, goalUnit, GOAL_SIDE_LABELS, groupGoalsByParameter, latestValueLines, newGoalSides, relinkMergedSideGoal, valuesOfMeasure } from "@/utils/goalMeasures";
 import { appliesToMeasure, hasCustomMeasures, measureById, parameterMeasures } from "@/utils/parameterMeasures";
 import { isDatabaseAction, useDatabaseAIActions } from "@/hooks/useDatabaseAIActions";
 import { applyNotesAction, readNotesHistory, restoreNotesVersion, strategyContext, WRITE_UP_PROMPT, type PlanNotesVersion } from "@/utils/planStrategy";
@@ -954,8 +954,16 @@ const [editingSubGoal, setEditingSubGoal] = useState<SubGoal | null>(null);
   };
 
   const handleEditGoal = (goal: SmartGoal) => {
-    setSmartGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
-    toast({ title: 'Goal Updated', description: `Updated "${goal.description}"` });
+    // The LSI goal follows its left and right goals
+    setSmartGoals(prev => applyGoalEdit(prev, goal).goals);
+    const { lsi } = applyGoalEdit(smartGoals, goal);
+    toast({
+      title: 'Goal Updated',
+      description: !lsi ? `Updated "${goal.description}"`
+        : lsi.kept !== undefined ? `The LSI goal stays at ${lsi.goal.desiredValue} % (set by hand) — left and right now give ${lsi.kept} %.`
+        : lsi.goal.desiredValue !== lsi.before ? `LSI goal updated too: ${lsi.before} % → ${lsi.goal.desiredValue} %`
+        : `Updated "${goal.description}"`,
+    });
   };
 
   // Handlers for Sub-goals
