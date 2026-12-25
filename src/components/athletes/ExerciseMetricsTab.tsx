@@ -28,6 +28,7 @@ import {
 import { useExerciseCharts } from '@/hooks/useExerciseCharts';
 import { E1RM_METRIC, choiceOfOption, hasTotal, metricOption, startingChart, totalOption, type ChartAggregation, type ExerciseChartChoice } from '@/utils/exerciseChart';
 import { useMetricFormulas } from '@/hooks/useMetricFormulas';
+import { exercisePoints } from '@/utils/exercisePoints';
 import {
   aggregate, formulaIdOf, formulaMetric, paramsOf, sessionValue, usesSets, type MetricFormula,
 } from '@/utils/metricFormula';
@@ -347,33 +348,10 @@ function ExerciseDetail({
   });
   const activeFormula = formulas.find(f => f.id === formulaIdOf(chartMetric));
 
-  const chartData = useMemo(() => {
-    if (chartMetric === 'e1rm') {
-      if (!tags) return [];
-      return filteredSessions
-        .filter(s => s.e1rm !== null)
-        .map(s => ({ t: new Date(s.date + 'T12:00:00').getTime(), value: parseFloat((s.e1rm as number).toFixed(1)) }));
-    }
-    if (activeFormula) {
-      return filteredSessions
-        .map(s => ({ t: new Date(s.date + 'T12:00:00').getTime(), value: sessionValue(activeFormula, s.sets, paramUnits, aggregation) }))
-        .filter((d): d is { t: number; value: number } => d.value !== null)
-        .map(d => ({ ...d, value: parseFloat(d.value.toFixed(2)) }));
-    }
-    // Single param: aggregate completed-set values per session
-    return filteredSessions
-      .map(s => {
-        const vals: number[] = [];
-        for (const set of s.sets) {
-          if (!set.completed) continue;
-          const v = parseFloat(set.values[chartMetric] ?? '');
-          if (!isNaN(v)) vals.push(v);
-        }
-        if (vals.length === 0) return null;
-        return { t: new Date(s.date + 'T12:00:00').getTime(), value: parseFloat(aggregate(vals, aggregation).toFixed(2)) };
-      })
-      .filter((d): d is { t: number; value: number } => d !== null);
-  }, [filteredSessions, chartMetric, aggregation, tags, activeFormula, paramUnits]);
+  const chartData = useMemo(
+    () => exercisePoints(filteredSessions, { metric: chartMetric, aggregation }, formulas, paramUnits),
+    [filteredSessions, chartMetric, aggregation, formulas, paramUnits],
+  );
 
   const latestE1RM = useMemo(() => {
     if (!tags) return null;
@@ -646,9 +624,11 @@ function ExerciseDetail({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-interface Props { athlete: Athlete; connectionsLoading?: boolean; connection?: AthleteConnection }
+interface Props { athlete: Athlete; connectionsLoading?: boolean; connection?: AthleteConnection   /** Opened from an overview card */
+  initialExercise?: string | null;
+}
 
-export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connection }: Props) {
+export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connection, initialExercise = null }: Props) {
   const connectionId = connection?.id ?? null;
 
   const { exercises, loading, paramTags, setParamTags, getExerciseHistory } = useExerciseMetrics(connectionId);
@@ -656,7 +636,7 @@ export function ExerciseMetricsTab({ athlete, connectionsLoading = false, connec
   const { chartChoices, chooseChart } = useExerciseCharts(athlete.id);
 
   const [search, setSearch] = useState('');
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const [selectedName, setSelectedName] = useState<string | null>(initialExercise);
   const [tagDialogOpen, setTagDialogOpen] = useState(false);
   // Every opening starts a fresh dialog: this exercise's own tags (or empty), never what was
   // chosen for the exercise before

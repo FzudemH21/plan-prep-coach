@@ -1,6 +1,6 @@
 /**
  * SideHistory — the history of a parameter recorded left / right: one row per testing occasion with both
- * sides, edited and deleted together. Results the athlete entered in the app can't be changed here.
+ * sides, edited and deleted together. Results the athlete entered in the app can be corrected, not deleted.
  */
 import { useState } from 'react';
 import { format } from 'date-fns';
@@ -21,19 +21,27 @@ export function SideHistory({ values, unit, showLsi, colors, onSave, onDelete }:
   unit?: string | null;
   showLsi: boolean;
   colors: Record<'L' | 'R', string>;
-  onSave: (entry: SideEntry, edit: SideEntryEdit) => void;
+  /** false: not saved, the entry stays open */
+  onSave: (entry: SideEntry, edit: SideEntryEdit) => Promise<boolean>;
   onDelete: (entry: SideEntry) => void;
 }) {
   const [editing, setEditing] = useState<{ key: string; edit: SideEntryEdit } | null>(null);
+  const [saving, setSaving] = useState(false);
   const entries = sideEntries(values);
   const u = unit ? ` ${unit}` : '';
 
   const editRow = (e: SideEntry, edit: SideEntryEdit) => {
     const change = (patch: Partial<SideEntryEdit>) => setEditing({ key: e.key, edit: { ...edit, ...patch } });
     const valid = !!(edit.L.trim() || edit.R.trim());
-    const save = () => { if (!valid) return; onSave(e, edit); setEditing(null); };
+    const save = async () => {
+      if (!valid || saving) return;
+      setSaving(true);
+      const saved = await onSave(e, edit);
+      setSaving(false);
+      if (saved) setEditing(null);
+    };
     const onKeyDown = (ev: React.KeyboardEvent) => {
-      if (ev.key === 'Enter') save();
+      if (ev.key === 'Enter') void save();
       if (ev.key === 'Escape') setEditing(null);
     };
     return (
@@ -58,7 +66,7 @@ export function SideHistory({ values, unit, showLsi, colors, onSave, onDelete }:
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditing(null)}>Cancel</Button>
-          <Button size="sm" className="h-7 text-xs gap-1" onClick={save} disabled={!valid}>
+          <Button size="sm" className="h-7 text-xs gap-1" onClick={() => void save()} disabled={!valid || saving}>
             <Check className="h-3 w-3" /> Save
           </Button>
         </div>
@@ -86,22 +94,23 @@ export function SideHistory({ values, unit, showLsi, colors, onSave, onDelete }:
                 ))}
                 {lsi !== null && <span className="text-xs text-muted-foreground">LSI {lsi} %</span>}
               </div>
-              {e.selfReported ? (
-                <span className="text-[10px] font-medium text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 shrink-0">
+              {e.selfReported && (
+                <span className="text-[10px] font-medium text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 shrink-0 mr-1">
                   Self-reported
                 </span>
-              ) : (
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 shrink-0">
-                  <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" title="Edit measurement"
-                    onClick={() => setEditing({ key: e.key, edit: { day: e.day, L: e.L?.value ?? '', R: e.R?.value ?? '', note } })}>
-                    <Pencil className="h-3 w-3" />
-                  </Button>
+              )}
+              <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 shrink-0">
+                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" title="Edit measurement"
+                  onClick={() => setEditing({ key: e.key, edit: { day: e.day, L: e.L?.value ?? '', R: e.R?.value ?? '', note } })}>
+                  <Pencil className="h-3 w-3" />
+                </Button>
+                {!e.selfReported && (
                   <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive"
                     title={e.L && e.R ? 'Delete measurement (left and right)' : 'Delete measurement'} onClick={() => onDelete(e)}>
                     <Trash2 className="h-3 w-3" />
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
             {note && <p className="text-xs text-muted-foreground mt-1 ml-28 italic">"{note}"</p>}
             <ValueAttachments paths={attachments} />

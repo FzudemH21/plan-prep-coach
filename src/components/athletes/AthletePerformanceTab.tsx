@@ -3,10 +3,14 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import type { AthleteConnection } from '@/hooks/useAthleteConnections';
 import { ExerciseMetricsTab } from '@/components/athletes/ExerciseMetricsTab';
 import { format, subDays, parseISO } from 'date-fns';
-import { supabase } from '@/lib/supabase';
 import { SideHistory } from '@/components/athletes/SideHistory';
 import { ValueAttachments } from '@/components/athletes/ValueAttachments';
-import { sideEntryChanges, type SideEntry, type SideEntryEdit } from '@/utils/sideEntries';
+import { sideEntryChanges, type SideEntry, type SideEntryEdit, type SideValueChange } from '@/utils/sideEntries';
+import { AthleteOverview } from '@/components/athletes/overview/AthleteOverview';
+import { useAthleteDashboard } from '@/hooks/useAthleteDashboard';
+import { useReportedResults } from '@/hooks/useReportedResults';
+import { toast } from '@/hooks/use-toast';
+import type { CardSource } from '@/utils/overviewCards';
 import { withSelfReported } from '@/hooks/useSelfReportedResults';
 import {
   AreaChart,
@@ -62,6 +66,7 @@ import {
   Activity,
   Check,
   ChevronsUpDown,
+  LayoutGrid,
   LineChart,
   Search,
   Dumbbell,
@@ -99,7 +104,7 @@ type SelectedPerformance = {
 
 type SelectedItem = SelectedBiometric | SelectedPerformance;
 type TimeRange = '1M' | '3M' | '6M' | '1Y' | 'All';
-type TopTab = 'bio' | 'performance' | 'exercise';
+type TopTab = 'overview' | 'bio' | 'performance' | 'exercise';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -226,7 +231,12 @@ interface AthletePerformanceTabProps {
 }
 
 export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading = false, connection: connectionProp }: AthletePerformanceTabProps) {
-  const [topTab, setTopTab] = useState<TopTab>('bio');
+  // Opens on the overview when the athlete has one
+  const { cards, setCards, isLoading: cardsLoading } = useAthleteDashboard(athlete.id);
+  const [pickedTab, setTopTab] = useState<TopTab | null>(null);
+  const topTab: TopTab = pickedTab ?? (cards.length > 0 ? 'overview' : 'bio');
+  // Opened from an overview card
+  const [openExercise, setOpenExercise] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   const [selected, setSelected] = useState<SelectedItem | null>(null);
@@ -241,7 +251,8 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
   // Per-side parameters: left and right are entered together
   const [newLeft, setNewLeft] = useState('');
   const [newRight, setNewRight] = useState('');
-  // Editing a measurement in the history (coach-entered values)
+  // Editing a measurement in the history
+  const [savingEdit, setSavingEdit] = useState(false);
   const [editingValueId, setEditingValueId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [editDate, setEditDate] = useState('');
@@ -272,6 +283,12 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
     () => athleteData.getAthleteBiometrics(athlete.id),
     [athleteData, athlete.id]
   );
+
+  /** Older body metrics with numbers, for the overview */
+  const overviewBiometrics = useMemo(() => athleteBiometrics.flatMap(ab => {
+    const def = athleteData.getBiometricDefinition(ab.biometricDefinitionId);
+    return def?.type === 'quantitative' ? [{ ab, def }] : [];
+  }), [athleteBiometrics, athleteData]);
 
   const athletePerformanceParams = useMemo(
     () => athleteData.getAthletePerformanceParameters(athlete.id),
@@ -326,46 +343,8 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
   // ── Self-reported test results (entered by athlete in athlete app) ───────────
   // Tracking reported parameters and the athlete app's copy of the progress: AthleteProgressSync
   const connection = connectionProp;
-  // Map of athleticismParameterId → self-reported ParameterValue[]
-  const [selfReportedMap, setSelfReportedMap] = useState<Map<string, ParameterValue[]>>(new Map());
-
-  useEffect(() => {
-    if (!connection) return;
-    let cancelled = false;
-    (async () => {
-      type Row = { id: string; parameter_id: string; value: string; recorded_at: string; note: string | null; attachments?: string[] | null };
-      // With attachments (photos / videos); falls back to the columns that exist before the
-      // attachments migration has been run
-      const withAttachments = await supabase
-        .from('athlete_test_results')
-        .select('id, parameter_id, value, recorded_at, note, attachments')
-        .eq('athlete_connection_id', connection.id);
-      let rows = withAttachments.data as Row[] | null;
-      if (withAttachments.error) {
-        const plain = await supabase
-          .from('athlete_test_results')
-          .select('id, parameter_id, value, recorded_at, note')
-          .eq('athlete_connection_id', connection.id);
-        rows = plain.data as Row[] | null;
-      }
-      if (cancelled || !rows) return;
-      const map = new Map<string, ParameterValue[]>();
-      for (const row of rows) {
-        const existing = map.get(row.parameter_id) ?? [];
-        existing.push({
-          id: row.id,
-          value: row.value,
-          recordedAt: row.recorded_at,
-          selfReported: true,
-          note: row.note ?? undefined,
-          attachments: Array.isArray(row.attachments) && row.attachments.length > 0 ? row.attachments : undefined,
-        });
-        map.set(row.parameter_id, existing);
-      }
-      setSelfReportedMap(map);
-    })();
-    return () => { cancelled = true; };
-  }, [athlete.id, connection]);
+  // Reference (parameter, measure, side) → values the athlete entered
+  const { reported: selfReportedMap, changeReported } = useReportedResults(connection);
 
   // Keep selected item in sync; only resolve if it matches the active tab
   const resolvedSelected = useMemo<SelectedItem | null>(() => {
@@ -574,8 +553,20 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
     setEditNote(v.note ?? '');
   };
 
-  const handleSaveEditValue = useCallback((v: ParameterValue) => {
-    if (!resolvedSelected || !editValue.trim()) return;
+  /** Changes of results the athlete entered; false when they weren't saved */
+  const saveReported = useCallback(async (changes: SideValueChange[], refOf: (side: 'L' | 'R') => string): Promise<boolean> => {
+    try {
+      await changeReported(changes, refOf);
+      return true;
+    } catch (err) {
+      console.error('[performance] result not saved', err);
+      toast({ title: 'Not saved', description: err instanceof Error ? err.message : 'Please try again.', variant: 'destructive' });
+      return false;
+    }
+  }, [changeReported]);
+
+  const handleSaveEditValue = useCallback(async (v: ParameterValue) => {
+    if (!resolvedSelected || !editValue.trim() || savingEdit) return;
     // Keep the original time when the date is unchanged
     const sameDay = format(parseRecordedAt(v.recordedAt), 'yyyy-MM-dd') === editDate;
     const patch = {
@@ -583,23 +574,34 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
       recordedAt: sameDay || !editDate ? v.recordedAt : new Date(`${editDate}T12:00:00`).toISOString(),
       note: editNote.trim() || undefined,
     };
-    if (resolvedSelected.kind === 'biometric') {
+    if (v.selfReported) {
+      setSavingEdit(true);
+      const saved = await saveReported([{ type: 'update', id: v.id, patch }], () => '');
+      setSavingEdit(false);
+      if (!saved) return;
+    } else if (resolvedSelected.kind === 'biometric') {
       athleteData.updateBiometricValue(resolvedSelected.ab.id, v.id, patch);
     } else {
       athleteData.updatePerformanceParameterValue(resolvedSelected.pp.id, v.id, patch);
     }
     setEditingValueId(null);
-  }, [resolvedSelected, editValue, editDate, editNote, athleteData]);
+  }, [resolvedSelected, editValue, editDate, editNote, athleteData, savingEdit, saveReported]);
 
-  const handleSaveSideEntry = useCallback((entry: SideEntry, edit: SideEntryEdit) => {
-    if (resolvedSelected?.kind !== 'performance') return;
+  const handleSaveSideEntry = useCallback(async (entry: SideEntry, edit: SideEntryEdit): Promise<boolean> => {
+    if (resolvedSelected?.kind !== 'performance') return false;
     const ppId = resolvedSelected.pp.id;
-    for (const c of sideEntryChanges(entry, edit)) {
+    const changes = sideEntryChanges(entry, edit);
+    if (entry.selfReported) {
+      const paramId = resolvedSelected.pp.athleticismParameterId;
+      return saveReported(changes, side => measureRef(paramId, measureView.measureId, side));
+    }
+    for (const c of changes) {
       if (c.type === 'update') athleteData.updatePerformanceParameterValue(ppId, c.id, c.patch);
       else if (c.type === 'delete') athleteData.deletePerformanceParameterValue(ppId, c.id);
       else athleteData.addPerformanceParameterValue(ppId, c.value, c.recordedAt, c.note, { measureId: measureView.measureId, side: c.side });
     }
-  }, [resolvedSelected, athleteData, measureView.measureId]);
+    return true;
+  }, [resolvedSelected, athleteData, measureView.measureId, saveReported]);
 
   const handleDeleteSideEntry = useCallback((entry: SideEntry) => {
     for (const v of [entry.L, entry.R]) if (v) handleDeleteValue(v.id);
@@ -1024,7 +1026,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                       </div>
                       <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditingValueId(null)}>Cancel</Button>
-                        <Button size="sm" className="h-7 text-xs gap-1" onClick={() => handleSaveEditValue(v)} disabled={!editValue.trim()}>
+                        <Button size="sm" className="h-7 text-xs gap-1" onClick={() => handleSaveEditValue(v)} disabled={!editValue.trim() || savingEdit}>
                           <Check className="h-3 w-3" /> Save
                         </Button>
                       </div>
@@ -1041,11 +1043,13 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                         <span className="font-medium flex-1">
                           {v.value}{selectedUnit ? ` ${selectedUnit}` : ''}
                         </span>
-                        {v.selfReported ? (
-                          <span className="text-[10px] font-medium text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 shrink-0">
+                        {v.selfReported && (
+                          <span className="text-[10px] font-medium text-amber-700 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5 shrink-0 mr-1">
                             Self-reported
                           </span>
-                        ) : sideView === 'lsi' ? null /* calculated from left and right */ : (
+                        )}
+                        {/* The LSI is calculated from left and right: nothing to edit */}
+                        {sideView !== 'lsi' && (
                           <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 shrink-0">
                             <Button
                               variant="ghost"
@@ -1056,15 +1060,17 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
                             >
                               <Pencil className="h-3 w-3" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                              onClick={() => handleDeleteValue(v.id)}
-                              title="Delete measurement"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
+                            {!v.selfReported && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                                onClick={() => handleDeleteValue(v.id)}
+                                title="Delete measurement"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1087,7 +1093,27 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
     </div>
   );
 
+  /** An overview card: the full history of its value */
+  const openFromOverview = (source: CardSource) => {
+    if (source.type === 'exercise') {
+      setOpenExercise(source.name);
+      setTopTab('exercise');
+    } else if (source.type === 'param') {
+      const pp = athletePerformanceParams.find(x => x.athleticismParameterId === source.id);
+      const param = athleticismParameters.find(x => x.id === source.id);
+      if (!pp || !param) return;
+      setSelected({ kind: 'performance', pp, param });
+      setTopTab(param.isBiometric ? 'bio' : 'performance');
+    } else if (source.type === 'bio') {
+      const found = overviewBiometrics.find(b => b.def.id === source.id);
+      if (!found) return;
+      setSelected({ kind: 'biometric', ...found });
+      setTopTab('bio');
+    }
+  };
+
   const TABS = [
+    { key: 'overview'    as TopTab, label: 'Overview',         icon: <LayoutGrid className="h-3.5 w-3.5" /> },
     { key: 'bio'         as TopTab, label: 'Body Metrics',     icon: <Activity   className="h-3.5 w-3.5" /> },
     { key: 'performance' as TopTab, label: 'Performance',      icon: <TrendingUp className="h-3.5 w-3.5" /> },
     { key: 'exercise'    as TopTab, label: 'Exercise Metrics', icon: <Dumbbell   className="h-3.5 w-3.5" /> },
@@ -1099,7 +1125,7 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
       {TABS.map(({ key, label, icon }) => (
         <button
           key={key}
-          onClick={() => { setTopTab(key); setSearch(''); }}
+          onClick={() => { setTopTab(key); setSearch(''); setOpenExercise(null); }}
           className={cn(
             'flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium transition-colors border-b-2 -mb-px',
             topTab === key
@@ -1119,10 +1145,28 @@ export function AthletePerformanceTab({ athlete, athleteData, connectionsLoading
       {tabStrip}
 
       {/* ── Exercise tab: full-width ──────────────────────────────────── */}
-      {topTab === 'exercise' && <ExerciseMetricsTab athlete={athlete} connectionsLoading={connectionsLoading} connection={connectionProp} />}
+      {topTab === 'exercise' && <ExerciseMetricsTab athlete={athlete} connectionsLoading={connectionsLoading} connection={connectionProp} initialExercise={openExercise} />}
+
+      {/* ── Overview: the coach's cards ──────────────────────────────── */}
+      {topTab === 'overview' && (
+        <AthleteOverview
+          key={athlete.id}
+          athleteId={athlete.id}
+          athleteName={[athlete.firstName, athlete.lastName].filter(Boolean).join(' ') || 'Athlete'}
+          connection={connection}
+          parameters={athleticismParameters}
+          tracked={athletePerformanceParams}
+          biometrics={overviewBiometrics}
+          reported={selfReportedMap}
+          cards={cards}
+          setCards={setCards}
+          cardsLoading={cardsLoading}
+          onOpen={openFromOverview}
+        />
+      )}
 
       {/* ── Bio + Performance tabs: left list + right detail ─────────── */}
-      {topTab !== 'exercise' && (
+      {topTab !== 'exercise' && topTab !== 'overview' && (
       <div className="flex flex-1 min-h-0">
 
       {/* ── Left panel ────────────────────────────────────────────────────── */}
