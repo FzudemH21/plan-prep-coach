@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
+import { timeAxisProps, timeLabel } from '@/utils/timeAxis';
 import { useAthleteExerciseMetrics } from '@/hooks/useAthleteExerciseMetrics';
 import { epley1RM, type ExerciseSession, type ExerciseEntry, type ParamTags } from '@/hooks/useExerciseMetrics';
 import type { AthleteConnection } from '@/hooks/useAthleteApp';
@@ -215,7 +216,7 @@ function MetricDetail({
     [...filteredValues]
       .filter(v => !isNaN((parseMeasuredNumber(v.value) ?? NaN)))
       .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
-      .map(v => ({ date: fmtDateShort(v.recordedAt), value: (parseMeasuredNumber(v.value) ?? NaN) })),
+      .map(v => ({ t: new Date(v.recordedAt).getTime(), value: (parseMeasuredNumber(v.value) ?? NaN) })),
     [filteredValues],
   );
 
@@ -267,13 +268,14 @@ function MetricDetail({
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="t" type="number" scale="time" {...timeAxisProps(chartData.map(d => d.t), 5)} padding={{ left: 6, right: 6 }} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
               <Tooltip
                 contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
+                labelFormatter={timeLabel}
                 formatter={(v: number) => [withUnit(String(v), unit), shown?.label ? `${item.name} · ${shown.label}` : item.name]}
               />
-              <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#metGrad)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} />
+              <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#metGrad)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -551,7 +553,7 @@ function ExerciseDetail({
     return filteredSessions
       .filter(s => s.e1rm !== null)
       .map(s => ({
-        date: format(parseISO(s.date + 'T12:00:00'), 'MMM d'),
+        t: new Date(s.date + 'T12:00:00').getTime(),
         value: parseFloat((s.e1rm as number).toFixed(1)),
       }));
   }, [filteredSessions, tags]);
@@ -603,13 +605,14 @@ function ExerciseDetail({
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="t" type="number" scale="time" {...timeAxisProps(chartData.map(d => d.t), 5)} padding={{ left: 6, right: 6 }} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
                   <Tooltip
                     contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
+                    labelFormatter={timeLabel}
                     formatter={(v: number) => [`${v.toFixed(1)}${weightUnit ? ` ${weightUnit}` : ''}`, 'est. 1RM']}
                   />
-                  <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#e1rmGrad)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} />
+                  <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#e1rmGrad)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

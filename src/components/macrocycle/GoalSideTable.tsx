@@ -1,14 +1,14 @@
 /**
  * GoalSideTable — goals of a parameter recorded left / right: baseline and target of each side and of
- * the LSI in one table. The LSI's baseline is calculated from left and right; every target filled in
- * becomes a goal of its own.
+ * the LSI in one table. The LSI's baseline and target are calculated from left and right (the target can
+ * be changed or emptied); every target filled in becomes a goal of its own.
  */
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ParameterMeasure } from "@/types/parametersV2";
 import { cn } from "@/lib/utils";
-import type { SideRow, SideRows } from "@/utils/goalMeasures";
+import type { SideRows } from "@/utils/goalMeasures";
 import { limbSymmetryIndex } from "@/utils/parameterMeasures";
 
 const ROW_LABELS = { L: "Left", R: "Right", lsi: "LSI" } as const;
@@ -23,13 +23,21 @@ export function GoalSideTable({ measure, unit, rows, lsiNow, onChange }: {
 }) {
   const { kind } = measure;
   const isNumber = kind === "number";
-  const set = (side: keyof SideRows, field: keyof SideRow, value: number | "") =>
-    onChange({ ...rows, [side]: { ...rows[side], [field]: value } });
-  const lsiOfTargets = isNumber ? limbSymmetryIndex(rows.L.target || undefined, rows.R.target || undefined) : null;
+  const lsiOf = (r: SideRows) => (isNumber ? limbSymmetryIndex(r.L.target || undefined, r.R.target || undefined) : null);
+  const set = (side: keyof SideRows, field: "baseline" | "target", value: number | "") => {
+    const next: SideRows = { ...rows, [side]: { ...rows[side], [field]: value } };
+    // The LSI target follows from left and right until the coach sets it (or empties it: no LSI goal)
+    if (field === "target") {
+      if (side === "lsi") next.lsi.typed = true;
+      else if (!rows.lsi.typed) next.lsi = { ...rows.lsi, target: lsiOf(next) ?? "" };
+    }
+    onChange(next);
+  };
+  const lsiOfTargets = lsiOf(rows);
   const shownUnit = isNumber ? (measure.unit || unit) : kind === "scale" ? `${measure.scaleMin ?? 0}–${measure.scaleMax ?? 10}` : "";
   const best = measure.scaleMin ?? 0;
 
-  const field = (side: keyof SideRows, name: keyof SideRow) => {
+  const field = (side: keyof SideRows, name: "baseline" | "target") => {
     const value = rows[side][name];
     const label = `${ROW_LABELS[side]} ${name}`;
     // A target without a baseline can't be saved yet
@@ -86,7 +94,7 @@ export function GoalSideTable({ measure, unit, rows, lsiNow, onChange }: {
           </div>
         )}
       </div>
-      {lsiOfTargets !== null && <p className="text-xs text-muted-foreground">Left and right targets: {lsiOfTargets} % LSI</p>}
+      {lsiOfTargets !== null && rows.lsi.typed && rows.lsi.target !== lsiOfTargets && <p className="text-xs text-muted-foreground">Left and right targets: {lsiOfTargets} % LSI</p>}
       {kind === "scale" && measure.betterWhen !== "higher" && (
         <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
           onClick={() => onChange({ ...rows, L: { ...rows.L, target: best }, R: { ...rows.R, target: best } })}>

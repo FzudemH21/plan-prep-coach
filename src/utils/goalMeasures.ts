@@ -89,7 +89,8 @@ export function latestValueLines(param: ParameterV2 | undefined, values: Measure
 }
 
 /** Goal dialog: baseline and target per side and for the LSI ('' = empty) */
-export interface SideRow { baseline: number | ''; target: number | '' }
+/** `typed` (LSI target only): the coach typed or emptied it — it no longer follows left and right */
+export interface SideRow { baseline: number | ''; target: number | ''; typed?: boolean }
 export type SideRows = Record<'L' | 'R' | 'lsi', SideRow>;
 export const NO_SIDE_ROWS: SideRows = {
   L: { baseline: '', target: '' }, R: { baseline: '', target: '' }, lsi: { baseline: '', target: '' },

@@ -7,6 +7,7 @@ import {
   Search, Plus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Tag, Trophy,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
+import { timeAxisProps, timeLabel } from '@/utils/timeAxis';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -36,10 +37,6 @@ function fmtDate(iso: string) {
   return new Date(iso.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', {
     month: 'short', day: 'numeric', year: 'numeric',
   });
-}
-
-function fmtDateShort(iso: string) {
-  try { return format(parseISO(iso), 'MMM d'); } catch { return iso; }
 }
 
 // ── Date range ────────────────────────────────────────────────────────────────
@@ -216,10 +213,10 @@ function MetricDetail({
       .slice()
       .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
       .map(v => ({
-        date: new Date(v.recordedAt.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        value: (parseMeasuredNumber(v.value) ?? NaN) || null,
+        t: new Date(v.recordedAt.slice(0, 10) + 'T12:00:00').getTime(),
+        value: parseMeasuredNumber(v.value) ?? NaN,
       }))
-      .filter(d => d.value !== null),
+      .filter(d => !isNaN(d.value)), // 0 is a value too (e.g. no pain)
     [values],
   );
 
@@ -250,13 +247,14 @@ function MetricDetail({
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-              <XAxis dataKey="date" tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+              <XAxis dataKey="t" type="number" scale="time" {...timeAxisProps(chartData.map(d => d.t), 5)} padding={{ left: 6, right: 6 }} tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
               <Tooltip
                 formatter={(v: number) => [`${v}${unit ? ' ' + unit : ''}`, shown?.label ? `${item.name} · ${shown.label}` : item.name]}
+                labelFormatter={timeLabel}
                 contentStyle={{ fontSize: 10, padding: '4px 8px', borderRadius: 6 }}
               />
-              <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#metGradCoach)" dot={{ r: 3 }} connectNulls={false} />
+              <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#metGradCoach)" dot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -539,7 +537,7 @@ function ExerciseDetail({
     return filteredSessions
       .filter(s => s.e1rm !== null)
       .map(s => ({
-        date: fmtDateShort(s.date),
+        t: new Date(s.date.slice(0, 10) + 'T12:00:00').getTime(),
         value: parseFloat((s.e1rm as number).toFixed(1)),
       }));
   }, [filteredSessions, tags]);
@@ -597,13 +595,14 @@ function ExerciseDetail({
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="t" type="number" scale="time" {...timeAxisProps(chartData.map(d => d.t), 5)} padding={{ left: 6, right: 6 }} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
                   <Tooltip
                     contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '6px', fontSize: '12px' }}
+                    labelFormatter={timeLabel}
                     formatter={(v: number) => [`${v.toFixed(1)}${weightUnit ? ` ${weightUnit}` : ''}`, t('coachMobile.athleteProgress.estOneRM')]}
                   />
-                  <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#e1rmGradCoach)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} />
+                  <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#e1rmGradCoach)" dot={{ r: 3, fill: 'hsl(var(--primary))' }} activeDot={{ r: 5 }} isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
